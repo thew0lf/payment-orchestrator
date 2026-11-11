@@ -7,16 +7,13 @@
   "additionalProperties": false,
   "required": [
     "payout_id",
-    "recipient_id",
+    "payee_id",
     "amount",
     "speed",
     "provider_id"
   ],
   "properties": {
     "payout_id": {
-      "type": "string"
-    },
-    "recipient_id": {
       "type": "string"
     },
     "amount": {
@@ -28,7 +25,7 @@
     "fee_bearer": {
       "enum": [
         "tenant",
-        "recipient"
+        "payee"
       ]
     },
     "speed": {
@@ -42,6 +39,47 @@
       "type": "string"
     },
     "rail": {
+      "type": "string"
+    },
+    "settlement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rail",
+        "expected_settlement_at"
+      ],
+      "properties": {
+        "rail": {
+          "enum": [
+            "card",
+            "ach_standard",
+            "ach_same_day",
+            "rtp",
+            "fednow",
+            "push_to_card",
+            "wire",
+            "wallet",
+            "local"
+          ]
+        },
+        "expected_settlement_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "settled_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "cleared_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "payee_id": {
+      "type": "string"
+    },
+    "batch_id": {
       "type": "string"
     }
   }

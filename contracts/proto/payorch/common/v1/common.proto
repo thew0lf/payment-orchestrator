@@ -45,6 +45,7 @@ enum PaymentMethodType {
   PAYMENT_METHOD_TYPE_IDEAL = 7;
   // Account-to-account bank redirect methods other than iDEAL.
   PAYMENT_METHOD_TYPE_BANK_REDIRECT = 8;
+  PAYMENT_METHOD_TYPE_AMAZON_PAY = 9;
 }
 
 // AttemptKind drives which caps, pools and risk rules apply. Shared by the router and risk scoring.
@@ -98,6 +99,8 @@ enum TokenScope {
   TOKEN_SCOPE_PLATFORM_VAULT = 3;
   // Network token (scheme token) with its own cryptogram flow.
   TOKEN_SCOPE_NETWORK = 4;
+  // Token held by a wallet provider and charged through it (for example a redirect wallet).
+  TOKEN_SCOPE_WALLET = 5;
 }
 
 // CardFacts are non-sensitive attributes allowed outside the cardholder data environment.

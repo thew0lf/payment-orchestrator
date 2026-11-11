@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payee/payee.created.v1.json",
+  "title": "payee.created",
+  "description": "A payee (individual or business) was registered.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payee_id",
+    "kind",
+    "country"
+  ],
+  "properties": {
+    "payee_id": {
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "individual",
+        "business"
+      ]
+    },
+    "country": {
+      "type": "string"
+    },
+    "external_id": {
+      "type": "string"
+    }
+  }
+}

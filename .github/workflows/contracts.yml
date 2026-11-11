@@ -28,6 +28,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.14" }
+      - run: pip install pyyaml
+      - name: OpenAPI is generated, not hand edited
+        run: python3 contracts/openapi/build.py && git diff --exit-code contracts/openapi/payment-orchestrator.v1.yaml
       - run: npx --yes @redocly/cli@latest lint --config redocly.yaml contracts/openapi/payment-orchestrator.v1.yaml
 
   events:

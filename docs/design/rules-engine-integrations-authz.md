@@ -85,12 +85,25 @@ The second source is a detailed read of a production NestJS platform's auth and 
 9. **Permission cache invalidated on every grant, deny and assignment change**, not only on unassignment.
 10. **Rate limits that hold when optional defenses are off.** A CAPTCHA being disabled must not disable the hourly cap behind it.
 
+### Field policy: shape, not just actions
+
+A second source, an API authorization design for a resource API, adds the layer permission codes do not cover: which fields a caller may read, filter, sort, search, request values for and write. Adopted as follows.
+
+- Each resource ships a declarative schema (field, type, tags such as `financial` or `pii`, allowed ops). Named field sets bind roles to subsets per op. Policy is YAML validated by a JSON Schema and compiled in CI; the runtime never evaluates code.
+- `GET /{collection}:describe` reports the caller's effective sets. Clients request the intersection of what the screen wants and what the caller may have.
+- An unknown field and a hidden field produce a byte-identical 400 with the same cost, so a caller cannot probe the schema through `fields`, `filter`, `orderBy` or `:fieldValues`.
+- Sort keys the caller may not read are projected internally for ordering and page tokens and removed before serialization.
+- Page tokens are bound to the caller's effective scope and field set, so a token cannot be replayed after a role change.
+- Writes are bounded by a writable set; `updateMask` paths outside it are 400 `invalid-update-mask`.
+
+Permission codes answer "may this principal perform this action at this scope"; field policy answers "what shape does the answer take". Both are declared, compiled and tested, never hand-wired in controllers.
+
 ### Relationship to the contracts
 
 The OpenAPI document declares a single bearer scheme today. It should gain:
 
-- `securitySchemes.apiKey` (header `X-API-Key`) with the closed scope list as `x-scopes`.
-- Per-operation `x-required-permissions` listing the permission codes, so the generated SDK docs and the permission guard are driven by the same file and a test can diff them.
+- Done: `securitySchemes.apiKey` (header `X-API-Key`) with the closed scope list as `x-scopes`; `:describe` on every resource with field policy.
+- Next: per-operation `x-required-permissions` listing the permission codes, so the generated SDK docs and the permission guard are driven by the same file and a test can diff them.
 
 ### ADRs to write
 

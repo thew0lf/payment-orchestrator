@@ -37,6 +37,8 @@ enum Rail {
   RAIL_WIRE = 6;
   RAIL_WALLET = 7;
   RAIL_LOCAL = 8;
+  // Reserved for stablecoin settlement. Not in v1; see PP-01 for why.
+  RAIL_CRYPTO_RESERVED = 9;
 }
 
 // SpeedTier is what the tenant chooses; the adapter maps it to a rail.
@@ -70,14 +72,63 @@ message ProviderAccountRef {
   string credential_ref = 3;
 }
 
-// RecipientRef points to a recipient's stored destination at the provider.
+// RecipientRef points to a payee's stored destination at the provider.
 message RecipientRef {
-  // Platform recipient id.
+  // Platform payee id.
   string recipient_id = 1;
+  // Platform destination id.
+  string destination_id = 4;
+  // Individual or business; drives SEC code (PPD vs CCD) and remittance format.
+  PayeeKind payee_kind = 5;
   // Provider's token for the destination (bank account, card, wallet).
   string destination_token = 2;
   // ISO 3166-1 alpha-2 country.
   string country = 3;
+}
+
+// PayeeKind distinguishes consumer and business payees.
+enum PayeeKind {
+  PAYEE_KIND_UNSPECIFIED = 0;
+  PAYEE_KIND_INDIVIDUAL = 1;
+  PAYEE_KIND_BUSINESS = 2;
+}
+
+// Remittance is the detail carried with a business payout: CCD+ or CTX addenda on ACH,
+// memo on other rails, and the body of the emailed remittance advice.
+message Remittance {
+  // Invoice lines being paid.
+  repeated InvoiceLine invoices = 1;
+  // Free text memo, 140 characters.
+  string memo = 2;
+  // Addenda format the adapter should emit for ACH.
+  AddendaFormat addenda_format = 3;
+
+  // InvoiceLine is one invoice reference.
+  message InvoiceLine {
+    // Payee's invoice number.
+    string invoice_number = 1;
+    // Invoice date, RFC 3339 date.
+    string invoice_date = 2;
+    // Gross amount.
+    payorch.common.v1.Money amount = 3;
+    // Discount taken.
+    payorch.common.v1.Money discount = 4;
+    // Adjustment applied.
+    payorch.common.v1.Money adjustment = 5;
+    // Short note, 80 characters.
+    string note = 6;
+  }
+
+  // AddendaFormat selects the ACH addenda record style.
+  enum AddendaFormat {
+    ADDENDA_FORMAT_UNSPECIFIED = 0;
+    // No addenda (PPD or plain CCD).
+    ADDENDA_FORMAT_NONE = 1;
+    // One addenda record with RMR segments (CCD+).
+    ADDENDA_FORMAT_CCD_PLUS = 2;
+    // Up to 9,999 addenda records carrying an EDI 820 (CTX).
+    ADDENDA_FORMAT_CTX = 3;
+  }
 }
 
 // DescribeRequest asks for adapter metadata.
@@ -100,6 +151,24 @@ message DescribeResponse {
   repeated string countries = 5;
   // Supports cancel before release.
   bool cancelable = 6;
+  // Supported addenda formats for ACH.
+  repeated Remittance.AddendaFormat addenda_formats = 7;
+  // Supports batching many payouts into one submission.
+  bool batching = 8;
+  // Provider's cutoff times per rail, as the calendar service consumes them.
+  repeated Cutoff cutoffs = 9;
+}
+
+// Cutoff is a provider's submission deadline for a rail.
+message Cutoff {
+  // Rail.
+  Rail rail = 1;
+  // Local time of day, HH:MM.
+  string time_of_day = 2;
+  // IANA time zone of the cutoff.
+  string time_zone = 3;
+  // Business days from submission to settlement when the cutoff is met.
+  int32 settlement_days = 4;
 }
 
 // QuoteRequest asks for fee and timing.
@@ -156,6 +225,12 @@ message CreateRequest {
   string memo = 8;
   // Who pays the faster-payout fee.
   FeeBearer fee_bearer = 9;
+  // Remittance detail for business payees.
+  Remittance remittance = 10;
+  // Batch id when released as part of a batch; the adapter may group entries into one file.
+  string batch_id = 11;
+  // Effective entry date requested, RFC 3339 date, from the banking calendar.
+  string effective_date = 12;
 
   // FeeBearer says who absorbs the fee.
   enum FeeBearer {
@@ -177,6 +252,8 @@ message CreateResponse {
   google.protobuf.Timestamp expected_arrival = 4;
   // Failure details when state is FAILED.
   Failure failure = 5;
+  // ACH trace number once assigned.
+  string trace_number = 6;
 }
 
 // Failure describes a payout failure or return.

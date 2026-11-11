@@ -1,0 +1,115 @@
+syntax = "proto3";
+
+package payorch.notification.v1;
+
+import "google/protobuf/timestamp.proto";
+import "payorch/common/v1/common.proto";
+
+// NotificationService fans domain events out to tenant webhooks, tenant alert groups and
+// customer notices. It consumes the Kafka event stream and is the only writer of deliveries.
+service NotificationService {
+  // Deliver sends one event to one webhook endpoint and records the attempt.
+  rpc Deliver(DeliverRequest) returns (DeliverResponse);
+  // Redeliver re-sends an exhausted or failed delivery.
+  rpc Redeliver(RedeliverRequest) returns (RedeliverResponse);
+  // Notify sends a customer or operator notice through a channel provider.
+  rpc Notify(NotifyRequest) returns (NotifyResponse);
+}
+
+// DeliverRequest is one webhook delivery.
+message DeliverRequest {
+  // Tenant scope.
+  payorch.common.v1.TenantRef tenant = 1;
+  // Webhook endpoint id.
+  string endpoint_id = 2;
+  // Event id (also Webhook-Id).
+  string event_id = 3;
+  // Event type.
+  string event_type = 4;
+  // Body as delivered, UTF-8 JSON.
+  bytes body_json = 5;
+  // Attempt number, 1-based.
+  int32 attempt = 6;
+}
+
+// DeliverResponse is the attempt result.
+message DeliverResponse {
+  // Delivery id.
+  string delivery_id = 1;
+  // Outcome.
+  Outcome outcome = 2;
+  // HTTP status returned by the endpoint, when any.
+  int32 status_code = 3;
+  // Round trip time.
+  int64 duration_ms = 4;
+  // Next attempt, when scheduled.
+  google.protobuf.Timestamp next_attempt_at = 5;
+
+  // Outcome of one attempt.
+  enum Outcome {
+    OUTCOME_UNSPECIFIED = 0;
+    OUTCOME_DELIVERED = 1;
+    OUTCOME_RETRY_SCHEDULED = 2;
+    OUTCOME_EXHAUSTED = 3;
+    OUTCOME_ENDPOINT_DISABLED = 4;
+  }
+}
+
+// RedeliverResponse wraps the new attempt's result.
+message RedeliverResponse {
+  // Result of the new attempt.
+  DeliverResponse attempt = 1;
+}
+
+// RedeliverRequest names a delivery.
+message RedeliverRequest {
+  // Tenant scope.
+  payorch.common.v1.TenantRef tenant = 1;
+  // Delivery id.
+  string delivery_id = 2;
+}
+
+// NotifyRequest is one notice.
+message NotifyRequest {
+  // Tenant scope.
+  payorch.common.v1.TenantRef tenant = 1;
+  // Idempotency key: event id plus channel plus recipient.
+  string idempotency_key = 2;
+  // Channel.
+  Channel channel = 3;
+  // Recipient address, number or webhook reference.
+  string target = 4;
+  // Template id, for example "ach_debit_scheduled".
+  string template_id = 5;
+  // Locale.
+  string locale = 6;
+  // Template variables. Never a PAN, account number or PHI.
+  map<string, string> variables = 7;
+  // Severity for operator channels.
+  Severity severity = 8;
+
+  // Channel is a delivery channel.
+  enum Channel {
+    CHANNEL_UNSPECIFIED = 0;
+    CHANNEL_EMAIL = 1;
+    CHANNEL_SMS = 2;
+    CHANNEL_CHAT_WEBHOOK = 3;
+    CHANNEL_PAGER = 4;
+  }
+
+  // Severity for operator alerts.
+  enum Severity {
+    SEVERITY_UNSPECIFIED = 0;
+    SEVERITY_INFO = 1;
+    SEVERITY_WARNING = 2;
+    SEVERITY_CRITICAL = 3;
+  }
+}
+
+// NotifyResponse acknowledges.
+message NotifyResponse {
+  // Provider message id.
+  string provider_message_id = 1;
+  // True when the notice was suppressed by the recipient's preferences or a quiet-hours rule.
+  bool suppressed = 2;
+}

@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/settlement/settlement.expected.v1.json",
+  "title": "settlement.expected",
+  "description": "A settlement date was computed for a money movement from the banking calendar.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "source_type",
+    "source_id",
+    "amount",
+    "settlement"
+  ],
+  "properties": {
+    "source_type": {
+      "enum": [
+        "payment",
+        "refund",
+        "payout",
+        "ach_debit"
+      ]
+    },
+    "source_id": {
+      "type": "string"
+    },
+    "merchant_account_id": {
+      "type": "string"
+    },
+    "provider_id": {
+      "type": "string"
+    },
+    "amount": {
+      "$ref": "../common/money.v1.json"
+    },
+    "settlement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rail",
+        "expected_settlement_at"
+      ],
+      "properties": {
+        "rail": {
+          "enum": [
+            "card",
+            "ach_standard",
+            "ach_same_day",
+            "rtp",
+            "fednow",
+            "push_to_card",
+            "wire",
+            "wallet",
+            "local"
+          ]
+        },
+        "expected_settlement_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "settled_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "cleared_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "submit_by": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

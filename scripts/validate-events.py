@@ -39,6 +39,8 @@ def sample(prop, key):
         return True
     if t == "array":
         return []
+    if t == "object":
+        return {k: sample(v, k) for k, v in prop.get("properties", {}).items() if k in prop.get("required", [])}
     if prop.get("format") == "date-time":
         return "2026-01-01T00:00:00Z"
     pattern = prop.get("pattern", "")

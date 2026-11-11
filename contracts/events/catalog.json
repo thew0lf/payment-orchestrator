@@ -11,6 +11,15 @@
       "partition_key": "aggregate_id"
     },
     {
+      "type": "ach.debit_scheduled",
+      "aggregate": "ach",
+      "schema_version": 1,
+      "schema": "ach/ach.debit_scheduled.v1.json",
+      "description": "An ACH debit was scheduled; the customer notice goes out at least 10 days ahead when the amount varies.",
+      "topic": "payorch.ach.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
       "type": "ach.noc_received",
       "aggregate": "ach",
       "schema_version": 1,
@@ -155,6 +164,51 @@
       "partition_key": "aggregate_id"
     },
     {
+      "type": "notification.sent",
+      "aggregate": "notification",
+      "schema_version": 1,
+      "schema": "notification/notification.sent.v1.json",
+      "description": "A customer or operator notice was sent through a channel.",
+      "topic": "payorch.notification.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "notification.suppressed",
+      "aggregate": "notification",
+      "schema_version": 1,
+      "schema": "notification/notification.suppressed.v1.json",
+      "description": "A notice was not sent because of recipient preferences, quiet hours or deduplication.",
+      "topic": "payorch.notification.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payee.blocked",
+      "aggregate": "payee",
+      "schema_version": 1,
+      "schema": "payee/payee.blocked.v1.json",
+      "description": "A payee was blocked from receiving payouts.",
+      "topic": "payorch.payee.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payee.created",
+      "aggregate": "payee",
+      "schema_version": 1,
+      "schema": "payee/payee.created.v1.json",
+      "description": "A payee (individual or business) was registered.",
+      "topic": "payorch.payee.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payee.destination_added",
+      "aggregate": "payee",
+      "schema_version": 1,
+      "schema": "payee/payee.destination_added.v1.json",
+      "description": "A payout destination was tokenized and attached to a payee.",
+      "topic": "payorch.payee.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
       "type": "payment.action_required",
       "aggregate": "payment",
       "schema_version": 1,
@@ -272,11 +326,47 @@
       "partition_key": "aggregate_id"
     },
     {
+      "type": "payout.arrived",
+      "aggregate": "payout",
+      "schema_version": 1,
+      "schema": "payout/payout.arrived.v1.json",
+      "description": "The provider confirmed funds reached the payee.",
+      "topic": "payorch.payout.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payout.batch_released",
+      "aggregate": "payout",
+      "schema_version": 1,
+      "schema": "payout/payout.batch_released.v1.json",
+      "description": "A payout batch was released to the provider.",
+      "topic": "payorch.payout.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
       "type": "payout.created",
       "aggregate": "payout",
       "schema_version": 1,
       "schema": "payout/payout.created.v1.json",
       "description": "A payout was created.",
+      "topic": "payorch.payout.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payout.remittance_sent",
+      "aggregate": "payout",
+      "schema_version": 1,
+      "schema": "payout/payout.remittance_sent.v1.json",
+      "description": "Remittance advice was delivered to a business payee.",
+      "topic": "payorch.payout.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payout.scheduled",
+      "aggregate": "payout",
+      "schema_version": 1,
+      "schema": "payout/payout.scheduled.v1.json",
+      "description": "A payout was accepted for a future banking day.",
       "topic": "payorch.payout.v1",
       "partition_key": "aggregate_id"
     },
@@ -335,6 +425,33 @@
       "partition_key": "aggregate_id"
     },
     {
+      "type": "settlement.confirmed",
+      "aggregate": "settlement",
+      "schema_version": 1,
+      "schema": "settlement/settlement.confirmed.v1.json",
+      "description": "The processor, ODFI or provider confirmed funds settled.",
+      "topic": "payorch.settlement.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "settlement.delayed",
+      "aggregate": "settlement",
+      "schema_version": 1,
+      "schema": "settlement/settlement.delayed.v1.json",
+      "description": "Expected settlement passed without confirmation; the reconciler is watching it.",
+      "topic": "payorch.settlement.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "settlement.expected",
+      "aggregate": "settlement",
+      "schema_version": 1,
+      "schema": "settlement/settlement.expected.v1.json",
+      "description": "A settlement date was computed for a money movement from the banking calendar.",
+      "topic": "payorch.settlement.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
       "type": "subscription.created",
       "aggregate": "subscription",
       "schema_version": 1,
@@ -377,6 +494,51 @@
       "schema": "tenant/tenant.chargeback_ratio.v1.json",
       "description": "Daily chargeback ratio across all of a tenant's merchant accounts, plus the per-account breakdown.",
       "topic": "payorch.tenant.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "wallet.session_completed",
+      "aggregate": "wallet",
+      "schema_version": 1,
+      "schema": "wallet/wallet.session_completed.v1.json",
+      "description": "A wallet returned a token; it was decrypted in the PCI zone and became a payment method.",
+      "topic": "payorch.wallet.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "wallet.session_opened",
+      "aggregate": "wallet",
+      "schema_version": 1,
+      "schema": "wallet/wallet.session_opened.v1.json",
+      "description": "A wallet session was opened for a customer.",
+      "topic": "payorch.wallet.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "webhook.delivery_exhausted",
+      "aggregate": "webhook",
+      "schema_version": 1,
+      "schema": "webhook/webhook.delivery_exhausted.v1.json",
+      "description": "All retries for a delivery failed over 72 hours.",
+      "topic": "payorch.webhook.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "webhook.delivery_failed",
+      "aggregate": "webhook",
+      "schema_version": 1,
+      "schema": "webhook/webhook.delivery_failed.v1.json",
+      "description": "A webhook delivery attempt failed; retries continue until exhausted.",
+      "topic": "payorch.webhook.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "webhook_endpoint.disabled",
+      "aggregate": "webhook",
+      "schema_version": 1,
+      "schema": "webhook/webhook_endpoint.disabled.v1.json",
+      "description": "An endpoint failed every delivery for seven days and was disabled.",
+      "topic": "payorch.webhook.v1",
       "partition_key": "aggregate_id"
     }
   ]

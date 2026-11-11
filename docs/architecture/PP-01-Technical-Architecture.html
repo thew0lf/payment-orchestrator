@@ -35,7 +35,7 @@
 <!-- ============================ TITLE ============================ -->
 <div class="pagetitle">
   <h1>Payment Orchestrator: Technical Architecture</h1>
-  <div class="meta">Version 0.2.0 · Kotlin 2.4 · Go 1.27 · Python 3.14 · Rust · TypeScript · Spring Boot 4 · Temporal · AWS and GCP · PostgreSQL · MongoDB · Redis · Kafka</div>
+  <div class="meta">Version 0.3.0 · Kotlin 2.4 · Go 1.27 · Python 3.14 · Rust · TypeScript · Spring Boot 4 · Temporal · AWS and GCP · PostgreSQL · MongoDB · Redis · Kafka</div>
 </div>
 
 <!-- ============================ 01 ============================ -->
@@ -153,9 +153,9 @@
   <table>
     <thead><tr><th style="width:18%">Family</th><th style="width:22%">Format</th><th>Governs</th><th style="width:26%">Verified by</th></tr></thead>
     <tbody>
-      <tr><td class="lab">Public API</td><td>OpenAPI 3.1</td><td>Payments, customers, payment methods, subscriptions, invoices, payouts, merchant accounts, routing configs, event feed.</td><td>Schemathesis against all three cores; Redocly lint; breaking-change diff in CI</td></tr>
-      <tr><td class="lab">Internal services</td><td>Protobuf 3 · Buf</td><td>ProcessorConnector, Router, RiskScoring, TokenVault, PayoutConnector, and the event envelope.</td><td><span class="mono">buf lint</span>, <span class="mono">buf breaking</span>, gRPC conformance suite</td></tr>
-      <tr><td class="lab">Events</td><td>JSON Schema 2020-12</td><td>33 event bodies across payment, refund, dispute, ACH, subscription, invoice, payout, ledger and merchant account aggregates.</td><td>Producers validate before the outbox write; consumers validate on read; catalog consistency check</td></tr>
+      <tr><td class="lab">Public API</td><td>OpenAPI 3.1 on an AIP profile</td><td>Payments, customers, payment methods and wallet sessions, plans and subscriptions, invoices, disputes, payees and payouts with batches, banking calendar, merchant accounts, routing, webhooks, alert groups, event feed. 109 operations generated from one resource model.</td><td>Schemathesis against all three cores; Redocly lint; breaking-change diff in CI</td></tr>
+      <tr><td class="lab">Internal services</td><td>Protobuf 3 · Buf</td><td>ProcessorConnector (with wallet sessions), Router, RiskScoring, TokenVault, PayoutConnector (with remittance and batches), BankingCalendar, Notification, and the event envelope.</td><td><span class="mono">buf lint</span>, <span class="mono">buf breaking</span>, gRPC conformance suite</td></tr>
+      <tr><td class="lab">Events</td><td>JSON Schema 2020-12</td><td>60 event bodies across payment, refund, dispute, ACH, settlement, subscription, invoice, payee, payout, wallet, webhook, notification, rule, ledger, routing, tenant and merchant account aggregates.</td><td>Producers validate before the outbox write; consumers validate on read; catalog consistency check</td></tr>
     </tbody>
   </table>
 
@@ -189,6 +189,20 @@
     <li>Decline codes are normalized to one taxonomy before leaving a connector; the raw code travels alongside for audit and tuning.</li>
     <li>Refunds, voids and rebills stay on the merchant account that approved the original payment.</li>
   </ul>
+
+  <h3>The public API profile</h3>
+  <p>The public API follows Google's API Improvement Proposals as a profile, with every deviation recorded on the element it affects. The reason is not fashion: a published, well-argued style means a tenant's engineer already knows how list, filter, paging, partial update and custom actions behave before reading a single endpoint, and the generated SDKs read the same in every language.</p>
+  <table>
+    <thead><tr><th style="width:22%">Convention</th><th>Behavior</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Resources</td><td>Plural camelCase collections: <span class="mono">/payments</span>, <span class="mono">/paymentMethods</span>, <span class="mono">/merchantAccounts</span>. Standard methods list, get, create, update (PATCH with <span class="mono">updateMask</span> and <span class="mono">If-Match</span>), delete only where declared.</td></tr>
+      <tr><td class="lab">Custom methods</td><td>Colon suffix: <span class="mono">POST /payments/{id}:capture</span>, <span class="mono">:void</span>, <span class="mono">:refund</span>; <span class="mono">GET /{collection}:describe</span> reports the fields and operations this caller may use; <span class="mono">:fieldValues</span> returns distinct values for filters; <span class="mono">POST :search</span> carries free text in the body, never in a URL.</td></tr>
+      <tr><td class="lab">List</td><td><span class="mono">filter</span> is an RFC 7644 (SCIM) subset compiled to an AST against per-field allow lists; <span class="mono">orderBy</span>, <span class="mono">fields</span>, <span class="mono">pageSize</span>; page tokens are opaque, AES-GCM encrypted, expire after 24 hours and are bound to the other parameters and the caller's scope. The envelope key is the plural noun with <span class="mono">nextPageToken</span> and <span class="mono">totalSize</span>.</td></tr>
+      <tr><td class="lab">Idempotency</td><td>A <span class="mono">requestId</span> (UUID4) on every state-changing method, required on create and on custom methods without <span class="mono">If-Match</span>. Same id with a different request is 422; a concurrent duplicate is 409; a replay re-reads the resource and sets <span class="mono">Idempotency-Replayed</span>. Receipts live 24 hours in the same transaction as the write.</td></tr>
+      <tr><td class="lab">Errors and audit</td><td>RFC 9457 problem details with stable <span class="mono">urn:payorch:problem:</span> types; unknown and hidden fields produce the same 400 so field existence cannot be probed; one audit record per request carrying subject, scope, outcome, policy version and field names, never values.</td></tr>
+      <tr><td class="lab">Field policy</td><td>What a caller may read, filter, sort, search and write is declarative policy per role, compiled in CI and reported by <span class="mono">:describe</span>; the dashboard requests the intersection of its columns and the caller's released set. Permission codes govern actions; field policy governs shape.</td></tr>
+    </tbody>
+  </table>
 </section>
 
 <!-- ============================ 05 ============================ -->
@@ -256,6 +270,9 @@
 
   <h3>Durable workflows</h3>
   <p>Payment orchestration, subscription billing, dunning, ACH lifecycle, reconciliation and payouts are Temporal workflows from day one. Temporal has SDKs for Java (used from Kotlin), Go, Python, TypeScript and, since September 2026, Rust, which is what makes a swappable core credible: the workflow definition and its activities are implemented per language, the history and semantics are the same. Workflows carry no business state of their own; they drive the aggregate through the state machine above and the aggregate stays the truth. The reconciler is itself a workflow: it polls processor status for every <span class="mono">UNKNOWN</span> and <span class="mono">pending</span> payment, ingests settlement files, and parks anything it cannot resolve in an exceptions queue for an operator.</p>
+
+  <h3>Settlement is a first-class concept</h3>
+  <p>Every money movement, card or bank, carries <span class="mono">expectedSettlementAt</span>, <span class="mono">settledAt</span> and, for ACH debits, <span class="mono">clearedAt</span>. The dates come from one place, the banking calendar service: bank holidays per country, cutoffs per rail and per provider, and return windows per SEC code. Nothing else in the platform computes a settlement date. The calendar is what lets an invoice say "funds expected Thursday" instead of "processing", lets a payout quote show a cutoff time, and gives the reconciler a date to reconcile against. When the expected date passes without confirmation the platform raises <span class="mono">settlement.delayed</span> and the tenant's alert groups hear about it before the tenant's customer does.</p>
 </section>
 
 <!-- ============================ 06 ============================ -->
@@ -365,7 +382,10 @@
   <p>Most returns arrive within two banking days; consumer entries (PPD, WEB) can come back as unauthorized for up to 60 days, and a corporate (CCD) receiver has two banking days before the dispute moves to its own bank. The platform auto-reinitiates only R01 and R09, at most twice within 180 days; any other return waits for a corrected authorization. All three network return-rate thresholds are monitored per tenant (0.5 percent unauthorized, 3 percent administrative, 15 percent overall). Notifications of change are applied before the next debit, bank accounts are verified before the first debit, and the SEC code (CCD, PPD or WEB) travels on every entry.</p>
 
   <h3>Payouts</h3>
-  <p>Payouts are instant when the rail allows, and multi-provider behind a <span class="mono">PayoutConnector</span> contract (describe, quote, create, status, cancel). Speed tiers (standard, same-day ACH, instant over RTP, FedNow or push-to-card) are quoted with fee and expected arrival; the faster-payout fee can be borne by the tenant or the recipient. Idempotency, webhooks and reconciliation follow the same patterns as collections. Providers are a configuration choice; the platform is neutral among them.</p>
+  <p>Payouts cover both people and companies. A <b>payee</b> is an individual or a business with one or more tokenized destinations (bank account, card, wallet); business payees carry a tax identifier reference for 1099 and KYB and a remittance address. Payouts are instant when the rail allows and multi-provider behind a <span class="mono">PayoutConnector</span> contract (describe, quote, create, status, cancel, create recipient, verify webhook). Speed tiers (standard, same-day ACH, instant over RTP, FedNow or push-to-card) are quoted with fee, cutoff time and expected arrival from the banking calendar; the faster-payout fee can be borne by the tenant or the payee. Providers are a configuration choice; the platform is neutral among them.</p>
+  <p><b>Paying other companies</b> is its own path. Business payouts carry remittance detail (invoice numbers, dates, discounts, adjustments) as CCD+ or CTX addenda on ACH and as emailed remittance advice, so the receiving company's accounts receivable can auto-match the deposit. Payouts can be scheduled for a banking day (non-banking days roll forward), grouped into a <b>payout batch</b> released at a cutoff, and a batch settles as a unit with per-payout returns. The trace number comes back on every ACH credit. Idempotency, webhooks and reconciliation follow the same patterns as collections, and every payout carries the same settlement block as every charge.</p>
+  <p><b>Wallets</b> (Apple Pay, Google Pay, Amazon Pay, PayPal) are first-class payment methods. A wallet session performs the handshake the wallet needs (merchant validation, payment data request, checkout session) and hands the web SDK an opaque payload; the encrypted token the wallet returns is decrypted inside the PCI zone by the connector gateway and becomes a network or processor token. The core never sees the decrypted payload.</p>
+  <p><b>Not in v1: on-chain settlement.</b> Stablecoin payouts are a real rail, and a <span class="mono">RAIL_CRYPTO_RESERVED</span> value holds the door open in the contract. It is left out because it brings custody, travel-rule and money-transmission licensing questions that would dominate the compliance story of a reference platform without changing the architecture. If it comes in, it comes in as one more payout connector.</p>
 </section>
 
 <!-- ============================ 10 ============================ -->
@@ -423,6 +443,9 @@
     </tbody>
   </table>
   <p>Events carry a typed envelope (event id, type, schema version, tenant, aggregate type and id, sequence, producer, trace parent) and a JSON body validated against <span class="mono">contracts/events</span>. The tenant-facing event feed and webhooks deliver the same events with the same schemas, so a tenant can build on exactly what the platform builds on.</p>
+  <h3>Webhooks and notifications</h3>
+  <p>Tenant webhooks are signed deliveries of those events: <span class="mono">Webhook-Id</span>, <span class="mono">Webhook-Timestamp</span> and an HMAC-SHA256 <span class="mono">Webhook-Signature</span> over id, timestamp and body, with a five-minute tolerance and dual secrets during rotation. Retries back off for 72 hours, a delivery log and a redeliver action are in the API, and an endpoint that fails for seven days is disabled and the tenant's operators are told. Ordering is per aggregate; <span class="mono">aggregateSequence</span> exposes gaps.</p>
+  <p>Notifications sit above webhooks. Tenant operators subscribe <b>alert groups</b> (email, SMS, chat webhook, pager) to event types with optional rule filters; customers and payees carry notification preferences for receipts, ACH debit notices (the advance notice for variable-amount debits goes out at least ten days ahead), settlement, returns and payout arrival. Every notice is itself an event (<span class="mono">notification.sent</span>, <span class="mono">notification.suppressed</span>), so the audit trail includes what the platform told people and what it chose not to.</p>
 </section>
 
 <!-- ============================ 12 ============================ -->

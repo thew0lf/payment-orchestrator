@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payee/payee.blocked.v1.json",
+  "title": "payee.blocked",
+  "description": "A payee was blocked from receiving payouts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payee_id"
+  ],
+  "properties": {
+    "payee_id": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "blocked_by": {
+      "type": "string"
+    }
+  }
+}

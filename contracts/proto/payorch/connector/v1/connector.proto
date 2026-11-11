@@ -32,6 +32,12 @@ service ProcessorConnectorService {
   rpc Tokenize(TokenizeRequest) returns (TokenizeResponse);
   // VerifyWebhook checks a raw webhook's signature and normalizes its payload.
   rpc VerifyWebhook(VerifyWebhookRequest) returns (VerifyWebhookResponse);
+  // CreateWalletSession performs the wallet handshake (merchant validation, payment data request,
+  // checkout session) and returns the payload the web SDK hands to the wallet.
+  rpc CreateWalletSession(CreateWalletSessionRequest) returns (CreateWalletSessionResponse);
+  // DecryptWalletToken decrypts a wallet's encrypted payment token inside the PCI zone and
+  // returns a processor token plus card facts. The decrypted PAN never leaves this call.
+  rpc DecryptWalletToken(DecryptWalletTokenRequest) returns (DecryptWalletTokenResponse);
 }
 
 // Outcome is the normalized result of a processor call.
@@ -77,6 +83,17 @@ message Capabilities {
   bool surcharging = 13;
   // Supports incremental authorization.
   bool incremental_auth = 14;
+  // Wallets this adapter can open sessions for and decrypt tokens from.
+  repeated WalletProvider wallets = 15;
+}
+
+// WalletProvider lists supported digital wallets.
+enum WalletProvider {
+  WALLET_PROVIDER_UNSPECIFIED = 0;
+  WALLET_PROVIDER_APPLE_PAY = 1;
+  WALLET_PROVIDER_GOOGLE_PAY = 2;
+  WALLET_PROVIDER_AMAZON_PAY = 3;
+  WALLET_PROVIDER_PAYPAL = 4;
 }
 
 // MerchantAccountRef identifies the tenant's own account at a processor.
@@ -421,4 +438,58 @@ message VerifyWebhookResponse {
     WEBHOOK_KIND_ACCOUNT_UPDATER = 8;
     WEBHOOK_KIND_UNHANDLED = 99;
   }
+}
+
+// CreateWalletSessionRequest opens a wallet handshake.
+message CreateWalletSessionRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Merchant account the eventual charge will use.
+  MerchantAccountRef merchant_account = 2;
+  // Wallet.
+  WalletProvider provider = 3;
+  // Amount shown on the wallet sheet.
+  payorch.common.v1.Money amount = 4;
+  // Validated merchant domain (Apple Pay merchant validation).
+  string domain = 5;
+  // Return URL for redirect wallets.
+  string return_url = 6;
+  // Platform wallet session id.
+  string wallet_session_id = 7;
+}
+
+// CreateWalletSessionResponse carries the client payload.
+message CreateWalletSessionResponse {
+  // Normalized outcome.
+  Outcome outcome = 1;
+  // Opaque JSON payload for the web SDK.
+  string client_payload_json = 2;
+  // Session expiry.
+  google.protobuf.Timestamp expires_at = 3;
+  // Decline details when refused.
+  payorch.common.v1.Decline decline = 4;
+}
+
+// DecryptWalletTokenRequest carries the wallet's encrypted token.
+message DecryptWalletTokenRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Merchant account whose keys decrypt the token.
+  MerchantAccountRef merchant_account = 2;
+  // Wallet.
+  WalletProvider provider = 3;
+  // Encrypted token exactly as the wallet returned it.
+  bytes wallet_token = 4;
+}
+
+// DecryptWalletTokenResponse returns a tokenized payment method, never the PAN.
+message DecryptWalletTokenResponse {
+  // Normalized outcome.
+  Outcome outcome = 1;
+  // Payment method reference (network or processor token) plus card facts.
+  payorch.common.v1.PaymentMethodRef payment_method = 2;
+  // Cryptogram reference for the first authorization, when the wallet supplies one.
+  string cryptogram_ref = 3;
+  // Decline details when refused.
+  payorch.common.v1.Decline decline = 4;
 }

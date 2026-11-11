@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/wallet/wallet.session_completed.v1.json",
+  "title": "wallet.session_completed",
+  "description": "A wallet returned a token; it was decrypted in the PCI zone and became a payment method.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "wallet_session_id",
+    "provider",
+    "payment_method_id"
+  ],
+  "properties": {
+    "wallet_session_id": {
+      "type": "string"
+    },
+    "provider": {
+      "enum": [
+        "apple_pay",
+        "google_pay",
+        "amazon_pay",
+        "paypal"
+      ]
+    },
+    "payment_method_id": {
+      "type": "string"
+    },
+    "token_scope": {
+      "enum": [
+        "network",
+        "processor",
+        "wallet"
+      ]
+    }
+  }
+}

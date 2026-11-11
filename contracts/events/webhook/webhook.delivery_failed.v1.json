@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/webhook/webhook.delivery_failed.v1.json",
+  "title": "webhook.delivery_failed",
+  "description": "A webhook delivery attempt failed; retries continue until exhausted.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "endpoint_id",
+    "delivery_id",
+    "event_id",
+    "event_type",
+    "attempt"
+  ],
+  "properties": {
+    "endpoint_id": {
+      "type": "string"
+    },
+    "delivery_id": {
+      "type": "string"
+    },
+    "event_id": {
+      "type": "string"
+    },
+    "event_type": {
+      "type": "string"
+    },
+    "attempt": {
+      "type": "integer"
+    },
+    "status_code": {
+      "type": "integer"
+    },
+    "error": {
+      "type": "string"
+    },
+    "next_attempt_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}
