@@ -1,0 +1,75 @@
+
+@page {
+  size: Letter;
+  margin: 0.8in 0.8in 0.75in 0.8in;
+  background: #f8fafc;
+  @top-left { content: "HH-01 · Payments Platform Approach"; font: 500 7.5pt "Inter", sans-serif; color: #7b8798; vertical-align: bottom; padding-bottom: 6pt; border-bottom: 0.6pt solid #d3d9e2; }
+  @top-right { content: "Payment Orchestrator"; font: 500 7.5pt "Inter", sans-serif; color: #7b8798; vertical-align: bottom; padding-bottom: 6pt; border-bottom: 0.6pt solid #d3d9e2; }
+  @bottom-center { content: counter(page); font: 500 7.5pt "Inter", sans-serif; color: #7b8798; }
+}
+@page :first {
+  @top-left { content: none; border: none; }
+  @top-right { content: none; border: none; }
+  @bottom-center { content: none; }
+}
+:root { --navy: #1e3a6e; --ink: #1c2738; --muted: #6b7789; --rule: #d3d9e2; --blue: #2f5ea8; --tint: #eef2f9; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: "Charter", "Bitstream Charter", "Source Serif 4", Georgia, serif; font-size: 9.8pt; line-height: 1.58; color: var(--ink); }
+h1, h2, h3, .eyebrow, th, figcaption, .meta, .pill, .callout .t { font-family: "Avenir Next", "Inter", sans-serif; }
+b, strong { font-weight: 700; color: #111a2b; }
+
+/* cover */
+.cover { height: 9.3in; display: flex; flex-direction: column; justify-content: space-between; text-align: center; break-after: page; }
+.cv-mid { display: flex; flex-direction: column; align-items: center; }
+.badge { width: 46pt; height: auto; margin-bottom: 18pt; }
+.series { font-family: "Inter", sans-serif; font-size: 8.5pt; font-weight: 600; letter-spacing: 3.2px; color: var(--blue); }
+.rule { width: 34pt; height: 2.4pt; background: var(--blue); margin: 26pt auto 30pt; border-radius: 1pt; }
+.cover h1 { font-size: 27pt; font-weight: 600; color: var(--ink); margin: 0 0 12pt; line-height: 1.2; letter-spacing: -0.3px; }
+.cover .code { font-family: "Inter", sans-serif; font-size: 10.5pt; color: var(--blue); max-width: 4.6in; line-height: 1.45; }
+.cover .by { font-size: 9.5pt; color: var(--muted); margin-top: 34pt; }
+.cover .tag { font-family: "Inter", sans-serif; font-size: 8pt; font-weight: 600; letter-spacing: 2.4px; color: var(--ink); margin-top: 26pt; }
+.cv-foot { font-family: "Inter", sans-serif; font-size: 7.5pt; color: var(--muted); }
+
+/* page title */
+.pagetitle { border-bottom: 0.8pt solid var(--ink); padding-bottom: 10pt; margin-bottom: 18pt; }
+.pagetitle h1 { font-size: 16.5pt; font-weight: 600; color: var(--ink); margin: 0 0 6pt; }
+.pagetitle .meta { font-family: "Charter", "Bitstream Charter", Georgia, serif; font-size: 9pt; color: var(--muted); }
+
+/* sections */
+section { margin-top: 24pt; }
+section.first { margin-top: 0; }
+section.pb { break-before: page; margin-top: 0; }
+.eyebrow { font-size: 7.2pt; font-weight: 600; letter-spacing: 2.6px; color: var(--blue); margin-bottom: 6pt; break-after: avoid; }
+h2 { font-size: 13pt; font-weight: 600; color: var(--ink); margin: 0 0 10pt; padding-bottom: 7pt; border-bottom: 0.6pt solid var(--rule); break-after: avoid; }
+h3 { font-size: 10.6pt; font-weight: 600; color: var(--ink); margin: 14pt 0 5pt; break-after: avoid; }
+p { margin: 0 0 8pt; }
+.lede { font-size: 10.2pt; color: var(--ink); }
+ul { margin: 0 0 9pt; padding-left: 14pt; list-style: none; }
+ul li { position: relative; margin-bottom: 4pt; }
+ul li::before { content: "–"; position: absolute; left: -12pt; color: var(--muted); }
+.keep { break-inside: avoid; }
+
+code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #e8edf6; color: var(--navy); padding: 0.5pt 3pt; border-radius: 2pt; }
+pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; line-height: 1.55; background: #eceff7; color: var(--navy); border-left: 2.6pt solid var(--blue); padding: 11pt 14pt; margin: 8pt 0 12pt; white-space: pre; break-inside: avoid; }
+pre .k { color: var(--blue); font-weight: 700; } pre .c { color: #7b8798; }
+
+table { width: 100%; border-collapse: collapse; margin: 6pt 0 12pt; font-size: 8.9pt; line-height: 1.45; }
+tr { break-inside: avoid; }
+thead { display: table-header-group; }
+th { text-align: left; font-size: 7.2pt; font-weight: 600; letter-spacing: 1.4px; text-transform: uppercase; color: var(--blue); padding: 0 7pt 5pt 0; border-bottom: 0.8pt solid var(--ink); vertical-align: bottom; background: none; }
+td { padding: 6pt 7pt 6pt 0; border-bottom: 0.5pt solid var(--rule); vertical-align: top; }
+td.lab { font-family: "Avenir Next", "Inter", sans-serif; font-weight: 600; font-size: 8.6pt; color: var(--ink); }
+
+.callout { background: var(--tint); border-left: 2.6pt solid var(--blue); padding: 9pt 13pt; margin: 10pt 0 12pt; break-inside: avoid; }
+.callout.warn, .callout.slate { background: var(--tint); border-left-color: var(--blue); }
+.callout .t { display: block; font-size: 7.2pt; font-weight: 600; letter-spacing: 2.2px; text-transform: uppercase; color: var(--blue); margin-bottom: 4pt; }
+.callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
+
+figure { margin: 10pt 0 16pt; break-inside: avoid; }
+figcaption { text-align: center; font-size: 8pt; color: var(--muted); margin-top: 8pt; }
+svg { width: 100%; height: auto; display: block; }
+figure svg rect { stroke: #1e3a6e; stroke-width: 1.25; }
+figure svg text { font-family: "Inter", sans-serif; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16pt; }
+.pill { display: inline-block; font-size: 7.6pt; font-weight: 600; padding: 1pt 7pt; border: 0.6pt solid var(--blue); border-radius: 10px; color: var(--blue); margin: 0 3pt 4pt 0; background: #fff; }

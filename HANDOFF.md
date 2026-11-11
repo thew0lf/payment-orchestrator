@@ -1,0 +1,67 @@
+# Payment Orchestrator: Handoff and Design Decisions
+
+Owner: Guillermo (Bill) Cuevas. Read this first in any new session. It records every decision made so far.
+
+## What this is
+
+A generic, multi-tenant billing and payments platform for any client: SaaS platforms, marketplaces, subscription businesses, service and field-service companies. Each tenant (client) owns its own merchant accounts and processor relationships; the platform orchestrates charges, billing, collections, payouts, routing and reconciliation across them.
+
+It is a public portfolio project in the style of github.com/thew0lf/clinical-ai-gateway. It must stay vendor-neutral and client-neutral: never name a specific prospective client, employer or customer anywhere in code, docs or commits.
+
+## Core principle: polyglot at every level
+
+1. **Across the system:** each service in the language that fits the problem.
+2. **Within each service:** the same contract implemented in more than one language, swappable, all passing one shared contract-test suite (`services/<service>/<language>/`).
+3. **Data:** each data shape in the store that fits it (PostgreSQL ledger, Redis hot state, Kafka events, warehouse analytics).
+4. **Delivery:** the same AI-assisted workflow and golden paths in every language. Fundamentals (data structures, algorithms, systems design, concurrency) and contracts are the constant; language is a choice.
+
+(Confirm with Bill that this matches "multiple polyglot using polyglots" before locking it into PP-01.)
+
+## Scope for v1: everything
+
+| Service | Primary | Alternate implementations |
+|---|---|---|
+| Payments core (API, orchestrator, state machine, ledger, invoicing/AR) | Java 21, Spring Boot 3 | |
+| Processor connector gateway | Kotlin, Spring Boot 3 + coroutines | Go (chi, connect-go), Python (FastAPI) |
+| Router (per-tenant routing) | Go | Java |
+| Webhook ingester | Go | |
+| Fraud and risk scoring | Python, FastAPI, LightGBM/scikit-learn | Rust (Axum) |
+| Token vault (optional custom vault) | Rust, Axum, tonic, RustCrypto | |
+| Payout gateway | Kotlin | Go |
+| Admin dashboard | TypeScript, Next.js 15, TanStack Query, Tailwind, shadcn | |
+| SDK | TypeScript | generated clients in every language |
+| Processor, ACH and payout simulators | Go or Python | |
+
+Shared: OpenAPI 3.1 (public), Protobuf with Buf (gRPC and events), Temporal (payment, subscription, reconciliation, payout workflows), PostgreSQL, Redis, Kafka + Debezium outbox, OpenTelemetry across every language, Testcontainers, Schemathesis plus gRPC conformance for contract tests, Terraform + Helm, GitHub Actions matrix per language.
+
+## Architecture decisions
+
+- **Connector layer as a product:** one contract per processor (authorize, capture, refund, void, status, tokenize), capability flags, normalized decline taxonomy, onboarding and retiring by configuration, contract tests against sandboxes and simulators.
+- **Tenants own their merchant accounts.** No PayFac model. Routing happens only across the tenant's own accounts: weights, caps, card-brand rules, cost; platform-wide processor health and circuit breakers; failover; recurring, refunds and voids stay on the original account; chargeback monitoring per tenant across all its accounts (redundancy is legitimate, splitting volume to hide ratios is prohibited).
+- **PCI scope is a tenant/business decision with three options:** processor tokens with hosted fields (smallest scope), neutral third-party vault (portability, vendor fee), custom in-house vault (Rust, isolated zone, HSM/KMS, full assessment of the vault zone and connected systems). As a service provider the platform runs quarterly ASV scans, annual penetration tests and segmentation testing under every option. Never claim SAQ A for the platform.
+- **Correct by construction:** idempotency keys end to end (Redis fast path plus PostgreSQL unique key), explicit payment state machine including UNKNOWN (never auto-recharged), processor calls outside DB transactions with timeouts and idempotent retries, double-entry ledger with transactional outbox, verified and deduplicated webhooks, automated reconciler (status APIs plus settlement files, exceptions queue).
+- **ACH collections are their own lifecycle:** batch, T+1/T+2, PENDING, SUBMITTED, SETTLED, CLEARED, RETURNED; invoices show "processing" until cleared; returns within 2 banking days, unauthorized up to 60 days; reinitiation only for R01/R09, max two; 0.5% unauthorized return threshold; NOCs; bank verification before first debit; CCD/PPD/WEB.
+- **Payouts are real time and multi-provider:** PayoutConnector contract (create, status, cancel, quote fee and speed) over MassPay, Stripe payouts, Dwolla, Tipalti or a bank API; speed tiers (standard, same-day ACH, instant via RTP, FedNow, push-to-card); faster-payout fee can be passed through to the tenant or recipient; same idempotency, webhook and reconciliation patterns.
+- **Billing:** subscriptions and invoices, card-on-file autopay with account updater, compliant surcharging (card brand rules and state laws), Level 2/3 data where networks still reward it, decline-aware dunning, time-zone aware schedules. Scheduler tick plus queue first; durable Temporal workflows as it grows.
+- **Fraud and AI:** rules plus ML scoring under 100 ms (approve, review, step-up, decline with logged reasons); AI for routing, retry timing, anomaly detection, dispute evidence drafts, reconciliation triage; AI never moves money, models versioned, kill switch.
+- **Architecture shape:** modular payments core; only risk, router, webhook ingester and the PCI connector/vault zone split out.
+- **Cloud:** lead with managed Kubernetes on EKS or GKE (both first class); AKS as an alternative; cloud-neutral mapping table.
+- **Grow in tiers:** Launch, Growth, Scale, Enterprise, each triggered by volume, processor cost vs margin, approval-rate or outage pain, dispute rate, billing backlog, team size.
+
+## Documentation series (house style)
+
+Match the clinical-ai-gateway PDFs: off-white page, navy plus one muted blue accent, Charter/Source Serif body, Avenir Next/Inter headings, shield icon cover, "SECTION NN" labels, hand-drawn inline SVG diagrams (no Mermaid), "Figure N ·" captions. Styling and the Playwright PDF renderer are in `docs/tooling/`.
+
+- PP-01 Technical Architecture (approach, decisions above)
+- PP-02 Reference Architecture and Diagrams (system context, service map with language badges, charge sequence, payouts, ACH, events and data, deployment, PCI zones, AI layer)
+- PP-03 Architecture Decision Records
+- PP-04 Enterprise Standard (polyglot engineering standards, contract-first, golden paths)
+- PP-05 PCI and Vault Research
+
+## Working rules
+
+- Never use "--" or em dashes in docs, code comments or commits.
+- No Docker on Bill's Mac: native runtimes (mise) or a cloud dev environment.
+- No names of prospective clients, employers or their customers. No PayFac. Stripe appears only as a payouts provider.
+- Every doc gets an independent review (technical accuracy, tone, copy) before Bill sees it.
+- Delivery plan: core program in about 90 days with AI-assisted development; processor onboarding, ACH return cycles and PCI assessments run on external timelines.
