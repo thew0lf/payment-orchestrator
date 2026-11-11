@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/common/decline.v1.json",
+  "title": "Decline",
+  "description": "Normalized decline shared by every connector.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "category",
+    "code"
+  ],
+  "properties": {
+    "category": {
+      "enum": [
+        "soft",
+        "hard",
+        "technical"
+      ]
+    },
+    "code": {
+      "type": "string"
+    },
+    "advice": {
+      "enum": [
+        "cascade",
+        "retry_later",
+        "do_not_retry",
+        "customer_action"
+      ]
+    },
+    "raw_code": {
+      "type": "string"
+    },
+    "raw_message": {
+      "type": "string"
+    }
+  }
+}

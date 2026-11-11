@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/payment/payment.action_required.v1.json",
+  "title": "payment.action_required",
+  "description": "Customer action (3DS, redirect, voucher) is needed to continue.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_id",
+    "kind"
+  ],
+  "properties": {
+    "payment_id": {
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "redirect",
+        "three_ds_challenge",
+        "present_voucher"
+      ]
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

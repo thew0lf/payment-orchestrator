@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/ach/ach.cleared.v1.json",
+  "title": "ach.cleared",
+  "description": "The return window passed; invoice may be marked paid.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_id",
+    "cleared_at"
+  ],
+  "properties": {
+    "payment_id": {
+      "type": "string"
+    },
+    "invoice_id": {
+      "type": "string"
+    },
+    "cleared_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

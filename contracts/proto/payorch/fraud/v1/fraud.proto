@@ -1,0 +1,120 @@
+syntax = "proto3";
+
+package payorch.fraud.v1;
+
+import "google/protobuf/timestamp.proto";
+import "payorch/common/v1/common.proto";
+
+// RiskScoring runs rules plus a versioned model and answers inside 100 ms.
+// It advises; it never moves money and the core may override it by policy.
+service RiskScoringService {
+  // Score evaluates one attempt before routing.
+  rpc Score(ScoreRequest) returns (ScoreResponse);
+  // ReportLabel feeds confirmed outcomes (chargeback, fraud report, good) back for training.
+  rpc ReportLabel(ReportLabelRequest) returns (ReportLabelResponse);
+}
+
+// RiskDecision is the advised action.
+enum RiskDecision {
+  RISK_DECISION_UNSPECIFIED = 0;
+  RISK_DECISION_APPROVE = 1;
+  RISK_DECISION_REVIEW = 2;
+  // Require 3DS or another step-up before authorizing.
+  RISK_DECISION_STEP_UP = 3;
+  RISK_DECISION_DECLINE = 4;
+}
+
+// ScoreRequest describes the attempt.
+message ScoreRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Payment id.
+  string payment_id = 2;
+  // Amount.
+  payorch.common.v1.Money amount = 3;
+  // Payment method facts (no PAN).
+  payorch.common.v1.PaymentMethodRef payment_method = 4;
+  // Customer id.
+  string customer_id = 5;
+  // Hashed email, for blacklist and velocity.
+  string email_hash = 6;
+  // Client IP address.
+  string ip_address = 7;
+  // ISO 3166-1 alpha-2 billing country.
+  string billing_country = 8;
+  // Hashed billing address for address blacklists.
+  string billing_address_hash = 9;
+  // Device fingerprint from the SDK, when present.
+  string device_fingerprint = 10;
+  // Whether this is a first charge, trial or rebill.
+  string attempt_kind = 11;
+  // Tenant-defined signals passed through to rules.
+  map<string, string> signals = 12;
+}
+
+// ScoreResponse is the advice plus the audit trail.
+message ScoreResponse {
+  // Advised decision.
+  RiskDecision decision = 1;
+  // Model score, 0 (safe) to 1 (fraud).
+  double score = 2;
+  // Model identifier and version that produced the score.
+  string model_version = 3;
+  // Rules that fired, in evaluation order.
+  repeated RuleHit rule_hits = 4;
+  // Top contributing features for explainability.
+  repeated Contribution contributions = 5;
+  // Evaluation time in milliseconds.
+  int64 latency_ms = 6;
+  // True when the model kill switch was engaged and only rules ran.
+  bool rules_only = 7;
+  // Time of evaluation.
+  google.protobuf.Timestamp evaluated_at = 8;
+}
+
+// RuleHit records one rule that fired.
+message RuleHit {
+  // Rule id.
+  string rule_id = 1;
+  // Rule version.
+  int64 rule_version = 2;
+  // Action the rule asked for.
+  RiskDecision action = 3;
+  // Human-readable reason.
+  string reason = 4;
+}
+
+// Contribution is one feature's weight in the score.
+message Contribution {
+  // Feature name.
+  string feature = 1;
+  // Signed contribution to the score.
+  double weight = 2;
+}
+
+// ReportLabelRequest supplies ground truth for a past payment.
+message ReportLabelRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Payment id.
+  string payment_id = 2;
+  // Label.
+  Label label = 3;
+  // Source of the label.
+  string source = 4;
+  // When the labeling event happened.
+  google.protobuf.Timestamp occurred_at = 5;
+
+  // Label is the confirmed outcome.
+  enum Label {
+    LABEL_UNSPECIFIED = 0;
+    LABEL_GOOD = 1;
+    LABEL_CHARGEBACK_FRAUD = 2;
+    LABEL_CHARGEBACK_OTHER = 3;
+    LABEL_FRAUD_REPORT = 4;
+    LABEL_REFUNDED_SUSPICIOUS = 5;
+  }
+}
+
+// ReportLabelResponse acknowledges the label.
+message ReportLabelResponse {}

@@ -1,0 +1,13 @@
+version: v2
+modules:
+  - path: .
+    name: buf.build/payment-orchestrator/contracts
+lint:
+  use:
+    - STANDARD
+    - COMMENTS
+  except:
+    - COMMENT_ENUM_VALUE
+breaking:
+  use:
+    - WIRE_JSON

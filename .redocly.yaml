@@ -1,0 +1,8 @@
+extends:
+  - recommended
+apis:
+  payment-orchestrator@v1:
+    root: contracts/openapi/payment-orchestrator.v1.yaml
+rules:
+  operation-4xx-response: error
+  no-unused-components: error

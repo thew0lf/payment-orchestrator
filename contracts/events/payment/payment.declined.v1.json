@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/payment/payment.declined.v1.json",
+  "title": "payment.declined",
+  "description": "An attempt was declined. One event per attempt; the last one carries terminal=true.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_id",
+    "attempt_number",
+    "merchant_account_id",
+    "decline",
+    "terminal"
+  ],
+  "properties": {
+    "payment_id": {
+      "type": "string"
+    },
+    "attempt_number": {
+      "type": "integer"
+    },
+    "merchant_account_id": {
+      "type": "string"
+    },
+    "processor_id": {
+      "type": "string"
+    },
+    "decline": {
+      "$ref": "../common/decline.v1.json"
+    },
+    "terminal": {
+      "type": "boolean"
+    },
+    "will_cascade": {
+      "type": "boolean"
+    }
+  }
+}

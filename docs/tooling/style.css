@@ -3,7 +3,7 @@
   size: Letter;
   margin: 0.8in 0.8in 0.75in 0.8in;
   background: #f8fafc;
-  @top-left { content: "HH-01 · Payments Platform Approach"; font: 500 7.5pt "Inter", sans-serif; color: #7b8798; vertical-align: bottom; padding-bottom: 6pt; border-bottom: 0.6pt solid #d3d9e2; }
+  @top-left { content: var(--doc-code, "Payment Orchestrator"); font: 500 7.5pt "Inter", sans-serif; color: #7b8798; vertical-align: bottom; padding-bottom: 6pt; border-bottom: 0.6pt solid #d3d9e2; }
   @top-right { content: "Payment Orchestrator"; font: 500 7.5pt "Inter", sans-serif; color: #7b8798; vertical-align: bottom; padding-bottom: 6pt; border-bottom: 0.6pt solid #d3d9e2; }
   @bottom-center { content: counter(page); font: 500 7.5pt "Inter", sans-serif; color: #7b8798; }
 }
@@ -12,6 +12,7 @@
   @top-right { content: none; border: none; }
   @bottom-center { content: none; }
 }
+/* Each document sets --doc-code on :root in its own <style>, e.g. --doc-code: "PP-01 · Technical Architecture". */
 :root { --navy: #1e3a6e; --ink: #1c2738; --muted: #6b7789; --rule: #d3d9e2; --blue: #2f5ea8; --tint: #eef2f9; }
 * { box-sizing: border-box; }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

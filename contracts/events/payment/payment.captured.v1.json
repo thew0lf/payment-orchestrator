@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/payment/payment.captured.v1.json",
+  "title": "payment.captured",
+  "description": "Funds were captured. Ledger: debit processor receivable, credit tenant revenue clearing.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_id",
+    "merchant_account_id",
+    "amount"
+  ],
+  "properties": {
+    "payment_id": {
+      "type": "string"
+    },
+    "merchant_account_id": {
+      "type": "string"
+    },
+    "processor_transaction_id": {
+      "type": "string"
+    },
+    "amount": {
+      "$ref": "../common/money.v1.json"
+    },
+    "final": {
+      "type": "boolean"
+    }
+  }
+}

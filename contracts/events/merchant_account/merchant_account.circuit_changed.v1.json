@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/merchant_account/merchant_account.circuit_changed.v1.json",
+  "title": "merchant_account.circuit_changed",
+  "description": "Processor health circuit changed state.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "merchant_account_id",
+    "processor_id",
+    "from",
+    "to"
+  ],
+  "properties": {
+    "merchant_account_id": {
+      "type": "string"
+    },
+    "processor_id": {
+      "type": "string"
+    },
+    "from": {
+      "enum": [
+        "closed",
+        "open",
+        "half_open"
+      ]
+    },
+    "to": {
+      "enum": [
+        "closed",
+        "open",
+        "half_open"
+      ]
+    },
+    "reason": {
+      "type": "string"
+    }
+  }
+}

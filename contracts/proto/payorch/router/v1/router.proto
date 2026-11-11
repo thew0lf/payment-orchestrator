@@ -1,0 +1,228 @@
+syntax = "proto3";
+
+package payorch.router.v1;
+
+import "google/protobuf/timestamp.proto";
+import "payorch/common/v1/common.proto";
+
+// Router selects which of a tenant's own merchant accounts handles an attempt.
+// It routes only across accounts the tenant owns; it never moves volume between
+// tenants and never exists to hide chargeback ratios.
+service RouterService {
+  // Route picks a merchant account and returns the ordered cascade for soft declines.
+  rpc Route(RouteRequest) returns (RouteResponse);
+  // RecordOutcome feeds the result of an attempt back for approval-rate weighting,
+  // volume caps, sticky sessions and last-declined-MID avoidance.
+  rpc RecordOutcome(RecordOutcomeRequest) returns (RecordOutcomeResponse);
+  // GetMerchantAccountHealth exposes caps, utilization and circuit state for the dashboard.
+  rpc GetMerchantAccountHealth(GetMerchantAccountHealthRequest) returns (GetMerchantAccountHealthResponse);
+}
+
+// AttemptKind drives which caps and pools apply.
+enum AttemptKind {
+  ATTEMPT_KIND_UNSPECIFIED = 0;
+  // First charge from a new customer.
+  ATTEMPT_KIND_INITIAL = 1;
+  // Trial or low-value initial charge.
+  ATTEMPT_KIND_TRIAL = 2;
+  // Recurring (continuity) rebill.
+  ATTEMPT_KIND_REBILL = 3;
+  // Reattempt after a soft decline.
+  ATTEMPT_KIND_REATTEMPT = 4;
+  // Salvage attempt from the dunning ladder.
+  ATTEMPT_KIND_SALVAGE = 5;
+}
+
+// RouteRequest describes the attempt to place.
+message RouteRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Payment the attempt belongs to.
+  string payment_id = 2;
+  // Attempt kind.
+  AttemptKind kind = 3;
+  // Continuity level for rebills (1 = first rebill, 2 = second, ...).
+  int32 continuity_level = 4;
+  // Amount of the attempt.
+  payorch.common.v1.Money amount = 5;
+  // Payment method facts for brand and BIN rules.
+  payorch.common.v1.PaymentMethodRef payment_method = 6;
+  // Customer id for sticky sessions and velocity.
+  string customer_id = 7;
+  // ISO 3166-1 alpha-2 country of the customer, for international percentage caps.
+  string customer_country = 8;
+  // Force a named load balancer config, bypassing rule switching.
+  string forced_config_name = 9;
+  // Merchant account the original charge used; rebills, refunds and voids stay here.
+  string original_merchant_account_id = 10;
+  // Merchant accounts already tried for this payment; excluded from the result.
+  repeated string excluded_merchant_account_ids = 11;
+  // Acquirer groups already tried; the cascade skips them.
+  repeated string excluded_acquirer_groups = 12;
+}
+
+// RouteResponse is the routing decision plus the audit snapshot.
+message RouteResponse {
+  // Decision outcome.
+  Decision decision = 1;
+  // Chosen merchant account.
+  Candidate selected = 2;
+  // Ordered cascade to use after a soft decline, excluding the selected account.
+  repeated Candidate cascade = 3;
+  // Maximum number of cascade hops allowed by the config.
+  int32 max_cascade = 4;
+  // Immutable snapshot of the config as evaluated, stored on the transaction.
+  ConfigSnapshot config_snapshot = 5;
+  // Human-readable reasons for the decision, for history and reports.
+  repeated string reasons = 6;
+  // Router decision id for the load balancer history table.
+  string decision_id = 7;
+
+  // Decision outcome.
+  enum Decision {
+    DECISION_UNSPECIFIED = 0;
+    DECISION_ROUTED = 1;
+    // Risk pre-check rejected the attempt (blacklist, velocity, duplicate).
+    DECISION_BLOCKED = 2;
+    // No merchant account was eligible (caps, brand, currency, circuit open).
+    DECISION_NO_ELIGIBLE_ACCOUNT = 3;
+  }
+}
+
+// Candidate is an eligible merchant account with its selection weight.
+message Candidate {
+  // Merchant account id.
+  string merchant_account_id = 1;
+  // Processor id.
+  string processor_id = 2;
+  // Acquirer group.
+  string acquirer_group = 3;
+  // Effective weight after cost and approval-rate adjustments.
+  double effective_weight = 4;
+  // Priority tier; lower is tried first.
+  int32 priority = 5;
+  // Why this candidate ranked where it did.
+  repeated string reasons = 6;
+}
+
+// ConfigSnapshot is the cloned config stored on every transaction.
+message ConfigSnapshot {
+  // Config name.
+  string config_name = 1;
+  // Config version.
+  int64 config_version = 2;
+  // Rule that selected this config, when rule switching applied.
+  string selected_by_rule = 3;
+  // Serialized config body (JSON), frozen at decision time.
+  string body_json = 4;
+  // Time of the snapshot.
+  google.protobuf.Timestamp taken_at = 5;
+}
+
+// RecordOutcomeRequest reports what happened to a routed attempt.
+message RecordOutcomeRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Router decision id.
+  string decision_id = 2;
+  // Merchant account that processed the attempt.
+  string merchant_account_id = 3;
+  // Payment id.
+  string payment_id = 4;
+  // Approved or not.
+  bool approved = 5;
+  // Decline details when declined.
+  payorch.common.v1.Decline decline = 6;
+  // Amount, counted toward volume caps when approved.
+  payorch.common.v1.Money amount = 7;
+  // Attempt kind, for the right cap bucket.
+  AttemptKind kind = 8;
+  // Card fingerprint, for last-declined avoidance.
+  string card_fingerprint = 9;
+  // Customer id, for sticky sessions.
+  string customer_id = 10;
+  // Hop index within the cascade (0 = first attempt).
+  int32 cascade_hop = 11;
+  // Processor latency, for health scoring.
+  int64 processor_latency_ms = 12;
+}
+
+// RecordOutcomeResponse acknowledges the report.
+message RecordOutcomeResponse {
+  // Cap alerts crossed by this outcome (50, 70, 80, 90 percent).
+  repeated CapAlert alerts = 1;
+}
+
+// CapAlert reports a cap threshold crossing.
+message CapAlert {
+  // Merchant account id.
+  string merchant_account_id = 1;
+  // Which cap.
+  CapKind cap = 2;
+  // Threshold percent crossed.
+  int32 threshold_percent = 3;
+  // Current utilization percent.
+  double utilization_percent = 4;
+}
+
+// CapKind lists per-merchant-account caps.
+enum CapKind {
+  CAP_KIND_UNSPECIFIED = 0;
+  CAP_KIND_DAILY = 1;
+  CAP_KIND_MONTHLY = 2;
+  CAP_KIND_TRIAL_DAILY = 3;
+  CAP_KIND_REBILL_DAILY = 4;
+  CAP_KIND_REBILL_MONTHLY = 5;
+  CAP_KIND_REATTEMPT_DAILY = 6;
+  CAP_KIND_INTERNATIONAL_PERCENT = 7;
+}
+
+// GetMerchantAccountHealthRequest asks for health of one or all accounts in a tenant.
+message GetMerchantAccountHealthRequest {
+  // Tenant scope.
+  payorch.common.v1.TenantRef tenant = 1;
+  // Optional merchant account filter.
+  string merchant_account_id = 2;
+}
+
+// GetMerchantAccountHealthResponse returns health per account.
+message GetMerchantAccountHealthResponse {
+  // Health records.
+  repeated MerchantAccountHealth accounts = 1;
+}
+
+// MerchantAccountHealth is the live view of one merchant account.
+message MerchantAccountHealth {
+  // Merchant account id.
+  string merchant_account_id = 1;
+  // Processor id.
+  string processor_id = 2;
+  // Enabled by configuration.
+  bool enabled = 3;
+  // Circuit breaker state.
+  CircuitState circuit = 4;
+  // Rolling approval rate, 0 to 1.
+  double approval_rate = 5;
+  // Cap utilizations.
+  repeated CapUtilization caps = 6;
+  // Enabled card brands.
+  repeated payorch.common.v1.CardBrand enabled_brands = 7;
+
+  // CircuitState is the processor health circuit.
+  enum CircuitState {
+    CIRCUIT_STATE_UNSPECIFIED = 0;
+    CIRCUIT_STATE_CLOSED = 1;
+    CIRCUIT_STATE_OPEN = 2;
+    CIRCUIT_STATE_HALF_OPEN = 3;
+  }
+}
+
+// CapUtilization is one cap's current use.
+message CapUtilization {
+  // Which cap.
+  CapKind cap = 1;
+  // Limit in minor units, or percent for the international cap.
+  int64 limit = 2;
+  // Current use in the same unit.
+  int64 used = 3;
+}

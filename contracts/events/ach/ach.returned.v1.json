@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/ach/ach.returned.v1.json",
+  "title": "ach.returned",
+  "description": "The RDFI returned the entry. Reinitiation only for R01 and R09, max two.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_id",
+    "return_code",
+    "unauthorized",
+    "reinitiation_allowed"
+  ],
+  "properties": {
+    "payment_id": {
+      "type": "string"
+    },
+    "return_code": {
+      "type": "string",
+      "pattern": "^R[0-9]{2}$"
+    },
+    "unauthorized": {
+      "type": "boolean"
+    },
+    "reinitiation_allowed": {
+      "type": "boolean"
+    },
+    "reinitiation_count": {
+      "type": "integer"
+    }
+  }
+}

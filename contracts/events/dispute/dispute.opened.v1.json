@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/dispute/dispute.opened.v1.json",
+  "title": "dispute.opened",
+  "description": "A chargeback or dispute was opened against a payment.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "dispute_id",
+    "payment_id",
+    "merchant_account_id",
+    "amount",
+    "reason_code"
+  ],
+  "properties": {
+    "dispute_id": {
+      "type": "string"
+    },
+    "payment_id": {
+      "type": "string"
+    },
+    "merchant_account_id": {
+      "type": "string"
+    },
+    "amount": {
+      "$ref": "../common/money.v1.json"
+    },
+    "reason_code": {
+      "type": "string"
+    },
+    "evidence_due_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

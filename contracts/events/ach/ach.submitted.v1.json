@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/ach/ach.submitted.v1.json",
+  "title": "ach.submitted",
+  "description": "An ACH debit was included in a batch sent to the ODFI.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_id",
+    "batch_id",
+    "sec_code",
+    "amount"
+  ],
+  "properties": {
+    "payment_id": {
+      "type": "string"
+    },
+    "batch_id": {
+      "type": "string"
+    },
+    "sec_code": {
+      "enum": [
+        "PPD",
+        "CCD",
+        "WEB"
+      ]
+    },
+    "amount": {
+      "$ref": "../common/money.v1.json"
+    },
+    "expected_settlement_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

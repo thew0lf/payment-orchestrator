@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/subscription/subscription.dunning_step.v1.json",
+  "title": "subscription.dunning_step",
+  "description": "A dunning or salvage step was taken after a failed rebill.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "subscription_id",
+    "invoice_id",
+    "attempt",
+    "step"
+  ],
+  "properties": {
+    "subscription_id": {
+      "type": "string"
+    },
+    "invoice_id": {
+      "type": "string"
+    },
+    "attempt": {
+      "type": "integer"
+    },
+    "step": {
+      "enum": [
+        "retry",
+        "step_down_discount",
+        "reschedule",
+        "recovery_provider",
+        "final_notice"
+      ]
+    },
+    "next_attempt_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "discount_percent": {
+      "type": "integer"
+    }
+  }
+}

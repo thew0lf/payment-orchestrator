@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/subscription/subscription.created.v1.json",
+  "title": "subscription.created",
+  "description": "A subscription was created.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "subscription_id",
+    "customer_id",
+    "plan_id",
+    "status"
+  ],
+  "properties": {
+    "subscription_id": {
+      "type": "string"
+    },
+    "customer_id": {
+      "type": "string"
+    },
+    "plan_id": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "current_period_end": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

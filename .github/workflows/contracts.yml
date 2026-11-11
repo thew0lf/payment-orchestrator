@@ -1,0 +1,40 @@
+name: contracts
+
+on:
+  pull_request:
+    paths: ["contracts/**", "scripts/validate-events.py", ".redocly.yaml"]
+  push:
+    branches: [main]
+    paths: ["contracts/**", "scripts/validate-events.py", ".redocly.yaml"]
+
+jobs:
+  protobuf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: bufbuild/buf-action@v1
+        with:
+          input: contracts/proto
+          lint: true
+          format: true
+          breaking: ${{ github.event_name == 'pull_request' }}
+          breaking_against: https://github.com/${{ github.repository }}.git#branch=main,subdir=contracts/proto
+          push: false
+
+  openapi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npx --yes @redocly/cli@latest lint contracts/openapi/payment-orchestrator.v1.yaml
+
+  events:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install jsonschema referencing
+      - run: python3 scripts/validate-events.py

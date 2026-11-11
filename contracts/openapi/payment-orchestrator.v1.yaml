@@ -1,0 +1,1401 @@
+openapi: 3.1.0
+info:
+  title: Payment Orchestrator API
+  version: 1.0.0
+  summary: Public API of the payments core. Implemented identically by the Kotlin, Go and TypeScript cores.
+  description: |
+    Tenant-facing API for payments, customers, payment methods, subscriptions, invoices,
+    payouts, merchant accounts and routing configuration.
+
+    Conventions
+    - Money is `{ amount_minor: integer, currency: ISO 4217 }`. Never floating point.
+    - Every POST that creates or changes state requires an `Idempotency-Key` header.
+      The same key with the same body returns the original result; a different body
+      returns 422 `idempotency_key_reused`.
+    - Identifiers are prefixed ULIDs: `pay_`, `cus_`, `pm_`, `sub_`, `inv_`, `po_`, `ma_`, `lbc_`.
+    - Every request is scoped to the tenant on the bearer token. Brand scope is optional via `X-Brand-Id`.
+    - Lists are cursor paginated with `page_size` and `page_token`.
+    - Errors follow RFC 9457 Problem Details with a stable `code`.
+    - This API is contract-tested with Schemathesis against all three core implementations.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: https://api.{region}.example.test/v1
+    variables:
+      region:
+        default: us-east
+        enum: [us-east, us-west, eu-west]
+security:
+  - bearerAuth: []
+tags:
+  - name: Payments
+    description: Authorize, capture, void and refund through the explicit payment state machine.
+  - name: Customers
+    description: Customers scoped to a tenant and optional brand.
+  - name: Payment Methods
+    description: Tokenized cards, bank accounts and wallets. No raw credentials ever cross this API.
+  - name: Subscriptions
+    description: Recurring billing with continuity levels, dunning and salvage ladders.
+  - name: Invoices
+    description: Invoices and collection, including the ACH clearing lifecycle.
+  - name: Payouts
+    description: Multi-provider payouts with speed tiers and fee quotes.
+  - name: Merchant Accounts
+    description: The tenant's own processor accounts, caps and live health.
+  - name: Routing
+    description: Load balancer configs, rules and decision history.
+  - name: Events
+    description: Tenant event feed mirroring webhook deliveries.
+
+paths:
+  /payments:
+    post:
+      tags: [Payments]
+      operationId: createPayment
+      summary: Create and (optionally) authorize a payment
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/BrandId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePaymentRequest' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '201':
+          description: Payment created. Check `state`; it may be `requires_action` or `pending`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '200':
+          description: Idempotent replay of an earlier request with the same key.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '402': { $ref: '#/components/responses/Declined' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        default: { $ref: '#/components/responses/Problem' }
+    get:
+      tags: [Payments]
+      operationId: listPayments
+      summary: List payments
+      parameters:
+        - $ref: '#/components/parameters/BrandId'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+        - in: query
+          name: customer_id
+          schema: { type: string }
+        - in: query
+          name: state
+          schema: { $ref: '#/components/schemas/PaymentState' }
+        - in: query
+          name: created_after
+          schema: { type: string, format: date-time }
+        - in: query
+          name: created_before
+          schema: { type: string, format: date-time }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Page of payments
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Payment' }
+                  next_page_token: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /payments/{payment_id}:
+    parameters:
+      - $ref: '#/components/parameters/PaymentId'
+    get:
+      tags: [Payments]
+      operationId: getPayment
+      summary: Get a payment
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Payment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /payments/{payment_id}/capture:
+    post:
+      tags: [Payments]
+      operationId: capturePayment
+      summary: Capture an authorized payment, in full or in part
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount: { $ref: '#/components/schemas/Money' }
+                final: { type: boolean, default: true }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Payment after capture
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /payments/{payment_id}/void:
+    post:
+      tags: [Payments]
+      operationId: voidPayment
+      summary: Void an uncaptured authorization
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Payment after void
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /payments/{payment_id}/refunds:
+    post:
+      tags: [Payments]
+      operationId: createRefund
+      summary: Refund a captured payment, in full or in part. Always on the original merchant account.
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount: { $ref: '#/components/schemas/Money' }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '201':
+          description: Refund created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Refund' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /payments/{payment_id}/attempts:
+    get:
+      tags: [Payments]
+      operationId: listPaymentAttempts
+      summary: List routing attempts for a payment, including the cascade and the config snapshot
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Attempts in order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/PaymentAttempt' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /customers:
+    post:
+      tags: [Customers]
+      operationId: createCustomer
+      summary: Create a customer
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/BrandId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCustomerRequest' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '201':
+          description: Customer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Customer' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /customers/{customer_id}:
+    parameters:
+      - in: path
+        name: customer_id
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Customers]
+      operationId: getCustomer
+      summary: Get a customer
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Customer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Customer' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /payment-methods:
+    post:
+      tags: [Payment Methods]
+      operationId: createPaymentMethod
+      summary: Attach a tokenized payment method to a customer
+      description: |
+        Accepts a one-time credential reference from hosted fields, a third-party vault
+        or the platform vault. Raw card numbers are rejected with 422 `raw_pan_not_allowed`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePaymentMethodRequest' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '201':
+          description: Payment method
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentMethod' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /payment-methods/{payment_method_id}:
+    parameters:
+      - in: path
+        name: payment_method_id
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Payment Methods]
+      operationId: getPaymentMethod
+      summary: Get a payment method
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Payment method
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentMethod' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Payment Methods]
+      operationId: deletePaymentMethod
+      summary: Detach and erase a payment method
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /payment-methods/{payment_method_id}/verify-bank:
+    post:
+      tags: [Payment Methods]
+      operationId: verifyBankAccount
+      summary: Verify an ACH bank account before the first debit
+      parameters:
+        - in: path
+          name: payment_method_id
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method]
+              properties:
+                method:
+                  type: string
+                  enum: [instant, micro_deposits]
+                micro_deposit_amounts:
+                  type: array
+                  items: { type: integer }
+                  minItems: 2
+                  maxItems: 2
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Payment method after verification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentMethod' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /subscriptions:
+    post:
+      tags: [Subscriptions]
+      operationId: createSubscription
+      summary: Create a subscription
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/BrandId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSubscriptionRequest' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '201':
+          description: Subscription
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subscription' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /subscriptions/{subscription_id}:
+    parameters:
+      - in: path
+        name: subscription_id
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Subscriptions]
+      operationId: getSubscription
+      summary: Get a subscription
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Subscription
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subscription' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [Subscriptions]
+      operationId: updateSubscription
+      summary: Change plan, payment method, or cancel at period end
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                plan_id: { type: string }
+                payment_method_id: { type: string }
+                cancel_at_period_end: { type: boolean }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Subscription
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subscription' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /invoices:
+    get:
+      tags: [Invoices]
+      operationId: listInvoices
+      summary: List invoices
+      parameters:
+        - $ref: '#/components/parameters/BrandId'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+        - in: query
+          name: customer_id
+          schema: { type: string }
+        - in: query
+          name: status
+          schema: { $ref: '#/components/schemas/InvoiceStatus' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Page of invoices
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Invoice' }
+                  next_page_token: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /invoices/{invoice_id}:
+    parameters:
+      - in: path
+        name: invoice_id
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Invoices]
+      operationId: getInvoice
+      summary: Get an invoice
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Invoice
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /invoices/{invoice_id}/pay:
+    post:
+      tags: [Invoices]
+      operationId: payInvoice
+      summary: Collect an open invoice now with the customer's default or a given payment method
+      parameters:
+        - in: path
+          name: invoice_id
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                payment_method_id: { type: string }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Invoice after the collection attempt. ACH invoices stay `processing` until cleared.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '402': { $ref: '#/components/responses/Declined' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /payouts:
+    post:
+      tags: [Payouts]
+      operationId: createPayout
+      summary: Create a payout to a recipient
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/BrandId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePayoutRequest' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '201':
+          description: Payout
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payout' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /payouts/quote:
+    post:
+      tags: [Payouts]
+      operationId: quotePayout
+      summary: Quote fee and arrival per speed tier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recipient_id, amount]
+              properties:
+                recipient_id: { type: string }
+                amount: { $ref: '#/components/schemas/Money' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Quote options
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [options, expires_at]
+                properties:
+                  options:
+                    type: array
+                    items: { $ref: '#/components/schemas/PayoutQuoteOption' }
+                  expires_at: { type: string, format: date-time }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /payouts/{payout_id}:
+    parameters:
+      - in: path
+        name: payout_id
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Payouts]
+      operationId: getPayout
+      summary: Get a payout
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Payout
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payout' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /payouts/{payout_id}/cancel:
+    post:
+      tags: [Payouts]
+      operationId: cancelPayout
+      summary: Cancel a payout that has not been released
+      parameters:
+        - in: path
+          name: payout_id
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Payout after cancel attempt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payout' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /merchant-accounts:
+    get:
+      tags: [Merchant Accounts]
+      operationId: listMerchantAccounts
+      summary: List the tenant's merchant accounts with live health
+      parameters:
+        - $ref: '#/components/parameters/BrandId'
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Merchant accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/MerchantAccount' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Merchant Accounts]
+      operationId: createMerchantAccount
+      summary: Register one of the tenant's own merchant accounts
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/BrandId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateMerchantAccountRequest' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '201':
+          description: Merchant account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MerchantAccount' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /merchant-accounts/{merchant_account_id}:
+    parameters:
+      - in: path
+        name: merchant_account_id
+        required: true
+        schema: { type: string }
+    patch:
+      tags: [Merchant Accounts]
+      operationId: updateMerchantAccount
+      summary: Update caps, enabled brands, or enabled flag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MerchantAccountUpdate' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Merchant account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MerchantAccount' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /routing/configs:
+    get:
+      tags: [Routing]
+      operationId: listRoutingConfigs
+      summary: List load balancer configs
+      parameters:
+        - $ref: '#/components/parameters/BrandId'
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Configs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/RoutingConfig' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Routing]
+      operationId: createRoutingConfig
+      summary: Create a load balancer config. Configs are immutable; a change creates a new version.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/BrandId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoutingConfigInput' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '201':
+          description: Config
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoutingConfig' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /routing/decisions:
+    get:
+      tags: [Routing]
+      operationId: listRoutingDecisions
+      summary: Load balancer history
+      parameters:
+        - $ref: '#/components/parameters/BrandId'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+        - in: query
+          name: merchant_account_id
+          schema: { type: string }
+        - in: query
+          name: config_name
+          schema: { type: string }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Decisions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/RoutingDecision' }
+                  next_page_token: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /events:
+    get:
+      tags: [Events]
+      operationId: listEvents
+      summary: Tenant event feed (the same events delivered to tenant webhooks)
+      parameters:
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+        - in: query
+          name: aggregate_id
+          schema: { type: string }
+        - in: query
+          name: event_type
+          schema: { type: string }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Event' }
+                  next_page_token: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Tenant-scoped OAuth 2.0 access token (client credentials for servers, OIDC for the dashboard).
+
+  parameters:
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      description: Caller-chosen key, unique per logical operation, 1 to 255 characters. Retained for 7 days.
+      schema: { type: string, minLength: 1, maxLength: 255 }
+    BrandId:
+      in: header
+      name: X-Brand-Id
+      required: false
+      description: Scope the request to a brand or company within the tenant.
+      schema: { type: string }
+    PaymentId:
+      in: path
+      name: payment_id
+      required: true
+      schema: { type: string }
+    PageSize:
+      in: query
+      name: page_size
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    PageToken:
+      in: query
+      name: page_token
+      schema: { type: string }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid bearer token
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: Not found
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: State conflict, for example capturing a voided payment, or an idempotency key in flight.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unprocessable:
+      description: Validation failed
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Declined:
+      description: The processor declined. The body is the Payment or Invoice with decline details; no exception path.
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/Payment'
+              - $ref: '#/components/schemas/Invoice'
+
+  schemas:
+    Money:
+      type: object
+      required: [amount_minor, currency]
+      properties:
+        amount_minor:
+          type: integer
+          format: int64
+          description: Amount in the currency's minor unit.
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+      examples:
+        - { amount_minor: 4999, currency: USD }
+
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code:
+          type: string
+          description: Stable machine-readable code, for example `idempotency_key_reused`, `raw_pan_not_allowed`, `invalid_state_transition`.
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
+
+    PaymentState:
+      type: string
+      description: |
+        Explicit state machine. `unknown` means the processor answer was ambiguous; the reconciler resolves it and
+        the platform never re-charges from `unknown`.
+      enum:
+        - created
+        - risk_review
+        - requires_action
+        - authorizing
+        - authorized
+        - pending
+        - captured
+        - partially_refunded
+        - refunded
+        - voided
+        - declined
+        - failed
+        - unknown
+
+    CreatePaymentRequest:
+      type: object
+      required: [amount, customer_id, payment_method_id]
+      properties:
+        amount: { $ref: '#/components/schemas/Money' }
+        customer_id: { type: string }
+        payment_method_id: { type: string }
+        capture:
+          type: string
+          enum: [automatic, manual]
+          default: automatic
+        descriptor: { type: string, maxLength: 22 }
+        reference:
+          type: string
+          description: Tenant's own order or invoice reference.
+        routing:
+          type: object
+          properties:
+            forced_config_name: { type: string }
+            merchant_account_id:
+              type: string
+              description: Pin to one merchant account; skips routing.
+        surcharge:
+          allOf: [{ $ref: '#/components/schemas/Money' }]
+          description: Applied only where card brand rules and local law permit; the core validates.
+        level2_level3: { $ref: '#/components/schemas/Level2Level3' }
+        metadata:
+          type: object
+          additionalProperties: { type: string }
+          maxProperties: 50
+
+    Payment:
+      type: object
+      required: [id, state, amount, customer_id, created_at, updated_at]
+      properties:
+        id: { type: string }
+        state: { $ref: '#/components/schemas/PaymentState' }
+        amount: { $ref: '#/components/schemas/Money' }
+        amount_captured: { $ref: '#/components/schemas/Money' }
+        amount_refunded: { $ref: '#/components/schemas/Money' }
+        customer_id: { type: string }
+        payment_method_id: { type: string }
+        merchant_account_id:
+          type: string
+          description: Account that approved the payment; refunds and voids always go here.
+        processor_id: { type: string }
+        processor_transaction_id: { type: string }
+        decline: { $ref: '#/components/schemas/Decline' }
+        next_action: { $ref: '#/components/schemas/NextAction' }
+        risk:
+          type: object
+          properties:
+            decision: { type: string, enum: [approve, review, step_up, decline] }
+            score: { type: number, minimum: 0, maximum: 1 }
+            model_version: { type: string }
+        reference: { type: string }
+        metadata:
+          type: object
+          additionalProperties: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    NextAction:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [redirect, three_ds_challenge, present_voucher] }
+        redirect_url: { type: string, format: uri }
+        payload: { type: string }
+
+    Decline:
+      type: object
+      required: [category, code]
+      properties:
+        category: { type: string, enum: [soft, hard, technical] }
+        code:
+          type: string
+          description: Normalized decline code from the shared taxonomy.
+          enum:
+            - insufficient_funds
+            - do_not_honor
+            - expired_card
+            - invalid_card
+            - lost_or_stolen
+            - pickup_card
+            - fraud_suspected
+            - limit_exceeded
+            - authentication_required
+            - restricted_card
+            - closed_account
+            - invalid_amount
+            - currency_not_supported
+            - duplicate_transaction
+            - issuer_unavailable
+            - processor_unavailable
+            - try_again_later
+            - invalid_request
+            - revocation_of_authorization
+            - other
+        advice: { type: string, enum: [cascade, retry_later, do_not_retry, customer_action] }
+        raw_code: { type: string }
+        raw_message: { type: string }
+
+    PaymentAttempt:
+      type: object
+      required: [attempt_number, merchant_account_id, outcome, created_at]
+      properties:
+        attempt_number: { type: integer }
+        cascade_hop: { type: integer }
+        merchant_account_id: { type: string }
+        processor_id: { type: string }
+        outcome: { type: string, enum: [approved, declined, action_required, pending, unknown] }
+        decline: { $ref: '#/components/schemas/Decline' }
+        routing_decision_id: { type: string }
+        config_snapshot:
+          type: object
+          properties:
+            config_name: { type: string }
+            config_version: { type: integer }
+            selected_by_rule: { type: string }
+        processor_latency_ms: { type: integer }
+        created_at: { type: string, format: date-time }
+
+    Refund:
+      type: object
+      required: [id, payment_id, amount, state, created_at]
+      properties:
+        id: { type: string }
+        payment_id: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        state: { type: string, enum: [pending, succeeded, failed, unknown] }
+        reason: { type: string }
+        processor_transaction_id: { type: string }
+        created_at: { type: string, format: date-time }
+
+    Level2Level3:
+      type: object
+      properties:
+        customer_reference: { type: string }
+        tax: { $ref: '#/components/schemas/Money' }
+        destination_postal_code: { type: string }
+        line_items:
+          type: array
+          items:
+            type: object
+            required: [description, quantity, unit_cost, total]
+            properties:
+              description: { type: string }
+              commodity_code: { type: string }
+              quantity: { type: integer }
+              unit_cost: { $ref: '#/components/schemas/Money' }
+              total: { $ref: '#/components/schemas/Money' }
+
+    CreateCustomerRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+        name: { type: string }
+        external_id:
+          type: string
+          description: Tenant's own customer id.
+        time_zone:
+          type: string
+          description: IANA time zone used for billing schedules.
+        billing_address: { $ref: '#/components/schemas/Address' }
+        metadata:
+          type: object
+          additionalProperties: { type: string }
+
+    Customer:
+      allOf:
+        - $ref: '#/components/schemas/CreateCustomerRequest'
+        - type: object
+          required: [id, created_at]
+          properties:
+            id: { type: string }
+            default_payment_method_id: { type: string }
+            created_at: { type: string, format: date-time }
+
+    Address:
+      type: object
+      properties:
+        line1: { type: string }
+        line2: { type: string }
+        city: { type: string }
+        region: { type: string }
+        postal_code: { type: string }
+        country: { type: string, pattern: '^[A-Z]{2}$' }
+
+    CreatePaymentMethodRequest:
+      type: object
+      required: [customer_id, type, credential_ref, credential_source]
+      properties:
+        customer_id: { type: string }
+        type:
+          type: string
+          enum: [card, ach_debit, paypal, apple_pay, google_pay, boleto, ideal, sofort]
+        credential_ref:
+          type: string
+          description: One-time reference from hosted fields, a vault, or a wallet. Never a PAN or account number.
+        credential_source:
+          type: string
+          enum: [processor_hosted_fields, third_party_vault, platform_vault, wallet]
+        set_default: { type: boolean, default: false }
+        ach:
+          type: object
+          properties:
+            sec_code: { type: string, enum: [PPD, CCD, WEB] }
+            account_holder_type: { type: string, enum: [individual, business] }
+
+    PaymentMethod:
+      type: object
+      required: [id, customer_id, type, status, created_at]
+      properties:
+        id: { type: string }
+        customer_id: { type: string }
+        type:
+          type: string
+          enum: [card, ach_debit, paypal, apple_pay, google_pay, boleto, ideal, sofort]
+        status: { type: string, enum: [active, requires_verification, disabled] }
+        token_scope: { type: string, enum: [processor, third_party_vault, platform_vault, network] }
+        card:
+          type: object
+          properties:
+            brand: { type: string, enum: [visa, mastercard, amex, discover, jcb, diners, unionpay] }
+            last4: { type: string, pattern: '^[0-9]{4}$' }
+            exp_month: { type: integer, minimum: 1, maximum: 12 }
+            exp_year: { type: integer }
+            funding: { type: string, enum: [credit, debit, prepaid, unknown] }
+            issuer_country: { type: string }
+        bank_account:
+          type: object
+          properties:
+            bank_name: { type: string }
+            last4: { type: string }
+            verified: { type: boolean }
+            sec_code: { type: string, enum: [PPD, CCD, WEB] }
+        created_at: { type: string, format: date-time }
+
+    CreateSubscriptionRequest:
+      type: object
+      required: [customer_id, plan_id]
+      properties:
+        customer_id: { type: string }
+        plan_id: { type: string }
+        payment_method_id: { type: string }
+        trial_days: { type: integer, minimum: 0 }
+        billing_anchor:
+          type: string
+          format: date-time
+          description: First full billing date, interpreted in the customer's time zone.
+        collection_method: { type: string, enum: [charge_automatically, send_invoice], default: charge_automatically }
+        metadata:
+          type: object
+          additionalProperties: { type: string }
+
+    Subscription:
+      type: object
+      required: [id, customer_id, plan_id, status, current_period_start, current_period_end, created_at]
+      properties:
+        id: { type: string }
+        customer_id: { type: string }
+        plan_id: { type: string }
+        payment_method_id: { type: string }
+        status: { type: string, enum: [trialing, active, past_due, paused, canceled, unpaid] }
+        continuity_level:
+          type: integer
+          description: Number of successful rebills so far.
+        current_period_start: { type: string, format: date-time }
+        current_period_end: { type: string, format: date-time }
+        cancel_at_period_end: { type: boolean }
+        dunning:
+          type: object
+          properties:
+            attempt: { type: integer }
+            next_attempt_at: { type: string, format: date-time }
+            ladder_step: { type: string }
+        created_at: { type: string, format: date-time }
+
+    InvoiceStatus:
+      type: string
+      description: ACH-funded invoices stay `processing` until funds clear.
+      enum: [draft, open, processing, paid, uncollectible, void]
+
+    Invoice:
+      type: object
+      required: [id, customer_id, status, total, amount_due, created_at]
+      properties:
+        id: { type: string }
+        customer_id: { type: string }
+        subscription_id: { type: string }
+        status: { $ref: '#/components/schemas/InvoiceStatus' }
+        total: { $ref: '#/components/schemas/Money' }
+        amount_due: { $ref: '#/components/schemas/Money' }
+        amount_paid: { $ref: '#/components/schemas/Money' }
+        due_at: { type: string, format: date-time }
+        payment_ids:
+          type: array
+          items: { type: string }
+        ach:
+          type: object
+          properties:
+            state: { type: string, enum: [pending, submitted, settled, cleared, returned] }
+            return_code: { type: string }
+            expected_clear_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+
+    CreatePayoutRequest:
+      type: object
+      required: [recipient_id, amount, speed]
+      properties:
+        recipient_id: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        speed: { type: string, enum: [standard, same_day, instant] }
+        quote_id: { type: string }
+        fee_bearer: { type: string, enum: [tenant, recipient], default: tenant }
+        memo: { type: string, maxLength: 140 }
+        reference: { type: string }
+
+    PayoutQuoteOption:
+      type: object
+      required: [speed, rail, fee, expected_arrival, quote_id]
+      properties:
+        speed: { type: string, enum: [standard, same_day, instant] }
+        rail: { type: string, enum: [ach_standard, ach_same_day, rtp, fednow, push_to_card, wire, wallet, local] }
+        fee: { $ref: '#/components/schemas/Money' }
+        expected_arrival: { type: string, format: date-time }
+        quote_id: { type: string }
+
+    Payout:
+      type: object
+      required: [id, recipient_id, amount, speed, state, created_at]
+      properties:
+        id: { type: string }
+        recipient_id: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        fee: { $ref: '#/components/schemas/Money' }
+        fee_bearer: { type: string, enum: [tenant, recipient] }
+        speed: { type: string, enum: [standard, same_day, instant] }
+        rail: { type: string }
+        provider_id: { type: string }
+        state: { type: string, enum: [created, submitted, in_transit, paid, failed, returned, canceled, unknown] }
+        failure:
+          type: object
+          properties:
+            code: { type: string }
+            raw_code: { type: string }
+            raw_message: { type: string }
+        expected_arrival: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+
+    CreateMerchantAccountRequest:
+      type: object
+      required: [processor_id, display_name, credential_ref]
+      properties:
+        processor_id: { type: string }
+        display_name: { type: string }
+        credential_ref:
+          type: string
+          description: Reference to credentials stored in the secrets manager by the onboarding flow.
+        acquirer_group: { type: string }
+        currencies:
+          type: array
+          items: { type: string }
+        caps: { $ref: '#/components/schemas/MerchantAccountCaps' }
+        enabled_brands:
+          type: array
+          items: { type: string, enum: [visa, mastercard, amex, discover, jcb, diners, unionpay] }
+
+    MerchantAccountCaps:
+      type: object
+      description: Limits in minor units of the account's settlement currency, except percent fields.
+      properties:
+        min_charge: { type: integer }
+        max_charge: { type: integer }
+        daily: { type: integer }
+        monthly: { type: integer }
+        trial_daily: { type: integer }
+        rebill_daily: { type: integer }
+        rebill_monthly: { type: integer }
+        reattempt_daily: { type: integer }
+        international_percent: { type: integer, minimum: 0, maximum: 100 }
+
+    MerchantAccountUpdate:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        display_name: { type: string }
+        caps: { $ref: '#/components/schemas/MerchantAccountCaps' }
+        enabled_brands:
+          type: array
+          items: { type: string, enum: [visa, mastercard, amex, discover, jcb, diners, unionpay] }
+
+    MerchantAccount:
+      allOf:
+        - $ref: '#/components/schemas/CreateMerchantAccountRequest'
+        - type: object
+          required: [id, enabled, created_at]
+          properties:
+            id: { type: string }
+            enabled: { type: boolean }
+            health:
+              type: object
+              properties:
+                circuit: { type: string, enum: [closed, open, half_open] }
+                approval_rate: { type: number, minimum: 0, maximum: 1 }
+                utilization:
+                  type: array
+                  items:
+                    type: object
+                    required: [cap, limit, used]
+                    properties:
+                      cap: { type: string }
+                      limit: { type: integer }
+                      used: { type: integer }
+            created_at: { type: string, format: date-time }
+
+    RoutingConfigInput:
+      type: object
+      required: [name, members]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        members:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [merchant_account_id, weight]
+            properties:
+              merchant_account_id: { type: string }
+              weight: { type: integer, minimum: 0, maximum: 1000 }
+              priority: { type: integer, minimum: 0, default: 0 }
+        sticky_window_seconds: { type: integer, minimum: 0, default: 86400 }
+        avoid_last_declined: { type: boolean, default: true }
+        cost_aware: { type: boolean, default: true }
+        approval_rate_aware: { type: boolean, default: true }
+        cascade:
+          type: object
+          properties:
+            max_hops: { type: integer, minimum: 0, maximum: 5, default: 2 }
+            skip_same_acquirer: { type: boolean, default: true }
+            failover_pool: { type: string }
+        rules:
+          type: array
+          description: Data-driven switching rules evaluated in order; no code is executed.
+          items:
+            type: object
+            required: [when, use_config]
+            properties:
+              when:
+                type: object
+                description: All conditions must match.
+                properties:
+                  attempt_kind: { type: string, enum: [initial, trial, rebill, reattempt, salvage] }
+                  card_brand: { type: string }
+                  bin_prefix: { type: string }
+                  customer_country: { type: string }
+                  amount_min: { type: integer }
+                  amount_max: { type: integer }
+                  continuity_level_min: { type: integer }
+              use_config: { type: string }
+
+    RoutingConfig:
+      allOf:
+        - $ref: '#/components/schemas/RoutingConfigInput'
+        - type: object
+          required: [id, version, created_at]
+          properties:
+            id: { type: string }
+            version: { type: integer }
+            created_at: { type: string, format: date-time }
+
+    RoutingDecision:
+      type: object
+      required: [id, payment_id, decision, created_at]
+      properties:
+        id: { type: string }
+        payment_id: { type: string }
+        decision: { type: string, enum: [routed, blocked, no_eligible_account] }
+        selected_merchant_account_id: { type: string }
+        cascade:
+          type: array
+          items: { type: string }
+        config_name: { type: string }
+        config_version: { type: integer }
+        selected_by_rule: { type: string }
+        reasons:
+          type: array
+          items: { type: string }
+        created_at: { type: string, format: date-time }
+
+    Event:
+      type: object
+      required: [id, type, schema_version, aggregate_type, aggregate_id, occurred_at, data]
+      properties:
+        id: { type: string }
+        type:
+          type: string
+          description: Event type, for example `payment.captured`. Schemas live in contracts/events.
+        schema_version: { type: integer }
+        aggregate_type: { type: string }
+        aggregate_id: { type: string }
+        aggregate_sequence: { type: integer }
+        occurred_at: { type: string, format: date-time }
+        data:
+          type: object
+          description: Body validated against contracts/events/<type>.v<schema_version>.json

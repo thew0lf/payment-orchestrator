@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/payment/payment.risk_scored.v1.json",
+  "title": "payment.risk_scored",
+  "description": "Risk scoring finished for a payment attempt.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_id",
+    "decision",
+    "model_version"
+  ],
+  "properties": {
+    "payment_id": {
+      "type": "string"
+    },
+    "decision": {
+      "enum": [
+        "approve",
+        "review",
+        "step_up",
+        "decline"
+      ]
+    },
+    "score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "model_version": {
+      "type": "string"
+    },
+    "rules_only": {
+      "type": "boolean"
+    },
+    "rule_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/invoice/invoice.finalized.v1.json",
+  "title": "invoice.finalized",
+  "description": "An invoice became collectible.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "invoice_id",
+    "customer_id",
+    "total"
+  ],
+  "properties": {
+    "invoice_id": {
+      "type": "string"
+    },
+    "customer_id": {
+      "type": "string"
+    },
+    "subscription_id": {
+      "type": "string"
+    },
+    "total": {
+      "$ref": "../common/money.v1.json"
+    },
+    "due_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

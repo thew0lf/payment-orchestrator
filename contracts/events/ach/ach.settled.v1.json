@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/ach/ach.settled.v1.json",
+  "title": "ach.settled",
+  "description": "The ODFI reported settlement. Funds are not yet cleared.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_id",
+    "batch_id",
+    "settled_at"
+  ],
+  "properties": {
+    "payment_id": {
+      "type": "string"
+    },
+    "batch_id": {
+      "type": "string"
+    },
+    "settled_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expected_clear_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

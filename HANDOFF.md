@@ -16,25 +16,33 @@ It is a public portfolio project in the style of github.com/thew0lf/clinical-ai-
 4. **Delivery:** the same AI-assisted workflow and golden paths in every language. Fundamentals (data structures, algorithms, systems design, concurrency) and contracts are the constant; language is a choice.
 
 **Locked with Bill (Nov 11, 2026): one true polyglot system, with the payments core swappable in three languages.**
-- The payments core is implemented three times against one contract: Java 21/Spring Boot 3 (primary), Python/FastAPI, TypeScript/NestJS. All three pass the same contract-test suite and simulator end-to-end runs.
-- Every other service is built once in its best-fit language (Kotlin connectors, Go router and webhooks, Python fraud, Rust vault).
+- The payments core is implemented three times against one contract: Kotlin 2.3 / Spring Boot 4 / Java 25 (primary), Go, TypeScript/NestJS. All three pass the same contract-test suite and simulator end-to-end runs.
+- Every other service is built once in its best-fit language (Go connector gateway, router and webhooks; Python fraud; Rust vault; Kotlin payouts).
 - One React/shadcn admin dashboard runs unchanged against any core; a single deploy setting selects the core.
-- CI runs the full suite against all three cores on every commit; the README shows the Java / Python / Node matrix.
+- CI runs the full suite against all three cores on every commit; the README shows the Kotlin / Go / TypeScript matrix.
 - Not three parallel stacks: that triples work and hides the architecture judgment.
-- Optional later: a GraalVM experiment (Java core calling Python fraud rules in process).
+- Optional later: a GraalVM experiment (JVM core calling Python fraud rules in process).
+
+**Revised with Bill (Nov 11, 2026, later the same day) after a technology review for a FinTech showcase:**
+- Primary core moved from Java 21 / Spring Boot 3 to Kotlin 2.3 on Spring Boot 4 / Java 25. Spring Boot 3.5 open-source support ended June 2026; Spring Boot 4 made Kotlin first class; sealed hierarchies fit the state machine and decline taxonomy.
+- Alternate cores are Go and TypeScript (three distinct runtimes), replacing Python and Node.
+- Connector gateway moved from Kotlin to Go so the whole edge (gateway, router, webhook ingester) is one language. Kotlin keeps the payout gateway.
+- Temporal is in from day one (not a later tier) because it is the strongest correct-by-construction signal and has SDKs in every language used.
+- Frontend: Next.js 15, React 19, shadcn/ui, TanStack Query and Table, TypeScript strict, client generated from OpenAPI. The dashboard calls the core's public OpenAPI directly. The Next.js server is the only BFF (OIDC session, aggregation, no business logic). No separate Node or Python API tier. Node appears via Next.js server, the NestJS alternate core and the TypeScript SDK.
+- Doc framing: PP-01 opens with the thesis that fundamentals and contracts are the constant and AI makes polyglot practical, and closes with how AI is used in the platform and in how it is built.
 
 ## Scope for v1: everything
 
 | Service | Primary | Alternate implementations |
 |---|---|---|
-| Payments core (API, orchestrator, state machine, ledger, invoicing/AR) | Java 21, Spring Boot 3 | Python (FastAPI), TypeScript (NestJS) |
-| Processor connector gateway | Kotlin, Spring Boot 3 + coroutines | Go (chi, connect-go), Python (FastAPI) |
-| Router (per-tenant routing) | Go | Java |
+| Payments core (API, orchestrator, state machine, ledger, invoicing/AR) | Kotlin 2.3, Spring Boot 4, Java 25 | Go, TypeScript (NestJS) |
+| Processor connector gateway | Go (connect-go) | Kotlin |
+| Router (per-tenant routing) | Go | Kotlin |
 | Webhook ingester | Go | |
 | Fraud and risk scoring | Python, FastAPI, LightGBM/scikit-learn | Rust (Axum) |
 | Token vault (optional custom vault) | Rust, Axum, tonic, RustCrypto | |
 | Payout gateway | Kotlin | Go |
-| Admin dashboard | TypeScript, Next.js 15, TanStack Query, Tailwind, shadcn | |
+| Admin dashboard | TypeScript, Next.js 15, React 19, TanStack Query and Table, Tailwind, shadcn; calls the core OpenAPI directly | |
 | SDK | TypeScript | generated clients in every language |
 | Processor, ACH and payout simulators | Go or Python | |
 
@@ -68,11 +76,15 @@ Shared: OpenAPI 3.1 (public), Protobuf with Buf (gRPC and events), Temporal (pay
 
 Match the clinical-ai-gateway PDFs: off-white page, navy plus one muted blue accent, Charter/Source Serif body, Avenir Next/Inter headings, shield icon cover, "SECTION NN" labels, hand-drawn inline SVG diagrams (no Mermaid), "Figure N ·" captions. Styling and the Playwright PDF renderer are in `docs/tooling/`.
 
-- PP-01 Technical Architecture (approach, decisions above)
+- PP-01 Technical Architecture (approach, decisions above). Source `docs/architecture/PP-01-Technical-Architecture.html`, PDF `docs/pdf/`. Each doc sets its running header with `--doc-code` and an `@page` override in its own style block.
 - PP-02 Reference Architecture and Diagrams (system context, service map with language badges, charge sequence, payouts, ACH, events and data, deployment, PCI zones, AI layer)
 - PP-03 Architecture Decision Records
 - PP-04 Enterprise Standard (polyglot engineering standards, contract-first, golden paths)
 - PP-05 PCI and Vault Research
+
+## Contracts (done Nov 11, 2026)
+
+`contracts/` holds OpenAPI 3.1 (public API), Protobuf with Buf (connector, router, fraud, vault, payout, event envelope) and 33 JSON Schema event bodies with a catalog. Lint: `buf lint`, `redocly lint`, `scripts/validate-events.py`; CI in `.github/workflows/contracts.yml`. See `contracts/README.md`.
 
 ## Working rules
 

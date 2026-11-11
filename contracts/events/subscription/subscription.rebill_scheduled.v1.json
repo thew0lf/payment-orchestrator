@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/subscription/subscription.rebill_scheduled.v1.json",
+  "title": "subscription.rebill_scheduled",
+  "description": "A rebill was scheduled in the customer's time zone.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "subscription_id",
+    "invoice_id",
+    "continuity_level",
+    "scheduled_for",
+    "amount"
+  ],
+  "properties": {
+    "subscription_id": {
+      "type": "string"
+    },
+    "invoice_id": {
+      "type": "string"
+    },
+    "continuity_level": {
+      "type": "integer"
+    },
+    "scheduled_for": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "amount": {
+      "$ref": "../common/money.v1.json"
+    }
+  }
+}

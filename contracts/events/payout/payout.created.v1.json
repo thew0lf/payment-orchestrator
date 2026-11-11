@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.payment-orchestrator.dev/events/payout/payout.created.v1.json",
+  "title": "payout.created",
+  "description": "A payout was created.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payout_id",
+    "recipient_id",
+    "amount",
+    "speed",
+    "provider_id"
+  ],
+  "properties": {
+    "payout_id": {
+      "type": "string"
+    },
+    "recipient_id": {
+      "type": "string"
+    },
+    "amount": {
+      "$ref": "../common/money.v1.json"
+    },
+    "fee": {
+      "$ref": "../common/money.v1.json"
+    },
+    "fee_bearer": {
+      "enum": [
+        "tenant",
+        "recipient"
+      ]
+    },
+    "speed": {
+      "enum": [
+        "standard",
+        "same_day",
+        "instant"
+      ]
+    },
+    "provider_id": {
+      "type": "string"
+    },
+    "rail": {
+      "type": "string"
+    }
+  }
+}
