@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payee/payee.destination_verified.v1.json",
+  "title": "payee.destination_verified",
+  "description": "A payout destination passed bank verification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payee_id",
+    "destination_id",
+    "method"
+  ],
+  "properties": {
+    "payee_id": {
+      "type": "string"
+    },
+    "destination_id": {
+      "type": "string"
+    },
+    "method": {
+      "enum": [
+        "instant",
+        "micro_deposits",
+        "provider"
+      ]
+    }
+  }
+}

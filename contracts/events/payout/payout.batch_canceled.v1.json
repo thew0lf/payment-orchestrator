@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payout/payout.batch_canceled.v1.json",
+  "title": "payout.batch_canceled",
+  "description": "An open payout batch was canceled; its payouts returned to created.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "batch_id",
+    "count"
+  ],
+  "properties": {
+    "batch_id": {
+      "type": "string"
+    },
+    "count": {
+      "type": "integer"
+    },
+    "canceled_by": {
+      "type": "string"
+    }
+  }
+}

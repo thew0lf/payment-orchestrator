@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payout/payout.returned.v1.json",
+  "title": "payout.returned",
+  "description": "A payout came back from the receiving bank.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payout_id",
+    "payee_id",
+    "amount",
+    "return_code",
+    "returned_at"
+  ],
+  "properties": {
+    "payout_id": {
+      "type": "string"
+    },
+    "payee_id": {
+      "type": "string"
+    },
+    "amount": {
+      "$ref": "../common/money.v1.json"
+    },
+    "return_code": {
+      "type": "string"
+    },
+    "returned_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "destination_disabled": {
+      "type": "boolean"
+    }
+  }
+}

@@ -102,14 +102,14 @@ Permission codes answer "may this principal perform this action at this scope"; 
 
 The OpenAPI document declares a single bearer scheme today. It should gain:
 
-- Done: `securitySchemes.apiKey` (header `X-API-Key`) with the closed scope list as `x-scopes`; `:describe` on every resource with field policy.
+- Done: `securitySchemes.apiKey` (header `X-API-Key`) with the closed scope list as `x-scopes`; `:describe` on every searchable or filterable resource with field policy.
 - Next: per-operation `x-required-permissions` listing the permission codes, so the generated SDK docs and the permission guard are driven by the same file and a test can diff them.
 
 ### ADRs to write
 
 - ADR: permission model (codes, scope tree, DENY precedence, ceiling rule).
 - ADR: session model (cookie-held sessions via the BFF, 15-minute access tokens, rotation with family revocation, MFA required for staff).
-- ADR: rules engine evaluator placement (in-process per core vs. shared service).
+- ADR: rules engine evaluator placement (in-process per core versus shared service).
 
 ## 5. Where this lands in the document series
 

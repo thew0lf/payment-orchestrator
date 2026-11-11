@@ -3,6 +3,7 @@ syntax = "proto3";
 package payorch.calendar.v1;
 
 import "google/protobuf/timestamp.proto";
+import "payorch/common/v1/common.proto";
 
 // BankingCalendarService answers every settlement-timing question in the platform. Nothing
 // else computes a settlement date; the core, the payout gateway and the reconciler all ask here.
@@ -18,22 +19,10 @@ service BankingCalendarService {
   rpc ReturnWindow(ReturnWindowRequest) returns (ReturnWindowResponse);
 }
 
-// Rail is a settlement rail the calendar knows cutoffs for.
-enum Rail {
-  RAIL_UNSPECIFIED = 0;
-  RAIL_CARD = 1;
-  RAIL_ACH_STANDARD = 2;
-  RAIL_ACH_SAME_DAY = 3;
-  RAIL_RTP = 4;
-  RAIL_FEDNOW = 5;
-  RAIL_WIRE = 6;
-  RAIL_PUSH_TO_CARD = 7;
-}
-
 // NextRequest asks for the next window.
 message NextRequest {
   // Rail.
-  Rail rail = 1;
+  payorch.common.v1.Rail rail = 1;
   // ISO 3166-1 alpha-2 country, default US.
   string country = 2;
   // Provider id, when a provider cutoff is stricter than the network cutoff.

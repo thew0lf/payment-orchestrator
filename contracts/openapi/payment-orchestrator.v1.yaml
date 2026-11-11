@@ -32,13 +32,13 @@ info:
 
     ## Webhooks
 
-    Deliveries are HTTPS `POST` with body `{"id", "type", "schemaVersion", "occurredAt", "data"}` (the `Event` schema) and headers:
+    Deliveries are HTTPS `POST` whose body is the `Event` schema (`id`, `type`, `schemaVersion`, `aggregateType`, `aggregateId`, `aggregateSequence`, `occurredAt`, `data`) with headers:
 
     - `Webhook-Id`: the event id. Deliveries are at-least-once; deduplicate on it.
     - `Webhook-Timestamp`: Unix seconds at send time. Reject if more than five minutes from now.
     - `Webhook-Signature`: `v1,<base64 HMAC-SHA256(secret, "<Webhook-Id>.<Webhook-Timestamp>.<raw body>")>`. During secret rotation two `v1,` signatures are present, space separated; accept either.
 
-    Any 2xx within 10 seconds is success. Otherwise the delivery is retried with exponential backoff and jitter (1m, 5m, 30m, 2h, 6h, then every 12h) for 72 hours, after which it is `exhausted` and can be re-sent with `:redeliver`. An endpoint that fails every delivery for 7 days is disabled and `webhook_endpoint.disabled` is raised to the tenant's alert groups. Endpoints pin an event schema version. Ordering is per aggregate, not global; use `aggregateSequence` to detect gaps.
+    Any 2xx within 10 seconds is success. Otherwise the delivery is retried with backoff and jitter (1m, 5m, 30m, 2h, 6h, then every 12h) for 72 hours, after which it is `exhausted` and can be re-sent with `:redeliver`. An endpoint that fails every delivery for 7 days is disabled and `webhook_endpoint.disabled` is raised to the tenant's alert groups. Endpoints pin an event schema version. Ordering is per aggregate, not global; use `aggregateSequence` to detect gaps.
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -102,6 +102,12 @@ info:
   - type: urn:payorch:problem:request-id-reused
     title: Request id reused with a different request
     status: 422
+  - type: urn:payorch:problem:remittance-too-large
+    title: Remittance does not fit the addenda format the destination supports
+    status: 422
+  - type: urn:payorch:problem:speed-not-allowed-in-batch
+    title: Instant payouts cannot join a batch
+    status: 400
   - type: urn:payorch:problem:unauthenticated
     title: Authentication required
     status: 401
@@ -159,7 +165,7 @@ tags:
   description: Chargebacks and disputes, with evidence drafted by the platform and submitted by a person.
 - name: Payouts
   description: Payees (individuals and businesses), destinations, quotes, single payouts and batches over ACH, same-day ACH,
-    RTP, FedNow, push-to-card and wallets, with CCD+ remittance.
+    RTP, FedNow, push-to-card and wallets, with CCD+ or CTX remittance.
 - name: Settlement
   description: 'Banking calendar: cutoffs, settlement and clearing dates per rail.'
 - name: Merchant Accounts
@@ -190,10 +196,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -248,12 +251,12 @@ paths:
         '200':
           description: Idempotent replay of an earlier request with the same `requestId`.
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -277,6 +280,7 @@ paths:
       operationId: getAlertGroup
       summary: Get a alertGroup
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -305,6 +309,7 @@ paths:
       operationId: updateAlertGroup
       summary: Update a alertGroup (partial, with updateMask and If-Match)
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/UpdateMask'
       - $ref: '#/components/parameters/IfMatchRequired'
       - $ref: '#/components/parameters/RequestId'
@@ -313,7 +318,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AlertGroupInput'
+              $ref: '#/components/schemas/AlertGroupPatch'
       responses:
         '200':
           description: Resource
@@ -345,6 +350,7 @@ paths:
       operationId: deleteAlertGroup
       summary: Delete a alertGroup
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/IfMatch'
       - $ref: '#/components/parameters/RequestId'
       responses:
@@ -378,17 +384,19 @@ paths:
         required: true
         schema:
           type: string
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/RequestIdRequired'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -433,10 +441,7 @@ paths:
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -475,14 +480,7 @@ paths:
       - in: query
         name: rail
         schema:
-          type: string
-          enum:
-          - ach_standard
-          - ach_same_day
-          - rtp
-          - fednow
-          - wire
-          - card
+          $ref: '#/components/schemas/Rail'
       - in: query
         name: from
         schema:
@@ -497,10 +495,7 @@ paths:
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -536,10 +531,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -594,12 +586,12 @@ paths:
         '200':
           description: Idempotent replay of an earlier request with the same `requestId`.
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -623,6 +615,7 @@ paths:
       operationId: getCustomer
       summary: Get a customer
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -651,6 +644,7 @@ paths:
       operationId: updateCustomer
       summary: Update a customer (partial, with updateMask and If-Match)
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/UpdateMask'
       - $ref: '#/components/parameters/IfMatchRequired'
       - $ref: '#/components/parameters/RequestId'
@@ -659,7 +653,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CustomerInput'
+              $ref: '#/components/schemas/CustomerPatch'
       responses:
         '200':
           description: Resource
@@ -697,13 +691,12 @@ paths:
       - Customers
       operationId: describeCustomers
       summary: Fields and operations this caller may use on customers
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -716,13 +709,14 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
-  /customers:fieldValues:
+  /customers:listFieldValues:
     get:
       tags:
       - Customers
-      operationId: customersFieldValues
+      operationId: listCustomersFieldValues
       summary: Distinct values of a filterable field of customers, scoped to the caller
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - in: query
         name: field
         required: true
@@ -732,10 +726,7 @@ paths:
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -765,10 +756,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -812,10 +800,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -849,6 +834,7 @@ paths:
       operationId: getDispute
       summary: Get a dispute
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -889,18 +875,20 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -931,7 +919,8 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
@@ -941,14 +930,15 @@ paths:
               $ref: '#/components/schemas/DisputeEvidence'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -973,13 +963,12 @@ paths:
       - Disputes
       operationId: describeDisputes
       summary: Fields and operations this caller may use on disputes
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -1009,10 +998,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -1046,6 +1032,7 @@ paths:
       operationId: getEvent
       summary: Get a event
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -1090,10 +1077,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -1127,6 +1111,7 @@ paths:
       operationId: getInvoice
       summary: Get a invoice
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -1167,7 +1152,8 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
@@ -1180,14 +1166,15 @@ paths:
                   type: string
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -1218,18 +1205,20 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -1254,13 +1243,12 @@ paths:
       - Invoices
       operationId: describeInvoices
       summary: Fields and operations this caller may use on invoices
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -1273,13 +1261,14 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
-  /invoices:fieldValues:
+  /invoices:listFieldValues:
     get:
       tags:
       - Invoices
-      operationId: invoicesFieldValues
+      operationId: listInvoicesFieldValues
       summary: Distinct values of a filterable field of invoices, scoped to the caller
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - in: query
         name: field
         required: true
@@ -1289,10 +1278,7 @@ paths:
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -1321,10 +1307,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -1379,12 +1362,12 @@ paths:
         '200':
           description: Idempotent replay of an earlier request with the same `requestId`.
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -1408,6 +1391,7 @@ paths:
       operationId: getMerchantAccount
       summary: Get a merchantAccount
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -1436,6 +1420,7 @@ paths:
       operationId: updateMerchantAccount
       summary: Update a merchantAccount (partial, with updateMask and If-Match)
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/UpdateMask'
       - $ref: '#/components/parameters/IfMatchRequired'
       - $ref: '#/components/parameters/RequestId'
@@ -1444,7 +1429,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/MerchantAccountInput'
+              $ref: '#/components/schemas/MerchantAccountPatch'
       responses:
         '200':
           description: Resource
@@ -1488,7 +1473,8 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
@@ -1503,14 +1489,15 @@ paths:
                   type: string
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -1535,13 +1522,12 @@ paths:
       - Merchant Accounts
       operationId: describeMerchantAccounts
       summary: Fields and operations this caller may use on merchantAccounts
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -1570,10 +1556,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -1628,12 +1611,12 @@ paths:
         '200':
           description: Idempotent replay of an earlier request with the same `requestId`.
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -1657,6 +1640,7 @@ paths:
       operationId: getPayee
       summary: Get a payee
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -1685,6 +1669,7 @@ paths:
       operationId: updatePayee
       summary: Update a payee (partial, with updateMask and If-Match)
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/UpdateMask'
       - $ref: '#/components/parameters/IfMatchRequired'
       - $ref: '#/components/parameters/RequestId'
@@ -1693,7 +1678,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PayeeInput'
+              $ref: '#/components/schemas/PayeePatch'
       responses:
         '200':
           description: Resource
@@ -1738,17 +1723,16 @@ paths:
       operationId: listPayeeDestinations
       summary: List a payee's payout destinations
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/PageSize'
       - $ref: '#/components/parameters/PageToken'
       - $ref: '#/components/parameters/Filter'
       - $ref: '#/components/parameters/OrderBy'
+      - $ref: '#/components/parameters/Fields'
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -1773,6 +1757,49 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
+  /payees/{payeeId}/destinations/{destinationId}:
+    parameters:
+    - in: path
+      name: payeeId
+      required: true
+      schema:
+        type: string
+    - in: path
+      name: destinationId
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - Payouts
+      operationId: getPayeeDestination
+      summary: Get one payout destination
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/Fields'
+      responses:
+        '200':
+          description: Resource
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayoutDestination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
   /payees/{payeeId}:addDestination:
@@ -1787,6 +1814,7 @@ paths:
         required: true
         schema:
           type: string
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/RequestIdRequired'
       requestBody:
         required: true
@@ -1796,14 +1824,15 @@ paths:
               $ref: '#/components/schemas/PayoutDestinationInput'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -1832,7 +1861,8 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
@@ -1845,14 +1875,15 @@ paths:
                   type: string
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -1871,19 +1902,72 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+  /payees/{payeeId}:disableDestination:
+    post:
+      tags:
+      - Payouts
+      operationId: disablePayeeDestination
+      summary: Disable one of the payee's destinations
+      parameters:
+      - in: path
+        name: payeeId
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - destinationId
+              properties:
+                destinationId:
+                  type: string
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
+          headers:
+            ETag:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayoutDestination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Problem'
   /payees:describe:
     get:
       tags:
       - Payouts
       operationId: describePayees
       summary: Fields and operations this caller may use on payees
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -1913,10 +1997,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -1960,10 +2041,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -2019,12 +2097,12 @@ paths:
         '200':
           description: Idempotent replay of an earlier request with the same `requestId`.
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -2048,6 +2126,7 @@ paths:
       operationId: getPaymentMethod
       summary: Get a paymentMethod
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -2076,6 +2155,7 @@ paths:
       operationId: deletePaymentMethod
       summary: Delete a paymentMethod
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/IfMatch'
       - $ref: '#/components/parameters/RequestId'
       responses:
@@ -2109,6 +2189,7 @@ paths:
         required: true
         schema:
           type: string
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/RequestIdRequired'
       requestBody:
         required: true
@@ -2132,14 +2213,15 @@ paths:
                   maxItems: 2
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -2162,13 +2244,12 @@ paths:
       - Payment Methods
       operationId: describePaymentMethods
       summary: Fields and operations this caller may use on paymentMethods
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -2197,10 +2278,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -2256,12 +2334,12 @@ paths:
         '200':
           description: Idempotent replay of an earlier request with the same `requestId`.
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -2285,6 +2363,7 @@ paths:
       operationId: getPayment
       summary: Get a payment
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -2326,17 +2405,16 @@ paths:
       operationId: listPaymentAttempts
       summary: List routing attempts, including the cascade and the config snapshot
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/PageSize'
       - $ref: '#/components/parameters/PageToken'
       - $ref: '#/components/parameters/Filter'
       - $ref: '#/components/parameters/OrderBy'
+      - $ref: '#/components/parameters/Fields'
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -2361,6 +2439,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
   /payments/{paymentId}/refunds:
@@ -2376,17 +2456,16 @@ paths:
       operationId: listPaymentRefunds
       summary: List refunds of a payment
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/PageSize'
       - $ref: '#/components/parameters/PageToken'
       - $ref: '#/components/parameters/Filter'
       - $ref: '#/components/parameters/OrderBy'
+      - $ref: '#/components/parameters/Fields'
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -2411,6 +2490,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
   /payments/{paymentId}:capture:
@@ -2425,7 +2506,8 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
@@ -2441,14 +2523,15 @@ paths:
                   default: true
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -2479,7 +2562,8 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
@@ -2507,12 +2591,12 @@ paths:
         '200':
           description: Idempotent replay of an earlier request with the same `requestId`.
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -2543,18 +2627,20 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -2579,13 +2665,12 @@ paths:
       - Payments
       operationId: describePayments
       summary: Fields and operations this caller may use on payments
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -2598,13 +2683,14 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
-  /payments:fieldValues:
+  /payments:listFieldValues:
     get:
       tags:
       - Payments
-      operationId: paymentsFieldValues
+      operationId: listPaymentsFieldValues
       summary: Distinct values of a filterable field of payments, scoped to the caller
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - in: query
         name: field
         required: true
@@ -2614,10 +2700,7 @@ paths:
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -2647,10 +2730,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -2694,10 +2774,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -2752,12 +2829,12 @@ paths:
         '200':
           description: Idempotent replay of an earlier request with the same `requestId`.
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -2781,6 +2858,7 @@ paths:
       operationId: getPayoutBatch
       summary: Get a payoutBatch
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -2822,17 +2900,16 @@ paths:
       operationId: listPayoutBatchPayouts
       summary: List payouts in a batch
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/PageSize'
       - $ref: '#/components/parameters/PageToken'
       - $ref: '#/components/parameters/Filter'
       - $ref: '#/components/parameters/OrderBy'
+      - $ref: '#/components/parameters/Fields'
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -2857,6 +2934,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
   /payoutBatches/{payoutBatchId}:cancel:
@@ -2871,18 +2950,20 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -2913,18 +2994,20 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -2959,10 +3042,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -3017,12 +3097,12 @@ paths:
         '200':
           description: Idempotent replay of an earlier request with the same `requestId`.
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -3046,6 +3126,7 @@ paths:
       operationId: getPayout
       summary: Get a payout
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -3086,18 +3167,20 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -3122,13 +3205,12 @@ paths:
       - Payouts
       operationId: describePayouts
       summary: Fields and operations this caller may use on payouts
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -3141,13 +3223,14 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
-  /payouts:fieldValues:
+  /payouts:listFieldValues:
     get:
       tags:
       - Payouts
-      operationId: payoutsFieldValues
+      operationId: listPayoutsFieldValues
       summary: Distinct values of a filterable field of payouts, scoped to the caller
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - in: query
         name: field
         required: true
@@ -3157,10 +3240,7 @@ paths:
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -3200,10 +3280,7 @@ paths:
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -3243,10 +3320,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -3301,12 +3375,12 @@ paths:
         '200':
           description: Idempotent replay of an earlier request with the same `requestId`.
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -3330,6 +3404,7 @@ paths:
       operationId: getPlan
       summary: Get a plan
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -3358,6 +3433,7 @@ paths:
       operationId: updatePlan
       summary: Update a plan (partial, with updateMask and If-Match)
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/UpdateMask'
       - $ref: '#/components/parameters/IfMatchRequired'
       - $ref: '#/components/parameters/RequestId'
@@ -3366,7 +3442,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PlanInput'
+              $ref: '#/components/schemas/PlanPatch'
       responses:
         '200':
           description: Resource
@@ -3415,10 +3491,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -3452,6 +3525,7 @@ paths:
       operationId: getRefund
       summary: Get a refund
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -3497,10 +3571,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -3555,12 +3626,12 @@ paths:
         '200':
           description: Idempotent replay of an earlier request with the same `requestId`.
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -3584,6 +3655,7 @@ paths:
       operationId: getRoutingConfig
       summary: Get a routingConfig
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -3628,10 +3700,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -3665,6 +3734,7 @@ paths:
       operationId: getRoutingDecision
       summary: Get a routingDecision
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -3693,13 +3763,14 @@ paths:
       required: true
       schema:
         type: string
-  /routingDecisions:fieldValues:
+  /routingDecisions:listFieldValues:
     get:
       tags:
       - Routing
-      operationId: routingDecisionsFieldValues
+      operationId: listRoutingDecisionsFieldValues
       summary: Distinct values of a filterable field of routingDecisions, scoped to the caller
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - in: query
         name: field
         required: true
@@ -3709,10 +3780,7 @@ paths:
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -3741,10 +3809,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -3799,12 +3864,12 @@ paths:
         '200':
           description: Idempotent replay of an earlier request with the same `requestId`.
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -3828,6 +3893,7 @@ paths:
       operationId: getSubscription
       summary: Get a subscription
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -3856,6 +3922,7 @@ paths:
       operationId: updateSubscription
       summary: Update a subscription (partial, with updateMask and If-Match)
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/UpdateMask'
       - $ref: '#/components/parameters/IfMatchRequired'
       - $ref: '#/components/parameters/RequestId'
@@ -3864,7 +3931,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SubscriptionInput'
+              $ref: '#/components/schemas/SubscriptionPatch'
       responses:
         '200':
           description: Resource
@@ -3908,7 +3975,8 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
@@ -3922,14 +3990,15 @@ paths:
                   default: true
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -3960,18 +4029,20 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -4002,18 +4073,20 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -4038,13 +4111,12 @@ paths:
       - Subscriptions
       operationId: describeSubscriptions
       summary: Fields and operations this caller may use on subscriptions
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -4057,13 +4129,14 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
-  /subscriptions:fieldValues:
+  /subscriptions:listFieldValues:
     get:
       tags:
       - Subscriptions
-      operationId: subscriptionsFieldValues
+      operationId: listSubscriptionsFieldValues
       summary: Distinct values of a filterable field of subscriptions, scoped to the caller
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - in: query
         name: field
         required: true
@@ -4073,10 +4146,7 @@ paths:
       responses:
         '200':
           description: OK
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -4121,12 +4191,12 @@ paths:
         '200':
           description: Idempotent replay of an earlier request with the same `requestId`.
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -4150,6 +4220,7 @@ paths:
       operationId: getWalletSession
       summary: Get a walletSession
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -4190,17 +4261,19 @@ paths:
         required: true
         schema:
           type: string
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/RequestIdRequired'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -4222,13 +4295,14 @@ paths:
       tags:
       - Payment Methods
       operationId: completeWalletSession
-      summary: Complete a wallet session with the token the wallet returned
+      summary: Complete a wallet session with what the wallet returned
       parameters:
       - in: path
         name: walletSessionId
         required: true
         schema:
           type: string
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/RequestIdRequired'
       requestBody:
         required: true
@@ -4237,22 +4311,24 @@ paths:
             schema:
               type: object
               required:
-              - walletToken
+              - walletPayload
               properties:
-                walletToken:
+                walletPayload:
                   type: string
-                  description: Opaque encrypted token from the wallet; forwarded to the connector gateway, never parsed by
-                    the core.
+                  description: 'Opaque payload from the wallet: an encrypted payment token (Apple Pay, Google Pay) or an order
+                    or charge-permission reference (Amazon Pay, PayPal). Forwarded to the connector gateway, never parsed
+                    by the core.'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -4285,10 +4361,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -4322,6 +4395,7 @@ paths:
       operationId: getWebhookDelivery
       summary: Get a webhookDelivery
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -4362,17 +4436,19 @@ paths:
         required: true
         schema:
           type: string
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/RequestIdRequired'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -4405,10 +4481,7 @@ paths:
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -4471,12 +4544,12 @@ paths:
         '200':
           description: Idempotent replay of an earlier request with the same `requestId`.
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -4508,6 +4581,7 @@ paths:
       operationId: getWebhookEndpoint
       summary: Get a webhookEndpoint
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/Fields'
       responses:
         '200':
@@ -4536,6 +4610,7 @@ paths:
       operationId: updateWebhookEndpoint
       summary: Update a webhookEndpoint (partial, with updateMask and If-Match)
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/UpdateMask'
       - $ref: '#/components/parameters/IfMatchRequired'
       - $ref: '#/components/parameters/RequestId'
@@ -4544,7 +4619,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/WebhookEndpointInput'
+              $ref: '#/components/schemas/WebhookEndpointPatch'
       responses:
         '200':
           description: Resource
@@ -4576,6 +4651,7 @@ paths:
       operationId: deleteWebhookEndpoint
       summary: Delete a webhookEndpoint
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/IfMatch'
       - $ref: '#/components/parameters/RequestId'
       responses:
@@ -4610,17 +4686,16 @@ paths:
       operationId: listWebhookEndpointDeliveries
       summary: Delivery log for an endpoint
       parameters:
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/PageSize'
       - $ref: '#/components/parameters/PageToken'
       - $ref: '#/components/parameters/Filter'
       - $ref: '#/components/parameters/OrderBy'
+      - $ref: '#/components/parameters/Fields'
       responses:
         '200':
           description: Page of results
-          headers:
-            ETag:
-              schema:
-                type: string
+          headers: {}
           content:
             application/json:
               schema:
@@ -4645,6 +4720,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
   /webhookEndpoints/{webhookEndpointId}:ping:
@@ -4659,17 +4736,19 @@ paths:
         required: true
         schema:
           type: string
+      - $ref: '#/components/parameters/BrandId'
       - $ref: '#/components/parameters/RequestIdRequired'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -4698,18 +4777,20 @@ paths:
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
       - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
-          description: Idempotent replay of an earlier request with the same `requestId`.
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
           headers:
-            Idempotency-Replayed:
-              schema:
-                type: boolean
             ETag:
               schema:
                 type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -4753,14 +4834,28 @@ components:
       - payments:refund
       - customers:read
       - customers:write
+      - payment_methods:read
       - payment_methods:write
+      - wallet_sessions:write
       - subscriptions:read
       - subscriptions:write
       - invoices:read
+      - invoices:write
+      - disputes:read
+      - disputes:write
+      - payees:read
+      - payees:write
       - payouts:read
       - payouts:write
-      - payees:write
+      - settlement:read
+      - merchant_accounts:read
+      - merchant_accounts:write
+      - routing:read
+      - routing:write
+      - webhooks:read
       - webhooks:manage
+      - alert_groups:read
+      - alert_groups:write
       - events:read
   parameters:
     RequestId:
@@ -4981,6 +5076,57 @@ components:
                 - info
                 - warning
                 - critical
+    AlertGroupPatch:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        channels:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required:
+            - kind
+            - target
+            properties:
+              kind:
+                type: string
+                enum:
+                - email
+                - sms
+                - chat_webhook
+                - pager
+                - webhook_endpoint
+              target:
+                type: string
+                description: Address, number, webhook URL reference or webhook endpoint id.
+              severityMin:
+                type: string
+                enum:
+                - info
+                - warning
+                - critical
+        subscriptions:
+          type: array
+          items:
+            type: object
+            required:
+            - eventType
+            properties:
+              eventType:
+                type: string
+              when:
+                $ref: '#/components/schemas/RuleFilter'
+              severity:
+                type: string
+                enum:
+                - info
+                - warning
+                - critical
+      description: Fields of AlertGroup that may appear in an update; `updateMask` names which ones apply.
     BankingDay:
       type: object
       required:
@@ -4989,14 +5135,7 @@ components:
       - settlesOn
       properties:
         rail:
-          type: string
-          enum:
-          - ach_standard
-          - ach_same_day
-          - rtp
-          - fednow
-          - wire
-          - card
+          $ref: '#/components/schemas/Rail'
         submitBy:
           type: string
           format: date-time
@@ -5056,6 +5195,29 @@ components:
           type: object
           additionalProperties:
             type: string
+    CustomerPatch:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        externalId:
+          type: string
+          description: Tenant's own customer id.
+        timeZone:
+          type: string
+          description: IANA time zone used for billing schedules.
+        billingAddress:
+          $ref: '#/components/schemas/Address'
+        notificationPreferences:
+          $ref: '#/components/schemas/NotificationPreferences'
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+      description: Fields of Customer that may appear in an update; `updateMask` names which ones apply.
     Decline:
       type: object
       required:
@@ -5464,6 +5626,40 @@ components:
         enabled:
           type: boolean
           default: true
+    MerchantAccountPatch:
+      type: object
+      properties:
+        processorId:
+          type: string
+        displayName:
+          type: string
+        credentialRef:
+          type: string
+          description: Reference to credentials stored in the secrets manager by the onboarding flow. Write-only.
+        acquirerGroup:
+          type: string
+        currencies:
+          type: array
+          items:
+            type: string
+        caps:
+          $ref: '#/components/schemas/MerchantAccountCaps'
+        enabledBrands:
+          type: array
+          items:
+            type: string
+            enum:
+            - visa
+            - mastercard
+            - amex
+            - discover
+            - jcb
+            - diners
+            - unionpay
+        enabled:
+          type: boolean
+          default: true
+      description: Fields of MerchantAccount that may appear in an update; `updateMask` names which ones apply.
     Money:
       type: object
       required:
@@ -5518,8 +5714,6 @@ components:
             - ach_debit_settled
             - ach_return
             - refund_issued
-            - payout_sent
-            - payout_arrived
             - payment_failed
             - card_expiring
     Payee:
@@ -5576,12 +5770,71 @@ components:
           type: string
           format: email
           description: Where remittance advice is sent for business payees.
+        notificationPreferences:
+          $ref: '#/components/schemas/PayeeNotificationPreferences'
         address:
           $ref: '#/components/schemas/Address'
         metadata:
           type: object
           additionalProperties:
             type: string
+    PayeeNotificationPreferences:
+      type: object
+      description: Which payout notices a payee receives and where.
+      properties:
+        channels:
+          type: array
+          items:
+            type: string
+            enum:
+            - email
+            - sms
+        events:
+          type: array
+          items:
+            type: string
+            enum:
+            - payout_scheduled
+            - payout_sent
+            - payout_arrived
+            - payout_returned
+            - remittance_sent
+            - destination_verified
+    PayeePatch:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - individual
+          - business
+        displayName:
+          type: string
+        externalId:
+          type: string
+          description: Tenant's vendor or contractor id.
+        country:
+          type: string
+          pattern: ^[A-Z]{2}$
+        taxIdRef:
+          type: string
+          description: Reference to a tax identifier held in the vault, for 1099 and KYB; never the number itself.
+        email:
+          type: string
+          format: email
+        remittanceEmail:
+          type: string
+          format: email
+          description: Where remittance advice is sent for business payees.
+        notificationPreferences:
+          $ref: '#/components/schemas/PayeeNotificationPreferences'
+        address:
+          $ref: '#/components/schemas/Address'
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+      description: Fields of Payee that may appear in an update; `updateMask` names which ones apply.
     Payment:
       type: object
       required:
@@ -5905,6 +6158,94 @@ components:
               enum:
               - individual
               - business
+    PaymentMethodPatch:
+      type: object
+      properties:
+        customerId:
+          type: string
+        type:
+          type: string
+          enum:
+          - card
+          - ach_debit
+          - paypal
+          - apple_pay
+          - google_pay
+          - amazon_pay
+          - boleto
+          - ideal
+          - bank_redirect
+        credentialRef:
+          type: string
+          description: One-time reference from hosted fields, a vault, a wallet session or a bank verification provider. Never
+            a PAN or account number.
+        credentialSource:
+          type: string
+          enum:
+          - processor_hosted_fields
+          - third_party_vault
+          - platform_vault
+          - wallet_session
+          - bank_verification
+        setDefault:
+          type: boolean
+          default: false
+        ach:
+          type: object
+          properties:
+            secCode:
+              type: string
+              enum:
+              - PPD
+              - CCD
+              - WEB
+            accountHolderType:
+              type: string
+              enum:
+              - individual
+              - business
+      description: Fields of PaymentMethod that may appear in an update; `updateMask` names which ones apply.
+    PaymentPatch:
+      type: object
+      properties:
+        amount:
+          $ref: '#/components/schemas/Money'
+        customerId:
+          type: string
+        paymentMethodId:
+          type: string
+        capture:
+          type: string
+          enum:
+          - automatic
+          - manual
+          default: automatic
+        descriptor:
+          type: string
+          maxLength: 22
+        reference:
+          type: string
+          description: Tenant's own order or invoice reference.
+        routing:
+          type: object
+          properties:
+            forcedConfigName:
+              type: string
+            merchantAccountId:
+              type: string
+              description: Pin to one merchant account; skips routing.
+        surcharge:
+          allOf:
+          - $ref: '#/components/schemas/Money'
+          description: Applied only where card brand rules and local law permit; the core validates.
+        level2Level3:
+          $ref: '#/components/schemas/Level2Level3'
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+          maxProperties: 50
+      description: Fields of Payment that may appear in an update; `updateMask` names which ones apply.
     PaymentState:
       type: string
       description: Explicit state machine. `unknown` is owned by the reconciler; nothing re-charges from it.
@@ -5959,7 +6300,7 @@ components:
           - same_day
           - instant
         rail:
-          type: string
+          $ref: '#/components/schemas/Rail'
         providerId:
           type: string
         state:
@@ -6044,6 +6385,21 @@ components:
           enum:
           - standard
           - same_day
+    PayoutBatchPatch:
+      type: object
+      properties:
+        name:
+          type: string
+        releaseAt:
+          type: string
+          format: date-time
+          description: Rolled to the next banking-day cutoff if it falls outside one.
+        speed:
+          type: string
+          enum:
+          - standard
+          - same_day
+      description: Fields of PayoutBatch that may appear in an update; `updateMask` names which ones apply.
     PayoutDestination:
       type: object
       required:
@@ -6117,6 +6473,27 @@ components:
         setDefault:
           type: boolean
           default: false
+    PayoutDestinationPatch:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - bank_account
+          - card
+          - wallet
+        credentialRef:
+          type: string
+          description: One-time reference from hosted fields or a bank verification provider. Never an account number.
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        displayName:
+          type: string
+        setDefault:
+          type: boolean
+          default: false
+      description: Fields of PayoutDestination that may appear in an update; `updateMask` names which ones apply.
     PayoutInput:
       type: object
       required:
@@ -6151,11 +6528,49 @@ components:
           type: string
         batchId:
           type: string
-          description: Join an open payout batch instead of releasing immediately.
+          description: Join an open payout batch instead of releasing immediately. The batch's speed applies; `instant` with
+            a batch is 400 `speed-not-allowed-in-batch`.
         scheduledFor:
           type: string
           format: date
           description: Release on this banking day; the calendar rolls non-banking days forward.
+    PayoutPatch:
+      type: object
+      properties:
+        payeeId:
+          type: string
+        destinationId:
+          type: string
+          description: Defaults to the payee's default destination.
+        amount:
+          $ref: '#/components/schemas/Money'
+        speed:
+          type: string
+          enum:
+          - standard
+          - same_day
+          - instant
+        quoteId:
+          type: string
+        feeBearer:
+          type: string
+          enum:
+          - tenant
+          - payee
+          default: tenant
+        remittance:
+          $ref: '#/components/schemas/Remittance'
+        reference:
+          type: string
+        batchId:
+          type: string
+          description: Join an open payout batch instead of releasing immediately. The batch's speed applies; `instant` with
+            a batch is 400 `speed-not-allowed-in-batch`.
+        scheduledFor:
+          type: string
+          format: date
+          description: Release on this banking day; the calendar rolls non-banking days forward.
+      description: Fields of Payout that may appear in an update; `updateMask` names which ones apply.
     PayoutQuoteOption:
       type: object
       required:
@@ -6172,16 +6587,7 @@ components:
           - same_day
           - instant
         rail:
-          type: string
-          enum:
-          - ach_standard
-          - ach_same_day
-          - rtp
-          - fednow
-          - push_to_card
-          - wire
-          - wallet
-          - local
+          $ref: '#/components/schemas/Rail'
         fee:
           $ref: '#/components/schemas/Money'
         expectedArrival:
@@ -6237,6 +6643,32 @@ components:
         salvageLadder:
           type: string
           description: Name of the tenant's dunning and salvage ladder applied on failed rebills.
+    PlanPatch:
+      type: object
+      properties:
+        name:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+        interval:
+          type: string
+          enum:
+          - day
+          - week
+          - month
+          - year
+        intervalCount:
+          type: integer
+          minimum: 1
+          default: 1
+        trialDays:
+          type: integer
+          minimum: 0
+          default: 0
+        salvageLadder:
+          type: string
+          description: Name of the tenant's dunning and salvage ladder applied on failed rebills.
+      description: Fields of Plan that may appear in an update; `updateMask` names which ones apply.
     Problem:
       type: object
       required:
@@ -6297,6 +6729,20 @@ components:
               type: array
               items:
                 type: string
+    Rail:
+      type: string
+      description: Settlement rail. `crypto_reserved` is held for a future stablecoin connector and is never returned in v1.
+      enum:
+      - card
+      - ach_standard
+      - ach_same_day
+      - rtp
+      - fednow
+      - push_to_card
+      - wire
+      - wallet
+      - local
+      - crypto_reserved
     Refund:
       type: object
       required:
@@ -6332,8 +6778,9 @@ components:
           format: date-time
     Remittance:
       type: object
-      description: Remittance detail carried as CCD+ or CTX addenda on ACH, or as memo on other rails, and emailed as remittance
-        advice.
+      description: Remittance detail carried as ACH addenda and emailed as remittance advice. One invoice whose note fits
+        80 characters travels as a single CCD+ addenda record; more than one invoice requires CTX (an EDI 820 in up to 9,999
+        addenda records), and the adapter refuses CCD+ for it with 422 `remittance-too-large`.
       properties:
         invoices:
           type: array
@@ -6498,6 +6945,71 @@ components:
                 $ref: '#/components/schemas/RuleFilter'
               useConfig:
                 type: string
+    RoutingConfigPatch:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        members:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required:
+            - merchantAccountId
+            - weight
+            properties:
+              merchantAccountId:
+                type: string
+              weight:
+                type: integer
+                minimum: 0
+                maximum: 1000
+              priority:
+                type: integer
+                minimum: 0
+                default: 0
+        stickyWindowSeconds:
+          type: integer
+          minimum: 0
+          default: 86400
+        avoidLastDeclined:
+          type: boolean
+          default: true
+        costAware:
+          type: boolean
+          default: true
+        approvalRateAware:
+          type: boolean
+          default: true
+        cascade:
+          type: object
+          properties:
+            maxHops:
+              type: integer
+              minimum: 0
+              maximum: 5
+              default: 2
+            skipSameAcquirer:
+              type: boolean
+              default: true
+            failoverPool:
+              type: string
+        rules:
+          type: array
+          items:
+            type: object
+            required:
+            - when
+            - useConfig
+            properties:
+              when:
+                $ref: '#/components/schemas/RuleFilter'
+              useConfig:
+                type: string
+      description: Fields of RoutingConfig that may appear in an update; `updateMask` names which ones apply.
     RoutingDecision:
       type: object
       required:
@@ -6619,17 +7131,7 @@ components:
       description: Settlement expectations computed from the banking calendar for the rail in use.
       properties:
         rail:
-          type: string
-          enum:
-          - card
-          - ach_standard
-          - ach_same_day
-          - rtp
-          - fednow
-          - push_to_card
-          - wire
-          - wallet
-          - local
+          $ref: '#/components/schemas/Rail'
         expectedSettlementAt:
           type: string
           format: date-time
@@ -6733,6 +7235,33 @@ components:
           type: object
           additionalProperties:
             type: string
+    SubscriptionPatch:
+      type: object
+      properties:
+        customerId:
+          type: string
+        planId:
+          type: string
+        paymentMethodId:
+          type: string
+        trialDays:
+          type: integer
+          minimum: 0
+        billingAnchor:
+          type: string
+          format: date-time
+          description: First full billing date, interpreted in the customer's time zone.
+        collectionMethod:
+          type: string
+          enum:
+          - charge_automatically
+          - send_invoice
+          default: charge_automatically
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+      description: Fields of Subscription that may appear in an update; `updateMask` names which ones apply.
     WalletSession:
       type: object
       required:
@@ -6760,8 +7289,11 @@ components:
           - canceled
         clientPayload:
           type: object
-          description: Opaque payload the web SDK hands to the wallet (merchant session, payment data request, checkout session
-            id). Decryption of the returned token happens in the PCI zone.
+          description: 'Opaque payload the web SDK hands to the wallet: an Apple Pay merchant session, a Google Pay payment
+            data request, or an Amazon Pay or PayPal checkout session. For Apple Pay and Google Pay the returned encrypted
+            token is either passed through to the processor (processor-token PCI option) or decrypted in the connector gateway
+            inside the PCI zone (vault options). Amazon Pay and PayPal return an order or charge-permission reference; there
+            is nothing to decrypt.'
           additionalProperties: true
         paymentMethodId:
           type: string
@@ -6793,6 +7325,28 @@ components:
           type: string
           format: uri
           description: For redirect wallets such as Amazon Pay and PayPal.
+    WalletSessionPatch:
+      type: object
+      properties:
+        provider:
+          type: string
+          enum:
+          - apple_pay
+          - google_pay
+          - amazon_pay
+          - paypal
+        amount:
+          $ref: '#/components/schemas/Money'
+        customerId:
+          type: string
+        domain:
+          type: string
+          description: Validated merchant domain for Apple Pay merchant validation.
+        returnUrl:
+          type: string
+          format: uri
+          description: For redirect wallets such as Amazon Pay and PayPal.
+      description: Fields of WalletSession that may appear in an update; `updateMask` names which ones apply.
     WebhookDelivery:
       type: object
       required:
@@ -6899,3 +7453,26 @@ components:
           type: string
           description: Event schema version pinned for this endpoint.
           default: v1
+    WebhookEndpointPatch:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+          description: HTTPS only.
+        eventTypes:
+          type: array
+          minItems: 1
+          items:
+            type: string
+          description: Event types from contracts/events/catalog.json, or `*`.
+        description:
+          type: string
+        enabled:
+          type: boolean
+          default: true
+        apiVersion:
+          type: string
+          description: Event schema version pinned for this endpoint.
+          default: v1
+      description: Fields of WebhookEndpoint that may appear in an update; `updateMask` names which ones apply.

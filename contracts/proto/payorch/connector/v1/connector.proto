@@ -35,8 +35,11 @@ service ProcessorConnectorService {
   // CreateWalletSession performs the wallet handshake (merchant validation, payment data request,
   // checkout session) and returns the payload the web SDK hands to the wallet.
   rpc CreateWalletSession(CreateWalletSessionRequest) returns (CreateWalletSessionResponse);
-  // DecryptWalletToken decrypts a wallet's encrypted payment token inside the PCI zone and
-  // returns a processor token plus card facts. The decrypted PAN never leaves this call.
+  // DecryptWalletToken handles what a wallet returned. For Apple Pay and Google Pay it either passes
+  // the encrypted token through to the processor (processor-token PCI option) or decrypts it inside
+  // the PCI zone (vault options) into a device PAN plus cryptogram, which becomes a network or
+  // processor token. For Amazon Pay and PayPal the payload is an order or charge-permission reference
+  // and nothing is decrypted. No PAN or DPAN leaves this call.
   rpc DecryptWalletToken(DecryptWalletTokenRequest) returns (DecryptWalletTokenResponse);
 }
 
@@ -478,8 +481,8 @@ message DecryptWalletTokenRequest {
   MerchantAccountRef merchant_account = 2;
   // Wallet.
   WalletProvider provider = 3;
-  // Encrypted token exactly as the wallet returned it.
-  bytes wallet_token = 4;
+  // Encrypted token (Apple Pay, Google Pay) or order reference (Amazon Pay, PayPal), exactly as returned.
+  bytes wallet_payload = 4;
 }
 
 // DecryptWalletTokenResponse returns a tokenized payment method, never the PAN.

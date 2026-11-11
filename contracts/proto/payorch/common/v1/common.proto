@@ -48,6 +48,22 @@ enum PaymentMethodType {
   PAYMENT_METHOD_TYPE_AMAZON_PAY = 9;
 }
 
+// Rail is a settlement rail. Shared by payouts, the banking calendar and settlement events.
+enum Rail {
+  RAIL_UNSPECIFIED = 0;
+  RAIL_CARD = 1;
+  RAIL_ACH_STANDARD = 2;
+  RAIL_ACH_SAME_DAY = 3;
+  RAIL_RTP = 4;
+  RAIL_FEDNOW = 5;
+  RAIL_PUSH_TO_CARD = 6;
+  RAIL_WIRE = 7;
+  RAIL_WALLET = 8;
+  RAIL_LOCAL = 9;
+  // Reserved for stablecoin settlement. Not in v1; see PP-01 for why.
+  RAIL_CRYPTO_RESERVED = 10;
+}
+
 // AttemptKind drives which caps, pools and risk rules apply. Shared by the router and risk scoring.
 enum AttemptKind {
   ATTEMPT_KIND_UNSPECIFIED = 0;

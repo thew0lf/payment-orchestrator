@@ -1,5 +1,5 @@
 {
-  "$comment": "Generated catalog of every event type; CI checks it matches the files.",
+  "$comment": "Generated catalog of every event type; CI checks it matches the files. Pre-release: v1 schemas may still change in place until the first core passes the suite; after that, breaking changes bump the version.",
   "events": [
     {
       "type": "ach.cleared",
@@ -209,6 +209,15 @@
       "partition_key": "aggregate_id"
     },
     {
+      "type": "payee.destination_verified",
+      "aggregate": "payee",
+      "schema_version": 1,
+      "schema": "payee/payee.destination_verified.v1.json",
+      "description": "A payout destination passed bank verification.",
+      "topic": "payorch.payee.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
       "type": "payment.action_required",
       "aggregate": "payment",
       "schema_version": 1,
@@ -335,6 +344,15 @@
       "partition_key": "aggregate_id"
     },
     {
+      "type": "payout.batch_canceled",
+      "aggregate": "payout",
+      "schema_version": 1,
+      "schema": "payout/payout.batch_canceled.v1.json",
+      "description": "An open payout batch was canceled; its payouts returned to created.",
+      "topic": "payorch.payout.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
       "type": "payout.batch_released",
       "aggregate": "payout",
       "schema_version": 1,
@@ -358,6 +376,15 @@
       "schema_version": 1,
       "schema": "payout/payout.remittance_sent.v1.json",
       "description": "Remittance advice was delivered to a business payee.",
+      "topic": "payorch.payout.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payout.returned",
+      "aggregate": "payout",
+      "schema_version": 1,
+      "schema": "payout/payout.returned.v1.json",
+      "description": "A payout came back from the receiving bank.",
       "topic": "payorch.payout.v1",
       "partition_key": "aggregate_id"
     },
@@ -506,6 +533,15 @@
       "partition_key": "aggregate_id"
     },
     {
+      "type": "wallet.session_expired",
+      "aggregate": "wallet",
+      "schema_version": 1,
+      "schema": "wallet/wallet.session_expired.v1.json",
+      "description": "A wallet session expired before completion.",
+      "topic": "payorch.wallet.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
       "type": "wallet.session_opened",
       "aggregate": "wallet",
       "schema_version": 1,
@@ -533,11 +569,20 @@
       "partition_key": "aggregate_id"
     },
     {
-      "type": "webhook_endpoint.disabled",
+      "type": "webhook.endpoint_disabled",
       "aggregate": "webhook",
       "schema_version": 1,
-      "schema": "webhook/webhook_endpoint.disabled.v1.json",
+      "schema": "webhook/webhook.endpoint_disabled.v1.json",
       "description": "An endpoint failed every delivery for seven days and was disabled.",
+      "topic": "payorch.webhook.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "webhook.secret_rotated",
+      "aggregate": "webhook",
+      "schema_version": 1,
+      "schema": "webhook/webhook.secret_rotated.v1.json",
+      "description": "A webhook endpoint secret was rotated; the previous secret verifies for 24 hours.",
       "topic": "payorch.webhook.v1",
       "partition_key": "aggregate_id"
     }

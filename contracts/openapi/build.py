@@ -78,6 +78,8 @@ PROBLEM_TYPES = [
     ("raw-pan-not-allowed", "Raw card numbers are not accepted", 422, None),
     ("raw-account-not-allowed", "Raw bank account numbers are not accepted", 422, None),
     ("request-id-reused", "Request id reused with a different request", 422, None),
+    ("remittance-too-large", "Remittance does not fit the addenda format the destination supports", 422, None),
+    ("speed-not-allowed-in-batch", "Instant payouts cannot join a batch", 400, None),
     ("unauthenticated", "Authentication required", 401, None),
     ("forbidden", "Access denied", 403, None),
     ("not-found", "Not found", 404, None),
@@ -119,8 +121,11 @@ schemas["Problem"] = {"type": "object", "required": ["type", "title", "status"],
     "rateLimit": {"type": "object", "properties": {"limit": {"type": "integer"}, "remaining": {"type": "integer"}, "windowSeconds": {"type": "integer"}, "cost": {"type": "integer"}, "retryAfter": {"type": "integer"}}},
     "state": {"type": "object", "properties": {"current": ID, "allowed": arr(ID)}}}}
 
+schemas["Rail"] = {"type": "string", "description": "Settlement rail. `crypto_reserved` is held for a future stablecoin connector and is never returned in v1.",
+    "enum": ["card", "ach_standard", "ach_same_day", "rtp", "fednow", "push_to_card", "wire", "wallet", "local", "crypto_reserved"]}
+
 schemas["Settlement"] = {"type": "object", "description": "Settlement expectations computed from the banking calendar for the rail in use.", "properties": {
-    "rail": ENUM("card", "ach_standard", "ach_same_day", "rtp", "fednow", "push_to_card", "wire", "wallet", "local"),
+    "rail": ref("Rail"),
     "expectedSettlementAt": TS, "settledAt": TS, "clearedAt": TS,
     "status": ENUM("pending", "submitted", "settled", "cleared", "returned", "delayed"),
     "delayReason": ID}}
@@ -191,7 +196,11 @@ schemas["Customer"] = {"allOf": [ref("CustomerInput"), {"type": "object", "requi
 
 schemas["NotificationPreferences"] = {"type": "object", "description": "Which customer-facing notices to send and where. Tenant-facing notifications are configured on alert groups.", "properties": {
     "channels": arr(ENUM("email", "sms")),
-    "events": arr(ENUM("payment_receipt", "ach_debit_scheduled", "ach_debit_settled", "ach_return", "refund_issued", "payout_sent", "payout_arrived", "payment_failed", "card_expiring"))}}
+    "events": arr(ENUM("payment_receipt", "ach_debit_scheduled", "ach_debit_settled", "ach_return", "refund_issued", "payment_failed", "card_expiring"))}}
+
+schemas["PayeeNotificationPreferences"] = {"type": "object", "description": "Which payout notices a payee receives and where.", "properties": {
+    "channels": arr(ENUM("email", "sms")),
+    "events": arr(ENUM("payout_scheduled", "payout_sent", "payout_arrived", "payout_returned", "remittance_sent", "destination_verified"))}}
 
 schemas["PaymentMethodInput"] = {"type": "object", "required": ["customerId", "type", "credentialRef", "credentialSource"], "properties": {
     "customerId": ID, "type": ENUM(*METHOD_TYPES),
@@ -213,7 +222,7 @@ schemas["WalletSessionInput"] = {"type": "object", "required": ["provider", "amo
     "returnUrl": {"type": "string", "format": "uri", "description": "For redirect wallets such as Amazon Pay and PayPal."}}}
 schemas["WalletSession"] = {"type": "object", "required": ["id", "provider", "status", "expiresAt"], "properties": {
     "id": ID, "provider": ENUM(*WALLET_TYPES), "status": ENUM("open", "authorized", "completed", "expired", "canceled"),
-    "clientPayload": {"type": "object", "description": "Opaque payload the web SDK hands to the wallet (merchant session, payment data request, checkout session id). Decryption of the returned token happens in the PCI zone.", "additionalProperties": True},
+    "clientPayload": {"type": "object", "description": "Opaque payload the web SDK hands to the wallet: an Apple Pay merchant session, a Google Pay payment data request, or an Amazon Pay or PayPal checkout session. For Apple Pay and Google Pay the returned encrypted token is either passed through to the processor (processor-token PCI option) or decrypted in the connector gateway inside the PCI zone (vault options). Amazon Pay and PayPal return an order or charge-permission reference; there is nothing to decrypt.", "additionalProperties": True},
     "paymentMethodId": {"type": "string", "description": "Set once the wallet returns a token and the session is completed."},
     "expiresAt": TS}}
 
@@ -256,6 +265,7 @@ schemas["PayeeInput"] = {"type": "object", "required": ["kind", "displayName", "
     "taxIdRef": {"type": "string", "description": "Reference to a tax identifier held in the vault, for 1099 and KYB; never the number itself."},
     "email": {"type": "string", "format": "email"},
     "remittanceEmail": {"type": "string", "format": "email", "description": "Where remittance advice is sent for business payees."},
+    "notificationPreferences": ref("PayeeNotificationPreferences"),
     "address": ref("Address"),
     "metadata": {"type": "object", "additionalProperties": ID}}}
 schemas["Payee"] = {"allOf": [ref("PayeeInput"), {"type": "object", "required": ["id", "status", "createdAt"], "properties": {
@@ -270,7 +280,7 @@ schemas["PayoutDestination"] = {"type": "object", "required": ["id", "payeeId", 
     "status": ENUM("active", "requires_verification", "disabled"), "last4": ID, "bankName": ID, "verified": {"type": "boolean"},
     "availableSpeeds": arr(ENUM("standard", "same_day", "instant")), "createdAt": TS}}
 
-schemas["Remittance"] = {"type": "object", "description": "Remittance detail carried as CCD+ or CTX addenda on ACH, or as memo on other rails, and emailed as remittance advice.", "properties": {
+schemas["Remittance"] = {"type": "object", "description": "Remittance detail carried as ACH addenda and emailed as remittance advice. One invoice whose note fits 80 characters travels as a single CCD+ addenda record; more than one invoice requires CTX (an EDI 820 in up to 9,999 addenda records), and the adapter refuses CCD+ for it with 422 `remittance-too-large`.", "properties": {
     "invoices": arr({"type": "object", "required": ["invoiceNumber", "amount"], "properties": {"invoiceNumber": ID, "invoiceDate": {"type": "string", "format": "date"}, "amount": MONEY, "discount": MONEY, "adjustment": MONEY, "note": {"type": "string", "maxLength": 80}}}),
     "memo": {"type": "string", "maxLength": 140}}}
 
@@ -278,18 +288,18 @@ schemas["PayoutInput"] = {"type": "object", "required": ["payeeId", "amount", "s
     "payeeId": ID, "destinationId": {"type": "string", "description": "Defaults to the payee's default destination."},
     "amount": MONEY, "speed": ENUM("standard", "same_day", "instant"), "quoteId": ID,
     "feeBearer": {**ENUM("tenant", "payee"), "default": "tenant"},
-    "remittance": ref("Remittance"), "reference": ID, "batchId": {"type": "string", "description": "Join an open payout batch instead of releasing immediately."},
+    "remittance": ref("Remittance"), "reference": ID, "batchId": {"type": "string", "description": "Join an open payout batch instead of releasing immediately. The batch's speed applies; `instant` with a batch is 400 `speed-not-allowed-in-batch`."},
     "scheduledFor": {"type": "string", "format": "date", "description": "Release on this banking day; the calendar rolls non-banking days forward."}}}
 schemas["Payout"] = {"type": "object", "required": ["id", "payeeId", "destinationId", "amount", "speed", "state", "createdAt"], "properties": {
     "id": ID, "etag": ID, "payeeId": ID, "destinationId": ID, "batchId": ID, "amount": MONEY, "fee": MONEY, "feeBearer": ENUM("tenant", "payee"),
-    "speed": ENUM("standard", "same_day", "instant"), "rail": ID, "providerId": ID,
+    "speed": ENUM("standard", "same_day", "instant"), "rail": ref("Rail"), "providerId": ID,
     "state": ENUM("created", "scheduled", "batched", "submitted", "in_transit", "paid", "failed", "returned", "canceled", "unknown"),
     "failure": {"type": "object", "properties": {"code": ID, "rawCode": ID, "rawMessage": ID}},
     "settlement": ref("Settlement"), "remittance": ref("Remittance"), "traceNumber": {"type": "string", "description": "ACH trace number once submitted."},
     "createdAt": TS}}
 
 schemas["PayoutQuoteOption"] = {"type": "object", "required": ["speed", "rail", "fee", "expectedArrival", "quoteId"], "properties": {
-    "speed": ENUM("standard", "same_day", "instant"), "rail": ENUM("ach_standard", "ach_same_day", "rtp", "fednow", "push_to_card", "wire", "wallet", "local"),
+    "speed": ENUM("standard", "same_day", "instant"), "rail": ref("Rail"),
     "fee": MONEY, "expectedArrival": TS, "cutoffAt": {**TS, "description": "Submit before this time to make the quoted window."}, "quoteId": ID}}
 
 schemas["PayoutBatchInput"] = {"type": "object", "properties": {"name": ID, "releaseAt": {**TS, "description": "Rolled to the next banking-day cutoff if it falls outside one."}, "speed": ENUM("standard", "same_day")}}
@@ -298,7 +308,7 @@ schemas["PayoutBatch"] = {"type": "object", "required": ["id", "state", "count",
     "count": {"type": "integer"}, "total": MONEY, "releaseAt": TS, "settlement": ref("Settlement"), "createdAt": TS}}
 
 schemas["BankingDay"] = {"type": "object", "required": ["rail", "submitBy", "settlesOn"], "properties": {
-    "rail": ENUM("ach_standard", "ach_same_day", "rtp", "fednow", "wire", "card"),
+    "rail": ref("Rail"),
     "submitBy": {**TS, "description": "Next cutoff for this rail."}, "settlesOn": {"type": "string", "format": "date"},
     "clearsOn": {"type": "string", "format": "date", "description": "For ACH debits: when the standard return window closes."},
     "isBankingDay": {"type": "boolean"}, "nextBankingDay": {"type": "string", "format": "date"}, "holiday": ID}}
@@ -362,6 +372,12 @@ schemas["Event"] = {"type": "object", "required": ["id", "type", "schemaVersion"
     "schemaVersion": {"type": "integer"}, "aggregateType": ID, "aggregateId": ID, "aggregateSequence": {"type": "integer"}, "occurredAt": TS,
     "data": {"type": "object", "description": "Body validated against contracts/events/<aggregate>/<type>.v<schemaVersion>.json"}}}
 
+# Patch schemas: the Input shape with no required fields (AIP-134; updateMask names what changes).
+for _name in list(schemas):
+    if _name.endswith("Input"):
+        _src = schemas[_name]
+        schemas[_name[:-5] + "Patch"] = {k: v for k, v in _src.items() if k != "required"} | {"description": f"Fields of {_name[:-5]} that may appear in an update; `updateMask` names which ones apply."}
+
 # ------------------------------------------------------------------ resources
 
 # Each resource: collection (plural camelCase), schema, input schema, methods, custom methods, filterable fields.
@@ -382,7 +398,7 @@ RESOURCES = [
      "custom": [("verifyBank", "POST", "Verify an ACH bank account before the first debit", {"type": "object", "required": ["method"], "properties": {"method": ENUM("instant", "micro_deposits"), "microDepositAmounts": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2}}}, "PaymentMethod", True, False)]},
     {"collection": "walletSessions", "tag": "Payment Methods", "schema": "WalletSession", "input": "WalletSessionInput", "methods": ["get", "create"],
      "create_note": "Opens a wallet session: Apple Pay merchant validation, Google Pay payment data request, Amazon Pay or PayPal checkout session. The web SDK presents the sheet; the returned token is decrypted in the PCI zone and becomes a payment method.",
-     "custom": [("complete", "POST", "Complete a wallet session with the token the wallet returned", {"type": "object", "required": ["walletToken"], "properties": {"walletToken": {"type": "string", "description": "Opaque encrypted token from the wallet; forwarded to the connector gateway, never parsed by the core."}}}, "WalletSession", True, False),
+     "custom": [("complete", "POST", "Complete a wallet session with what the wallet returned", {"type": "object", "required": ["walletPayload"], "properties": {"walletPayload": {"type": "string", "description": "Opaque payload from the wallet: an encrypted payment token (Apple Pay, Google Pay) or an order or charge-permission reference (Amazon Pay, PayPal). Forwarded to the connector gateway, never parsed by the core."}}}, "WalletSession", True, False),
                 ("cancel", "POST", "Cancel an open wallet session", None, "WalletSession", True, False)]},
     {"collection": "plans", "tag": "Subscriptions", "schema": "Plan", "input": "PlanInput", "methods": ["list", "get", "create", "update"]},
     {"collection": "subscriptions", "tag": "Subscriptions", "schema": "Subscription", "input": "SubscriptionInput", "methods": ["list", "get", "create", "update", "describe", "fieldValues"],
@@ -396,7 +412,8 @@ RESOURCES = [
                 ("accept", "POST", "Accept the dispute without contesting it", None, "Dispute", True, True)]},
     {"collection": "payees", "tag": "Payouts", "schema": "Payee", "input": "PayeeInput", "methods": ["list", "get", "create", "update", "search", "describe"],
      "sub": [("destinations", "PayoutDestination", "List a payee's payout destinations")],
-     "custom": [("addDestination", "POST", "Add a payout destination from a tokenized reference. Account numbers are rejected with 422 `raw-account-not-allowed`.", ref("PayoutDestinationInput"), "PayoutDestination", True, False),
+     "custom": [("disableDestination", "POST", "Disable one of the payee's destinations", {"type": "object", "required": ["destinationId"], "properties": {"destinationId": ID, "reason": ID}}, "PayoutDestination", True, False),
+                ("addDestination", "POST", "Add a payout destination from a tokenized reference. Account numbers are rejected with 422 `raw-account-not-allowed`.", ref("PayoutDestinationInput"), "PayoutDestination", True, False),
                 ("block", "POST", "Block a payee from receiving payouts", {"type": "object", "properties": {"reason": ID}}, "Payee", True, True)]},
     {"collection": "payouts", "tag": "Payouts", "schema": "Payout", "input": "PayoutInput", "methods": ["list", "get", "create", "describe", "fieldValues"],
      "collection_custom": [("quote", "POST", "Quote fee, cutoff and arrival per speed tier. A read; no requestId.", {"type": "object", "required": ["payeeId", "amount"], "properties": {"payeeId": ID, "destinationId": ID, "amount": MONEY}},
@@ -423,13 +440,13 @@ RESOURCES = [
 
 WEBHOOK_DOC = """## Webhooks
 
-Deliveries are HTTPS `POST` with body `{"id", "type", "schemaVersion", "occurredAt", "data"}` (the `Event` schema) and headers:
+Deliveries are HTTPS `POST` whose body is the `Event` schema (`id`, `type`, `schemaVersion`, `aggregateType`, `aggregateId`, `aggregateSequence`, `occurredAt`, `data`) with headers:
 
 - `Webhook-Id`: the event id. Deliveries are at-least-once; deduplicate on it.
 - `Webhook-Timestamp`: Unix seconds at send time. Reject if more than five minutes from now.
 - `Webhook-Signature`: `v1,<base64 HMAC-SHA256(secret, "<Webhook-Id>.<Webhook-Timestamp>.<raw body>")>`. During secret rotation two `v1,` signatures are present, space separated; accept either.
 
-Any 2xx within 10 seconds is success. Otherwise the delivery is retried with exponential backoff and jitter (1m, 5m, 30m, 2h, 6h, then every 12h) for 72 hours, after which it is `exhausted` and can be re-sent with `:redeliver`. An endpoint that fails every delivery for 7 days is disabled and `webhook_endpoint.disabled` is raised to the tenant's alert groups. Endpoints pin an event schema version. Ordering is per aggregate, not global; use `aggregateSequence` to detect gaps.
+Any 2xx within 10 seconds is success. Otherwise the delivery is retried with backoff and jitter (1m, 5m, 30m, 2h, 6h, then every 12h) for 72 hours, after which it is `exhausted` and can be re-sent with `:redeliver`. An endpoint that fails every delivery for 7 days is disabled and `webhook_endpoint.disabled` is raised to the tenant's alert groups. Endpoints pin an event schema version. Ordering is per aggregate, not global; use `aggregateSequence` to detect gaps.
 """
 
 # ------------------------------------------------------------------ builders
@@ -437,10 +454,15 @@ Any 2xx within 10 seconds is success. Otherwise the delivery is retried with exp
 paths: dict = {}
 
 
-def responses(ok_status, ok_schema, ok_desc="OK", extra=None, replay=False):
-    r = {str(ok_status): {"description": ok_desc, "headers": {"ETag": {"schema": ID}}, "content": {"application/json": {"schema": ok_schema}}}}
-    if replay:
-        r["200"] = {"description": "Idempotent replay of an earlier request with the same `requestId`.", "headers": {"Idempotency-Replayed": {"schema": {"type": "boolean"}}, "ETag": {"schema": ID}}, "content": {"application/json": {"schema": ok_schema}}}
+def responses(ok_status, ok_schema, ok_desc="OK", extra=None, replay=False, etag=True):
+    headers = {"ETag": {"schema": ID}} if etag else {}
+    if replay and ok_status == 200:
+        r = {"200": {"description": ok_desc + " A replay of an earlier request with the same `requestId` returns the same shape with `Idempotency-Replayed: true`.",
+                     "headers": {**headers, "Idempotency-Replayed": {"schema": {"type": "boolean"}}}, "content": {"application/json": {"schema": ok_schema}}}}
+    else:
+        r = {str(ok_status): {"description": ok_desc, "headers": headers, "content": {"application/json": {"schema": ok_schema}}}}
+        if replay:
+            r["200"] = {"description": "Idempotent replay of an earlier request with the same `requestId`.", "headers": {**headers, "Idempotency-Replayed": {"schema": {"type": "boolean"}}}, "content": {"application/json": {"schema": ok_schema}}}
     r.update({"400": {"$ref": "#/components/responses/BadRequest"}, "401": {"$ref": "#/components/responses/Unauthenticated"}, "403": {"$ref": "#/components/responses/Forbidden"}})
     if extra:
         r.update(extra)
@@ -486,7 +508,7 @@ def cap(s):
     return s[0].upper() + s[1:]
 
 
-CUSTOM_OPIDS = {("addDestination", "payee"): "addPayeeDestination", ("submitEvidence", "dispute"): "submitDisputeEvidence",
+CUSTOM_OPIDS = {("addDestination", "payee"): "addPayeeDestination", ("disableDestination", "payee"): "disablePayeeDestination", ("submitEvidence", "dispute"): "submitDisputeEvidence",
                 ("rotateSecret", "webhookEndpoint"): "rotateWebhookEndpointSecret", ("rotateCredential", "merchantAccount"): "rotateMerchantAccountCredential",
                 ("verifyBank", "paymentMethod"): "verifyPaymentMethodBank"}
 
@@ -507,7 +529,7 @@ for res in RESOURCES:
 
     if "list" in methods:
         paths.setdefault(base, {})["get"] = op(f"list{cap(col)}", tag, f"List {col}", LIST_PARAMS,
-            resp=responses(200, list_envelope(col, schema), "Page of results", {"429": {"$ref": "#/components/responses/RateLimited"}}), desc=note)
+            resp=responses(200, list_envelope(col, schema), "Page of results", {"429": {"$ref": "#/components/responses/RateLimited"}}, etag=False), desc=note)
     if "create" in methods:
         extra_props = res.get("create_response_extra")
         create_schema = ref(schema) if not extra_props else {"allOf": [ref(schema), {"type": "object", "required": list(extra_props), "properties": extra_props}]}
@@ -516,37 +538,37 @@ for res in RESOURCES:
             responses(201, create_schema, res.get("create_status", "Created"), {"409": {"$ref": "#/components/responses/Conflict"}, "422": {"$ref": "#/components/responses/Unprocessable"}}, replay=True),
             desc=res.get("create_note"))
     for verb, http, summary, body, resp_schema in res.get("collection_custom", []):
-        paths[f"{base}:{verb}"] = {http.lower(): op(f"{verb}{cap(col)}", tag, summary, [P("BrandId")], body, responses(200, resp_schema if isinstance(resp_schema, dict) else ref(resp_schema)))}
+        paths[f"{base}:{verb}"] = {http.lower(): op(f"{verb}{cap(col)}", tag, summary, [P("BrandId")], body, responses(200, resp_schema if isinstance(resp_schema, dict) else ref(resp_schema), etag=False))}
     if "search" in methods:
         paths[f"{base}:search"] = {"post": op(f"search{cap(col)}", tag, f"Search {col} with free text plus the list parameters, in a JSON body", [P("BrandId")], ref("SearchRequest"),
-            responses(200, list_envelope(col, schema), "Page of results", {"429": {"$ref": "#/components/responses/RateLimited"}}), extensions={"x-aip-deviation": 6})}
+            responses(200, list_envelope(col, schema), "Page of results", {"429": {"$ref": "#/components/responses/RateLimited"}}, etag=False), extensions={"x-aip-deviation": 6})}
     if "describe" in methods:
-        paths[f"{base}:describe"] = {"get": op(f"describe{cap(col)}", tag, f"Fields and operations this caller may use on {col}", None, None, responses(200, ref("ResourceDescription")))}
+        paths[f"{base}:describe"] = {"get": op(f"describe{cap(col)}", tag, f"Fields and operations this caller may use on {col}", [P("BrandId")], None, responses(200, ref("ResourceDescription"), etag=False))}
     if "fieldValues" in methods:
-        paths[f"{base}:fieldValues"] = {"get": op(f"{col}FieldValues", tag, f"Distinct values of a filterable field of {col}, scoped to the caller",
-            [{"in": "query", "name": "field", "required": True, "schema": ID}, P("Filter")], None, responses(200, ref("FieldValues")))}
+        paths[f"{base}:listFieldValues"] = {"get": op(f"list{cap(col)}FieldValues", tag, f"Distinct values of a filterable field of {col}, scoped to the caller",
+            [P("BrandId"), {"in": "query", "name": "field", "required": True, "schema": ID}, P("Filter")], None, responses(200, ref("FieldValues"), etag=False))}
 
     if "get" in methods:
-        item["get"] = op(f"get{cap(one)}", tag, f"Get a {one}", [P("Fields")], None,
+        item["get"] = op(f"get{cap(one)}", tag, f"Get a {one}", [P("BrandId"), P("Fields")], None,
             responses(200, ref(schema), "Resource", {"404": {"$ref": "#/components/responses/NotFound"}}))
     if "update" in methods:
-        item["patch"] = op(f"update{cap(one)}", tag, f"Update a {one} (partial, with updateMask and If-Match)", [P("UpdateMask"), P("IfMatchRequired"), P("RequestId")], ref(inp),
+        item["patch"] = op(f"update{cap(one)}", tag, f"Update a {one} (partial, with updateMask and If-Match)", [P("BrandId"), P("UpdateMask"), P("IfMatchRequired"), P("RequestId")], ref(inp[:-5] + "Patch"),
             responses(200, ref(schema), "Resource", {"404": {"$ref": "#/components/responses/NotFound"}, "412": {"$ref": "#/components/responses/PreconditionFailed"}, "422": {"$ref": "#/components/responses/Unprocessable"}}))
     if "delete" in methods:
-        item["delete"] = op(f"delete{cap(one)}", tag, f"Delete a {one}", [P("IfMatch"), P("RequestId")], None,
+        item["delete"] = op(f"delete{cap(one)}", tag, f"Delete a {one}", [P("BrandId"), P("IfMatch"), P("RequestId")], None,
             {"204": {"description": "Deleted"}, "401": {"$ref": "#/components/responses/Unauthenticated"}, "403": {"$ref": "#/components/responses/Forbidden"}, "404": {"$ref": "#/components/responses/NotFound"}, "409": {"$ref": "#/components/responses/Conflict"}, "default": PROBLEM})
     if item:
         item["parameters"] = [pid]
         paths[f"{base}/{{{pname}}}"] = item
 
     for sub, sub_schema, summary in res.get("sub", []):
-        paths[f"{base}/{{{pname}}}/{sub}"] = {"parameters": [pid], "get": op(f"list{cap(one)}{cap(sub)}", tag, summary, [P("PageSize"), P("PageToken"), P("Filter"), P("OrderBy")],
-            None, responses(200, list_envelope(sub, sub_schema), "Page of results", {"404": {"$ref": "#/components/responses/NotFound"}}))}
+        paths[f"{base}/{{{pname}}}/{sub}"] = {"parameters": [pid], "get": op(f"list{cap(one)}{cap(sub)}", tag, summary, [P("BrandId"), P("PageSize"), P("PageToken"), P("Filter"), P("OrderBy"), P("Fields")],
+            None, responses(200, list_envelope(sub, sub_schema), "Page of results", {"404": {"$ref": "#/components/responses/NotFound"}, "429": {"$ref": "#/components/responses/RateLimited"}}, etag=False))}
 
     for verb, http, summary, body, resp_schema, needs_rid, needs_ifm in res.get("custom", []):
-        params = [pid]
+        params = [pid, P("BrandId")]
         if needs_rid:
-            params.append(P("RequestId") if needs_ifm else P("RequestIdRequired"))
+            params.append(P("RequestIdRequired"))
         if needs_ifm:
             params.append(P("IfMatch"))
         extra = {"404": {"$ref": "#/components/responses/NotFound"}, "409": {"$ref": "#/components/responses/Conflict"}}
@@ -559,15 +581,18 @@ for res in RESOURCES:
         rs = resp_schema if isinstance(resp_schema, dict) else ref(resp_schema)
         paths[f"{base}/{{{pname}}}:{verb}"] = {http.lower(): op(custom_opid(verb, one), tag, summary, params, body, responses(status, rs, "Resource after the action", extra, replay=True))}
 
+paths["/payees/{payeeId}/destinations/{destinationId}"] = {"parameters": [{"in": "path", "name": "payeeId", "required": True, "schema": ID}, {"in": "path", "name": "destinationId", "required": True, "schema": ID}],
+    "get": op("getPayeeDestination", "Payouts", "Get one payout destination", [P("BrandId"), P("Fields")], None, responses(200, ref("PayoutDestination"), "Resource", {"404": {"$ref": "#/components/responses/NotFound"}}))}
+
 # banking calendar (singleton resource with custom retrieval methods)
 paths["/bankingCalendar:next"] = {"get": op("bankingCalendarNext", "Settlement", "Next cutoff and settlement date per rail, from the banking calendar",
-    [{"in": "query", "name": "rail", "schema": ENUM("ach_standard", "ach_same_day", "rtp", "fednow", "wire", "card")}, {"in": "query", "name": "from", "schema": TS},
+    [{"in": "query", "name": "rail", "schema": ref("Rail")}, {"in": "query", "name": "from", "schema": TS},
      {"in": "query", "name": "country", "schema": {"type": "string", "pattern": "^[A-Z]{2}$", "default": "US"}}],
-    None, responses(200, {"type": "object", "required": ["days"], "properties": {"days": arr(ref("BankingDay"))}}))}
+    None, responses(200, {"type": "object", "required": ["days"], "properties": {"days": arr(ref("BankingDay"))}}, etag=False))}
 paths["/bankingCalendar:holidays"] = {"get": op("bankingCalendarHolidays", "Settlement", "Bank holidays in a range",
     [{"in": "query", "name": "from", "required": True, "schema": {"type": "string", "format": "date"}}, {"in": "query", "name": "to", "required": True, "schema": {"type": "string", "format": "date"}},
      {"in": "query", "name": "country", "schema": {"type": "string", "pattern": "^[A-Z]{2}$", "default": "US"}}],
-    None, responses(200, {"type": "object", "required": ["holidays"], "properties": {"holidays": arr({"type": "object", "required": ["date", "name"], "properties": {"date": {"type": "string", "format": "date"}, "name": ID}})}}))}
+    None, responses(200, {"type": "object", "required": ["holidays"], "properties": {"holidays": arr({"type": "object", "required": ["date", "name"], "properties": {"date": {"type": "string", "format": "date"}, "name": ID}})}}, etag=False))}
 
 # ------------------------------------------------------------------ document
 
@@ -594,7 +619,7 @@ doc = {
         {"name": "Subscriptions", "description": "Plans and recurring billing with continuity levels, dunning and salvage ladders."},
         {"name": "Invoices", "description": "Invoices and collection, including the ACH clearing lifecycle."},
         {"name": "Disputes", "description": "Chargebacks and disputes, with evidence drafted by the platform and submitted by a person."},
-        {"name": "Payouts", "description": "Payees (individuals and businesses), destinations, quotes, single payouts and batches over ACH, same-day ACH, RTP, FedNow, push-to-card and wallets, with CCD+ remittance."},
+        {"name": "Payouts", "description": "Payees (individuals and businesses), destinations, quotes, single payouts and batches over ACH, same-day ACH, RTP, FedNow, push-to-card and wallets, with CCD+ or CTX remittance."},
         {"name": "Settlement", "description": "Banking calendar: cutoffs, settlement and clearing dates per rail."},
         {"name": "Merchant Accounts", "description": "The tenant's own processor accounts, caps and live health."},
         {"name": "Routing", "description": "Load balancer configs, rules and decision history."},
@@ -607,7 +632,7 @@ doc = {
         "securitySchemes": {
             "bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT", "description": "Tenant-scoped OAuth 2.0 access token."},
             "apiKey": {"type": "apiKey", "in": "header", "name": "X-API-Key", "description": "Scoped server key bound to one tenant and optionally one brand. Scopes map onto permission codes; no wildcard.",
-                        "x-scopes": ["payments:read", "payments:write", "payments:refund", "customers:read", "customers:write", "payment_methods:write", "subscriptions:read", "subscriptions:write", "invoices:read", "payouts:read", "payouts:write", "payees:write", "webhooks:manage", "events:read"]},
+                        "x-scopes": ["payments:read", "payments:write", "payments:refund", "customers:read", "customers:write", "payment_methods:read", "payment_methods:write", "wallet_sessions:write", "subscriptions:read", "subscriptions:write", "invoices:read", "invoices:write", "disputes:read", "disputes:write", "payees:read", "payees:write", "payouts:read", "payouts:write", "settlement:read", "merchant_accounts:read", "merchant_accounts:write", "routing:read", "routing:write", "webhooks:read", "webhooks:manage", "alert_groups:read", "alert_groups:write", "events:read"]},
         },
         "parameters": COMMON_PARAMS,
         "responses": {

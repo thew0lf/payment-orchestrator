@@ -42,39 +42,7 @@
       "type": "string"
     },
     "settlement": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "rail",
-        "expected_settlement_at"
-      ],
-      "properties": {
-        "rail": {
-          "enum": [
-            "card",
-            "ach_standard",
-            "ach_same_day",
-            "rtp",
-            "fednow",
-            "push_to_card",
-            "wire",
-            "wallet",
-            "local"
-          ]
-        },
-        "expected_settlement_at": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "settled_at": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "cleared_at": {
-          "type": "string",
-          "format": "date-time"
-        }
-      }
+      "$ref": "../common/settlement.v1.json"
     },
     "payee_id": {
       "type": "string"

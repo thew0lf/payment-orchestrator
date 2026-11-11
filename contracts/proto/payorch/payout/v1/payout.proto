@@ -19,26 +19,11 @@ service PayoutConnectorService {
   rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
   // Cancel attempts to cancel a payout that has not been released.
   rpc Cancel(CancelRequest) returns (CancelResponse);
-  // CreateRecipient registers a destination (bank account, card or wallet) at the provider
+  // CreateDestination registers a destination (bank account, card or wallet) at the provider
   // from a one-time credential reference and returns the provider's destination token.
-  rpc CreateRecipient(CreateRecipientRequest) returns (CreateRecipientResponse);
+  rpc CreateDestination(CreateDestinationRequest) returns (CreateDestinationResponse);
   // VerifyWebhook checks a raw provider webhook's signature and normalizes it.
   rpc VerifyWebhook(VerifyWebhookRequest) returns (VerifyWebhookResponse);
-}
-
-// Rail is the payment rail used for a payout.
-enum Rail {
-  RAIL_UNSPECIFIED = 0;
-  RAIL_ACH_STANDARD = 1;
-  RAIL_ACH_SAME_DAY = 2;
-  RAIL_RTP = 3;
-  RAIL_FEDNOW = 4;
-  RAIL_PUSH_TO_CARD = 5;
-  RAIL_WIRE = 6;
-  RAIL_WALLET = 7;
-  RAIL_LOCAL = 8;
-  // Reserved for stablecoin settlement. Not in v1; see PP-01 for why.
-  RAIL_CRYPTO_RESERVED = 9;
 }
 
 // SpeedTier is what the tenant chooses; the adapter maps it to a rail.
@@ -49,7 +34,8 @@ enum SpeedTier {
   SPEED_TIER_INSTANT = 3;
 }
 
-// PayoutState is the normalized payout lifecycle.
+// PayoutState is the provider-side payout lifecycle. The core adds SCHEDULED and BATCHED before
+// submission; those never reach a provider.
 enum PayoutState {
   PAYOUT_STATE_UNSPECIFIED = 0;
   PAYOUT_STATE_CREATED = 1;
@@ -75,7 +61,7 @@ message ProviderAccountRef {
 // RecipientRef points to a payee's stored destination at the provider.
 message RecipientRef {
   // Platform payee id.
-  string recipient_id = 1;
+  string payee_id = 1;
   // Platform destination id.
   string destination_id = 4;
   // Individual or business; drives SEC code (PPD vs CCD) and remittance format.
@@ -93,8 +79,9 @@ enum PayeeKind {
   PAYEE_KIND_BUSINESS = 2;
 }
 
-// Remittance is the detail carried with a business payout: CCD+ or CTX addenda on ACH,
-// memo on other rails, and the body of the emailed remittance advice.
+// Remittance is the detail carried with a business payout: addenda on ACH, memo on other rails,
+// and the body of the emailed remittance advice. CCD+ holds one 80-character addenda record, so the
+// adapter emits CCD+ only for a single invoice line whose note fits; more than one line requires CTX.
 message Remittance {
   // Invoice lines being paid.
   repeated InvoiceLine invoices = 1;
@@ -144,7 +131,7 @@ message DescribeResponse {
   // Adapter version.
   string adapter_version = 2;
   // Supported rails.
-  repeated Rail rails = 3;
+  repeated payorch.common.v1.Rail rails = 3;
   // Supported currencies.
   repeated string currencies = 4;
   // Supported destination countries.
@@ -162,7 +149,7 @@ message DescribeResponse {
 // Cutoff is a provider's submission deadline for a rail.
 message Cutoff {
   // Rail.
-  Rail rail = 1;
+  payorch.common.v1.Rail rail = 1;
   // Local time of day, HH:MM.
   string time_of_day = 2;
   // IANA time zone of the cutoff.
@@ -196,7 +183,7 @@ message QuoteOption {
   // Speed tier.
   SpeedTier tier = 1;
   // Rail the adapter would use.
-  Rail rail = 2;
+  payorch.common.v1.Rail rail = 2;
   // Provider fee.
   payorch.common.v1.Money fee = 3;
   // Expected arrival.
@@ -322,14 +309,14 @@ message CancelResponse {
   PayoutState state = 1;
 }
 
-// CreateRecipientRequest registers a destination at the provider.
-message CreateRecipientRequest {
+// CreateDestinationRequest registers a destination at the provider.
+message CreateDestinationRequest {
   // Request context including the idempotency key.
   payorch.common.v1.RequestContext context = 1;
   // Provider account.
   ProviderAccountRef provider_account = 2;
-  // Platform recipient id.
-  string recipient_id = 3;
+  // Platform payee id.
+  string payee_id = 3;
   // One-time credential reference from hosted fields or a bank verification provider.
   // Never a raw account number.
   string credential_ref = 4;
@@ -349,12 +336,12 @@ message CreateRecipientRequest {
   }
 }
 
-// CreateRecipientResponse returns the provider token.
-message CreateRecipientResponse {
+// CreateDestinationResponse returns the provider token.
+message CreateDestinationResponse {
   // Recipient reference with the provider's destination token.
   RecipientRef recipient = 1;
   // Rails the provider supports for this destination.
-  repeated Rail rails = 2;
+  repeated payorch.common.v1.Rail rails = 2;
   // Failure details when the provider refused.
   Failure failure = 3;
 }
