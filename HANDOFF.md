@@ -15,13 +15,19 @@ It is a public portfolio project in the style of github.com/thew0lf/clinical-ai-
 3. **Data:** each data shape in the store that fits it (PostgreSQL ledger, Redis hot state, Kafka events, warehouse analytics).
 4. **Delivery:** the same AI-assisted workflow and golden paths in every language. Fundamentals (data structures, algorithms, systems design, concurrency) and contracts are the constant; language is a choice.
 
-(Confirm with Bill that this matches "multiple polyglot using polyglots" before locking it into PP-01.)
+**Locked with Bill (Nov 11, 2026): one true polyglot system, with the payments core swappable in three languages.**
+- The payments core is implemented three times against one contract: Java 21/Spring Boot 3 (primary), Python/FastAPI, TypeScript/NestJS. All three pass the same contract-test suite and simulator end-to-end runs.
+- Every other service is built once in its best-fit language (Kotlin connectors, Go router and webhooks, Python fraud, Rust vault).
+- One React/shadcn admin dashboard runs unchanged against any core; a single deploy setting selects the core.
+- CI runs the full suite against all three cores on every commit; the README shows the Java / Python / Node matrix.
+- Not three parallel stacks: that triples work and hides the architecture judgment.
+- Optional later: a GraalVM experiment (Java core calling Python fraud rules in process).
 
 ## Scope for v1: everything
 
 | Service | Primary | Alternate implementations |
 |---|---|---|
-| Payments core (API, orchestrator, state machine, ledger, invoicing/AR) | Java 21, Spring Boot 3 | |
+| Payments core (API, orchestrator, state machine, ledger, invoicing/AR) | Java 21, Spring Boot 3 | Python (FastAPI), TypeScript (NestJS) |
 | Processor connector gateway | Kotlin, Spring Boot 3 + coroutines | Go (chi, connect-go), Python (FastAPI) |
 | Router (per-tenant routing) | Go | Java |
 | Webhook ingester | Go | |
