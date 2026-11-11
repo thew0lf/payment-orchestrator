@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/dispute/dispute.updated.v1.json",
+  "$id": "https://payment-orchestrator.example/events/dispute/dispute.updated.v1.json",
   "title": "dispute.updated",
   "description": "Dispute status changed.",
   "type": "object",

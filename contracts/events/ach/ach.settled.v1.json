@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/ach/ach.settled.v1.json",
+  "$id": "https://payment-orchestrator.example/events/ach/ach.settled.v1.json",
   "title": "ach.settled",
   "description": "The ODFI reported settlement. Funds are not yet cleared.",
   "type": "object",

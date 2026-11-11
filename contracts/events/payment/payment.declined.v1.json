@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/payment/payment.declined.v1.json",
+  "$id": "https://payment-orchestrator.example/events/payment/payment.declined.v1.json",
   "title": "payment.declined",
   "description": "An attempt was declined. One event per attempt; the last one carries terminal=true.",
   "type": "object",

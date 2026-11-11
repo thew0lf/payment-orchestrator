@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/common/decline.v1.json",
+  "$id": "https://payment-orchestrator.example/events/common/decline.v1.json",
   "title": "Decline",
   "description": "Normalized decline shared by every connector.",
   "type": "object",
@@ -18,7 +18,28 @@
       ]
     },
     "code": {
-      "type": "string"
+      "enum": [
+        "insufficient_funds",
+        "do_not_honor",
+        "expired_card",
+        "invalid_card",
+        "lost_or_stolen",
+        "pickup_card",
+        "fraud_suspected",
+        "limit_exceeded",
+        "authentication_required",
+        "restricted_card",
+        "closed_account",
+        "invalid_amount",
+        "currency_not_supported",
+        "duplicate_transaction",
+        "issuer_unavailable",
+        "processor_unavailable",
+        "try_again_later",
+        "invalid_request",
+        "revocation_of_authorization",
+        "other"
+      ]
     },
     "advice": {
       "enum": [

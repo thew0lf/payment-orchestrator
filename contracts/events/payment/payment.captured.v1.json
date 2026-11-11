@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/payment/payment.captured.v1.json",
+  "$id": "https://payment-orchestrator.example/events/payment/payment.captured.v1.json",
   "title": "payment.captured",
   "description": "Funds were captured. Ledger: debit processor receivable, credit tenant revenue clearing.",
   "type": "object",

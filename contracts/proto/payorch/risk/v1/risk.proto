@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package payorch.fraud.v1;
+package payorch.risk.v1;
 
 import "google/protobuf/timestamp.proto";
 import "payorch/common/v1/common.proto";
@@ -46,8 +46,8 @@ message ScoreRequest {
   string billing_address_hash = 9;
   // Device fingerprint from the SDK, when present.
   string device_fingerprint = 10;
-  // Whether this is a first charge, trial or rebill.
-  string attempt_kind = 11;
+  // Attempt kind, shared with the router.
+  payorch.common.v1.AttemptKind attempt_kind = 11;
   // Tenant-defined signals passed through to rules.
   map<string, string> signals = 12;
 }

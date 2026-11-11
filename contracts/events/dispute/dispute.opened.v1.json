@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/dispute/dispute.opened.v1.json",
+  "$id": "https://payment-orchestrator.example/events/dispute/dispute.opened.v1.json",
   "title": "dispute.opened",
   "description": "A chargeback or dispute was opened against a payment.",
   "type": "object",

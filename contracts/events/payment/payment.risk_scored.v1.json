@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/payment/payment.risk_scored.v1.json",
+  "$id": "https://payment-orchestrator.example/events/payment/payment.risk_scored.v1.json",
   "title": "payment.risk_scored",
   "description": "Risk scoring finished for a payment attempt.",
   "type": "object",

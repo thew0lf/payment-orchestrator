@@ -5,7 +5,7 @@ The contracts are the constant in a polyglot system. Every service, in every lan
 | Directory | Format | Governs | Consumed by |
 |---|---|---|---|
 | `openapi/` | OpenAPI 3.1 | The public tenant API of the payments core | Kotlin, Go and TypeScript cores (Schemathesis contract tests), the admin dashboard, generated SDKs |
-| `proto/` | Protobuf 3 with Buf | Internal service contracts: connector, router, fraud, vault, payouts, and the event envelope | Every internal service, gRPC conformance tests, simulators |
+| `proto/` | Protobuf 3 with Buf | Internal service contracts: connector, router, risk, vault, payouts, and the event envelope | Every internal service, gRPC conformance tests, simulators |
 | `events/` | JSON Schema 2020-12 | Event bodies written to the transactional outbox and published to Kafka | Producers (validate before write), consumers (validate on read), the tenant event feed and webhooks |
 
 ## Rules
@@ -28,8 +28,8 @@ The contracts are the constant in a polyglot system. Every service, in every lan
 
 ```sh
 cd contracts/proto && buf lint && buf breaking --against '.git#subdir=contracts/proto'
-redocly lint contracts/openapi/payment-orchestrator.v1.yaml
-python3 scripts/validate-events.py        # JSON Schema check plus catalog consistency
+redocly lint --config redocly.yaml contracts/openapi/payment-orchestrator.v1.yaml
+python3 scripts/validate-events.py        # schema check, every $ref resolved, minimal instance validated, catalog consistency
 ```
 
 ## Code generation

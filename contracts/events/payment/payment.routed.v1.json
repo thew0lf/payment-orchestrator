@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/payment/payment.routed.v1.json",
+  "$id": "https://payment-orchestrator.example/events/payment/payment.routed.v1.json",
   "title": "payment.routed",
   "description": "The router selected a merchant account for an attempt.",
   "type": "object",

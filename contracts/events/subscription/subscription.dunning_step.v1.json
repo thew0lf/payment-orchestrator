@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/subscription/subscription.dunning_step.v1.json",
+  "$id": "https://payment-orchestrator.example/events/subscription/subscription.dunning_step.v1.json",
   "title": "subscription.dunning_step",
   "description": "A dunning or salvage step was taken after a failed rebill.",
   "type": "object",

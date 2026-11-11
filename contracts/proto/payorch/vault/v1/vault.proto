@@ -63,7 +63,8 @@ message ForwardRequest {
   string method = 5;
   // Headers, with the Authorization header referencing a secret by name.
   map<string, string> headers = 6;
-  // Body with placeholders {{pan}}, {{exp_month}}, {{exp_year}}, {{cvv}} where supported.
+  // Body with placeholders {{pan}}, {{exp_month}} and {{exp_year}}. The vault never holds a CVV,
+  // so there is no CVV placeholder; a first authorization that needs one goes through hosted fields.
   bytes body_template = 7;
   // Timeout in milliseconds.
   int32 timeout_ms = 8;

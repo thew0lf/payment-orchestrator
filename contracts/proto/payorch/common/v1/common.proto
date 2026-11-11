@@ -7,7 +7,7 @@ import "google/protobuf/timestamp.proto";
 // Money is an integer amount in the currency's minor unit (cents for USD, yen for JPY).
 // Floating point is never used for money anywhere in the platform.
 message Money {
-  // Amount in minor units. Negative values are allowed only for ledger adjustments.
+  // Amount in minor units. Always non-negative; the ledger expresses direction with debit and credit lines.
   int64 amount_minor = 1;
   // ISO 4217 alphabetic currency code, for example "USD".
   string currency = 2;
@@ -43,7 +43,23 @@ enum PaymentMethodType {
   PAYMENT_METHOD_TYPE_GOOGLE_PAY = 5;
   PAYMENT_METHOD_TYPE_BOLETO = 6;
   PAYMENT_METHOD_TYPE_IDEAL = 7;
-  PAYMENT_METHOD_TYPE_SOFORT = 8;
+  // Account-to-account bank redirect methods other than iDEAL.
+  PAYMENT_METHOD_TYPE_BANK_REDIRECT = 8;
+}
+
+// AttemptKind drives which caps, pools and risk rules apply. Shared by the router and risk scoring.
+enum AttemptKind {
+  ATTEMPT_KIND_UNSPECIFIED = 0;
+  // First charge from a new customer.
+  ATTEMPT_KIND_INITIAL = 1;
+  // Trial or low-value initial charge.
+  ATTEMPT_KIND_TRIAL = 2;
+  // Recurring (continuity) rebill.
+  ATTEMPT_KIND_REBILL = 3;
+  // Reattempt after a soft decline.
+  ATTEMPT_KIND_REATTEMPT = 4;
+  // Salvage attempt from the dunning ladder.
+  ATTEMPT_KIND_SALVAGE = 5;
 }
 
 // CardBrand is used for routing rules and per-MID brand enablement.

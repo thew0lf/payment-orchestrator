@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/subscription/subscription.status_changed.v1.json",
+  "$id": "https://payment-orchestrator.example/events/subscription/subscription.status_changed.v1.json",
   "title": "subscription.status_changed",
   "description": "Subscription status moved.",
   "type": "object",

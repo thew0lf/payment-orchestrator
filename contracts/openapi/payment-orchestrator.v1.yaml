@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Payment Orchestrator API
-  version: 1.0.0
+  version: 0.1.0
   summary: Public API of the payments core. Implemented identically by the Kotlin, Go and TypeScript cores.
   description: |
     Tenant-facing API for payments, customers, payment methods, subscriptions, invoices,
@@ -14,7 +14,7 @@ info:
       returns 422 `idempotency_key_reused`.
     - Identifiers are prefixed ULIDs: `pay_`, `cus_`, `pm_`, `sub_`, `inv_`, `po_`, `ma_`, `lbc_`.
     - Every request is scoped to the tenant on the bearer token. Brand scope is optional via `X-Brand-Id`.
-    - Lists are cursor paginated with `page_size` and `page_token`.
+    - Lists are cursor paginated with `page_size` and `page_token`. Small bounded lists (merchant accounts, routing configs, attempts) are returned whole.
     - Errors follow RFC 9457 Problem Details with a stable `code`.
     - This API is contract-tested with Schemathesis against all three core implementations.
   license:
@@ -45,8 +45,10 @@ tags:
     description: The tenant's own processor accounts, caps and live health.
   - name: Routing
     description: Load balancer configs, rules and decision history.
+  - name: Disputes
+    description: Chargebacks and disputes, with evidence drafted by the platform and submitted by a person.
   - name: Events
-    description: Tenant event feed mirroring webhook deliveries.
+    description: Tenant event feed and webhook endpoints.
 
 paths:
   /payments:
@@ -224,6 +226,35 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
 
   /customers:
+    get:
+      tags: [Customers]
+      operationId: listCustomers
+      summary: List customers
+      parameters:
+        - $ref: '#/components/parameters/BrandId'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+        - in: query
+          name: email
+          schema: { type: string }
+        - in: query
+          name: external_id
+          schema: { type: string }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Page of results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Customer' }
+                  next_page_token: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
     post:
       tags: [Customers]
       operationId: createCustomer
@@ -356,6 +387,35 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
 
   /subscriptions:
+    get:
+      tags: [Subscriptions]
+      operationId: listSubscriptions
+      summary: List subscriptions
+      parameters:
+        - $ref: '#/components/parameters/BrandId'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+        - in: query
+          name: customer_id
+          schema: { type: string }
+        - in: query
+          name: status
+          schema: { type: string, enum: [trialing, active, past_due, paused, canceled, unpaid] }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Page of results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Subscription' }
+                  next_page_token: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
     post:
       tags: [Subscriptions]
       operationId: createSubscription
@@ -501,6 +561,35 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
 
   /payouts:
+    get:
+      tags: [Payouts]
+      operationId: listPayouts
+      summary: List payouts
+      parameters:
+        - $ref: '#/components/parameters/BrandId'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+        - in: query
+          name: recipient_id
+          schema: { type: string }
+        - in: query
+          name: state
+          schema: { type: string, enum: [created, submitted, in_transit, paid, failed, returned, canceled, unknown] }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Page of results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Payout' }
+                  next_page_token: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
     post:
       tags: [Payouts]
       operationId: createPayout
@@ -527,6 +616,7 @@ paths:
       tags: [Payouts]
       operationId: quotePayout
       summary: Quote fee and arrival per speed tier
+      description: A read against the providers; it creates nothing, so it takes no idempotency key.
       requestBody:
         required: true
         content:
@@ -642,10 +732,24 @@ paths:
         name: merchant_account_id
         required: true
         schema: { type: string }
+    get:
+      tags: [Merchant Accounts]
+      operationId: getMerchantAccount
+      summary: Get a merchant account with live health
+      responses:
+        '200':
+          description: Merchant account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MerchantAccount' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
     patch:
       tags: [Merchant Accounts]
       operationId: updateMerchantAccount
       summary: Update caps, enabled brands, or enabled flag
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -732,6 +836,372 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/RoutingDecision' }
                   next_page_token: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /payments/{payment_id}/refunds/{refund_id}:
+    get:
+      tags: [Payments]
+      operationId: getRefund
+      summary: Get a refund (poll this when a refund is `unknown`)
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+        - in: path
+          name: refund_id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Refund
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Refund' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /customers/{customer_id}/payment-methods:
+    get:
+      tags: [Payment Methods]
+      operationId: listPaymentMethods
+      summary: List a customer's payment methods
+      parameters:
+        - in: path
+          name: customer_id
+          required: true
+          schema: { type: string }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Payment methods
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/PaymentMethod' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /plans:
+    get:
+      tags: [Subscriptions]
+      operationId: listPlans
+      summary: List plans
+      parameters:
+        - $ref: '#/components/parameters/BrandId'
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Plans
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Plan' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Subscriptions]
+      operationId: createPlan
+      summary: Create a plan
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/BrandId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlanInput' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '201':
+          description: Plan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /plans/{plan_id}:
+    get:
+      tags: [Subscriptions]
+      operationId: getPlan
+      summary: Get a plan
+      parameters:
+        - in: path
+          name: plan_id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Plan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /disputes:
+    get:
+      tags: [Disputes]
+      operationId: listDisputes
+      summary: List disputes
+      parameters:
+        - $ref: '#/components/parameters/BrandId'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+        - in: query
+          name: status
+          schema: { $ref: '#/components/schemas/DisputeStatus' }
+        - in: query
+          name: merchant_account_id
+          schema: { type: string }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Page of disputes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Dispute' }
+                  next_page_token: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /disputes/{dispute_id}:
+    get:
+      tags: [Disputes]
+      operationId: getDispute
+      summary: Get a dispute, including drafted evidence awaiting review
+      parameters:
+        - in: path
+          name: dispute_id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Dispute
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dispute' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /disputes/{dispute_id}/evidence:
+    post:
+      tags: [Disputes]
+      operationId: submitDisputeEvidence
+      summary: Submit evidence. A person submits; the platform only drafts.
+      parameters:
+        - in: path
+          name: dispute_id
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DisputeEvidence' }
+      responses:
+        '200':
+          description: Dispute after submission
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dispute' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /disputes/{dispute_id}/accept:
+    post:
+      tags: [Disputes]
+      operationId: acceptDispute
+      summary: Accept the dispute without contesting it
+      parameters:
+        - in: path
+          name: dispute_id
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Dispute after acceptance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dispute' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /recipients:
+    get:
+      tags: [Payouts]
+      operationId: listRecipients
+      summary: List payout recipients
+      parameters:
+        - $ref: '#/components/parameters/BrandId'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Page of recipients
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Recipient' }
+                  next_page_token: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Payouts]
+      operationId: createRecipient
+      summary: Register a payout recipient from a tokenized destination
+      description: Accepts a one-time credential reference from hosted fields or a bank verification provider. Account numbers are rejected with 422 `raw_account_not_allowed`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/BrandId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateRecipientRequest' }
+      responses:
+        '201':
+          description: Recipient
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Recipient' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /recipients/{recipient_id}:
+    get:
+      tags: [Payouts]
+      operationId: getRecipient
+      summary: Get a recipient
+      parameters:
+        - in: path
+          name: recipient_id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Recipient
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Recipient' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /routing/configs/{config_id}:
+    get:
+      tags: [Routing]
+      operationId: getRoutingConfig
+      summary: Get a routing config version
+      parameters:
+        - in: path
+          name: config_id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Config
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoutingConfig' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /webhook-endpoints:
+    get:
+      tags: [Events]
+      operationId: listWebhookEndpoints
+      summary: List the tenant's webhook endpoints
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Endpoints
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/WebhookEndpoint' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Events]
+      operationId: createWebhookEndpoint
+      summary: Register a webhook endpoint. The signing secret is returned once.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookEndpointInput' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '201':
+          description: Endpoint with its signing secret
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/WebhookEndpoint'
+                  - type: object
+                    required: [secret]
+                    properties:
+                      secret:
+                        type: string
+                        description: Shown once. Deliveries are signed with HMAC-SHA256 over timestamp and body.
+        default: { $ref: '#/components/responses/Problem' }
+
+  /webhook-endpoints/{endpoint_id}:
+    parameters:
+      - in: path
+        name: endpoint_id
+        required: true
+        schema: { type: string }
+    patch:
+      tags: [Events]
+      operationId: updateWebhookEndpoint
+      summary: Change event types or disable
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookEndpointInput' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '200':
+          description: Endpoint
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookEndpoint' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Events]
+      operationId: deleteWebhookEndpoint
+      summary: Delete an endpoint
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
         default: { $ref: '#/components/responses/Problem' }
 
   /events:
@@ -1087,7 +1557,7 @@ components:
         customer_id: { type: string }
         type:
           type: string
-          enum: [card, ach_debit, paypal, apple_pay, google_pay, boleto, ideal, sofort]
+          enum: [card, ach_debit, paypal, apple_pay, google_pay, boleto, ideal, bank_redirect]
         credential_ref:
           type: string
           description: One-time reference from hosted fields, a vault, or a wallet. Never a PAN or account number.
@@ -1109,7 +1579,7 @@ components:
         customer_id: { type: string }
         type:
           type: string
-          enum: [card, ach_debit, paypal, apple_pay, google_pay, boleto, ideal, sofort]
+          enum: [card, ach_debit, paypal, apple_pay, google_pay, boleto, ideal, bank_redirect]
         status: { type: string, enum: [active, requires_verification, disabled] }
         token_scope: { type: string, enum: [processor, third_party_vault, platform_vault, network] }
         card:
@@ -1285,28 +1755,42 @@ components:
           items: { type: string, enum: [visa, mastercard, amex, discover, jcb, diners, unionpay] }
 
     MerchantAccount:
-      allOf:
-        - $ref: '#/components/schemas/CreateMerchantAccountRequest'
-        - type: object
-          required: [id, enabled, created_at]
+      type: object
+      description: The secrets reference supplied at creation is never returned; only its rotation metadata is.
+      required: [id, processor_id, display_name, enabled, created_at]
+      properties:
+        id: { type: string }
+        processor_id: { type: string }
+        display_name: { type: string }
+        acquirer_group: { type: string }
+        currencies:
+          type: array
+          items: { type: string }
+        caps: { $ref: '#/components/schemas/MerchantAccountCaps' }
+        enabled_brands:
+          type: array
+          items: { type: string, enum: [visa, mastercard, amex, discover, jcb, diners, unionpay] }
+        credential:
+          type: object
           properties:
-            id: { type: string }
-            enabled: { type: boolean }
-            health:
-              type: object
-              properties:
-                circuit: { type: string, enum: [closed, open, half_open] }
-                approval_rate: { type: number, minimum: 0, maximum: 1 }
-                utilization:
-                  type: array
-                  items:
-                    type: object
-                    required: [cap, limit, used]
-                    properties:
-                      cap: { type: string }
-                      limit: { type: integer }
-                      used: { type: integer }
-            created_at: { type: string, format: date-time }
+            rotated_at: { type: string, format: date-time }
+            rotated_by: { type: string }
+        enabled: { type: boolean }
+        health:
+          type: object
+          properties:
+            circuit: { type: string, enum: [closed, open, half_open] }
+            approval_rate: { type: number, minimum: 0, maximum: 1 }
+            utilization:
+              type: array
+              items:
+                type: object
+                required: [cap, limit, used]
+                properties:
+                  cap: { type: string }
+                  limit: { type: integer }
+                  used: { type: integer }
+        created_at: { type: string, format: date-time }
 
     RoutingConfigInput:
       type: object
@@ -1382,6 +1866,122 @@ components:
           type: array
           items: { type: string }
         created_at: { type: string, format: date-time }
+
+    Plan:
+      allOf:
+        - $ref: '#/components/schemas/PlanInput'
+        - type: object
+          required: [id, created_at]
+          properties:
+            id: { type: string }
+            created_at: { type: string, format: date-time }
+
+    PlanInput:
+      type: object
+      required: [name, amount, interval]
+      properties:
+        name: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        interval: { type: string, enum: [day, week, month, year] }
+        interval_count: { type: integer, minimum: 1, default: 1 }
+        trial_days: { type: integer, minimum: 0, default: 0 }
+        salvage_ladder:
+          type: string
+          description: Name of the tenant's dunning and salvage ladder applied on failed rebills.
+
+    DisputeStatus:
+      type: string
+      enum: [needs_response, under_review, won, lost, accepted]
+
+    Dispute:
+      type: object
+      required: [id, payment_id, merchant_account_id, amount, reason_code, status, opened_at]
+      properties:
+        id: { type: string }
+        payment_id: { type: string }
+        merchant_account_id: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        reason_code: { type: string }
+        status: { $ref: '#/components/schemas/DisputeStatus' }
+        evidence_due_at: { type: string, format: date-time }
+        drafted_evidence:
+          allOf: [{ $ref: '#/components/schemas/DisputeEvidence' }]
+          description: Platform-drafted evidence for a person to review and edit. Never submitted automatically.
+        submitted_evidence: { $ref: '#/components/schemas/DisputeEvidence' }
+        submitted_at: { type: string, format: date-time }
+        opened_at: { type: string, format: date-time }
+
+    DisputeEvidence:
+      type: object
+      properties:
+        narrative: { type: string, maxLength: 20000 }
+        customer_communication: { type: string }
+        service_or_delivery_proof: { type: string }
+        refund_policy: { type: string }
+        attachments:
+          type: array
+          items:
+            type: object
+            required: [file_id, kind]
+            properties:
+              file_id: { type: string }
+              kind: { type: string, enum: [receipt, delivery_proof, communication, policy, other] }
+
+    CreateRecipientRequest:
+      type: object
+      required: [kind, credential_ref, country, currency]
+      properties:
+        kind: { type: string, enum: [bank_account, card, wallet] }
+        credential_ref:
+          type: string
+          description: One-time reference from hosted fields or a bank verification provider. Never an account number.
+        country: { type: string, pattern: '^[A-Z]{2}$' }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        display_name: { type: string }
+        external_id: { type: string }
+        metadata:
+          type: object
+          additionalProperties: { type: string }
+
+    Recipient:
+      type: object
+      required: [id, kind, country, currency, status, created_at]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [bank_account, card, wallet] }
+        country: { type: string }
+        currency: { type: string }
+        display_name: { type: string }
+        external_id: { type: string }
+        status: { type: string, enum: [active, requires_verification, disabled] }
+        last4: { type: string }
+        bank_name: { type: string }
+        available_speeds:
+          type: array
+          items: { type: string, enum: [standard, same_day, instant] }
+        created_at: { type: string, format: date-time }
+
+    WebhookEndpointInput:
+      type: object
+      required: [url, event_types]
+      properties:
+        url: { type: string, format: uri }
+        event_types:
+          type: array
+          minItems: 1
+          items: { type: string }
+          description: Event types from contracts/events/catalog.json, or `*`.
+        enabled: { type: boolean, default: true }
+
+    WebhookEndpoint:
+      allOf:
+        - $ref: '#/components/schemas/WebhookEndpointInput'
+        - type: object
+          required: [id, created_at]
+          properties:
+            id: { type: string }
+            secret_rotated_at: { type: string, format: date-time }
+            created_at: { type: string, format: date-time }
 
     Event:
       type: object

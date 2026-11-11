@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/payment/payment.created.v1.json",
+  "$id": "https://payment-orchestrator.example/events/payment/payment.created.v1.json",
   "title": "payment.created",
   "description": "A payment was created and accepted for processing.",
   "type": "object",

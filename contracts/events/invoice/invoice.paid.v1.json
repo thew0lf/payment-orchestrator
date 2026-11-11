@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/invoice/invoice.paid.v1.json",
+  "$id": "https://payment-orchestrator.example/events/invoice/invoice.paid.v1.json",
   "title": "invoice.paid",
   "description": "Invoice fully paid with cleared funds.",
   "type": "object",

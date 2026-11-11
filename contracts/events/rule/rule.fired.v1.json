@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/rule/rule.fired.v1.json",
+  "title": "rule.fired",
+  "description": "A rule matched in shadow or live mode. Shadow fires record what would have applied.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "rule_id",
+    "rule_version",
+    "scope_type",
+    "mode",
+    "subject_type",
+    "subject_id",
+    "effects"
+  ],
+  "properties": {
+    "rule_id": {
+      "type": "string"
+    },
+    "rule_version": {
+      "type": "integer"
+    },
+    "scope_type": {
+      "enum": [
+        "platform",
+        "tenant",
+        "brand",
+        "merchant_account"
+      ]
+    },
+    "scope_id": {
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "shadow",
+        "live"
+      ]
+    },
+    "subject_type": {
+      "type": "string"
+    },
+    "subject_id": {
+      "type": "string"
+    },
+    "effects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "applied": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

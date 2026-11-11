@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/ach/ach.returned.v1.json",
+  "$id": "https://payment-orchestrator.example/events/ach/ach.returned.v1.json",
   "title": "ach.returned",
   "description": "The RDFI returned the entry. Reinitiation only for R01 and R09, max two.",
   "type": "object",

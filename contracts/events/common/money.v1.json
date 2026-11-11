@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/common/money.v1.json",
+  "$id": "https://payment-orchestrator.example/events/common/money.v1.json",
   "title": "Money",
   "description": "Integer minor units plus ISO 4217 code. Never floating point.",
   "type": "object",

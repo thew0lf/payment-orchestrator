@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/ach/ach.noc_received.v1.json",
+  "$id": "https://payment-orchestrator.example/events/ach/ach.noc_received.v1.json",
   "title": "ach.noc_received",
   "description": "A notification of change arrived; the stored account details must be corrected before the next debit.",
   "type": "object",

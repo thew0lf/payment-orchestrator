@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/routing/routing.config_created.v1.json",
+  "title": "routing.config_created",
+  "description": "A new immutable routing config version was created.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "config_id",
+    "config_name",
+    "config_version"
+  ],
+  "properties": {
+    "config_id": {
+      "type": "string"
+    },
+    "config_name": {
+      "type": "string"
+    },
+    "config_version": {
+      "type": "integer"
+    },
+    "member_count": {
+      "type": "integer"
+    },
+    "rule_count": {
+      "type": "integer"
+    }
+  }
+}

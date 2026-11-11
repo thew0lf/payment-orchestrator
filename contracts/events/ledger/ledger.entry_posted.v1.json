@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/ledger/ledger.entry_posted.v1.json",
+  "$id": "https://payment-orchestrator.example/events/ledger/ledger.entry_posted.v1.json",
   "title": "ledger.entry_posted",
   "description": "A balanced double-entry journal entry was posted. Sum of lines is always zero.",
   "type": "object",

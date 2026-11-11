@@ -247,7 +247,7 @@ message CaptureRequest {
   string processor_transaction_id = 3;
   // Amount to capture; may be less than the authorized amount.
   payorch.common.v1.Money amount = 4;
-  // True when more captures will follow (multi-capture).
+  // True when no further captures will follow; false while more partial captures are expected.
   bool final_capture = 5;
 }
 

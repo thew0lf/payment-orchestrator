@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/merchant_account/merchant_account.chargeback_ratio.v1.json",
+  "$id": "https://payment-orchestrator.example/events/merchant_account/merchant_account.chargeback_ratio.v1.json",
   "title": "merchant_account.chargeback_ratio",
-  "description": "Daily chargeback ratio per tenant across all its accounts.",
+  "description": "Daily chargeback ratio for one merchant account. The tenant-wide figure is tenant.chargeback_ratio.",
   "type": "object",
   "additionalProperties": false,
   "required": [

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/merchant_account/merchant_account.cap_alert.v1.json",
+  "$id": "https://payment-orchestrator.example/events/merchant_account/merchant_account.cap_alert.v1.json",
   "title": "merchant_account.cap_alert",
   "description": "A cap crossed 50, 70, 80 or 90 percent.",
   "type": "object",

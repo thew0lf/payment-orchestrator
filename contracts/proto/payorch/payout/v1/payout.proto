@@ -19,6 +19,11 @@ service PayoutConnectorService {
   rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
   // Cancel attempts to cancel a payout that has not been released.
   rpc Cancel(CancelRequest) returns (CancelResponse);
+  // CreateRecipient registers a destination (bank account, card or wallet) at the provider
+  // from a one-time credential reference and returns the provider's destination token.
+  rpc CreateRecipient(CreateRecipientRequest) returns (CreateRecipientResponse);
+  // VerifyWebhook checks a raw provider webhook's signature and normalizes it.
+  rpc VerifyWebhook(VerifyWebhookRequest) returns (VerifyWebhookResponse);
 }
 
 // Rail is the payment rail used for a payout.
@@ -238,4 +243,69 @@ message CancelRequest {
 message CancelResponse {
   // State after the attempt; CANCELED on success.
   PayoutState state = 1;
+}
+
+// CreateRecipientRequest registers a destination at the provider.
+message CreateRecipientRequest {
+  // Request context including the idempotency key.
+  payorch.common.v1.RequestContext context = 1;
+  // Provider account.
+  ProviderAccountRef provider_account = 2;
+  // Platform recipient id.
+  string recipient_id = 3;
+  // One-time credential reference from hosted fields or a bank verification provider.
+  // Never a raw account number.
+  string credential_ref = 4;
+  // Destination kind.
+  DestinationKind kind = 5;
+  // ISO 3166-1 alpha-2 country.
+  string country = 6;
+  // Currency the destination receives.
+  string currency = 7;
+
+  // DestinationKind is the destination type.
+  enum DestinationKind {
+    DESTINATION_KIND_UNSPECIFIED = 0;
+    DESTINATION_KIND_BANK_ACCOUNT = 1;
+    DESTINATION_KIND_CARD = 2;
+    DESTINATION_KIND_WALLET = 3;
+  }
+}
+
+// CreateRecipientResponse returns the provider token.
+message CreateRecipientResponse {
+  // Recipient reference with the provider's destination token.
+  RecipientRef recipient = 1;
+  // Rails the provider supports for this destination.
+  repeated Rail rails = 2;
+  // Failure details when the provider refused.
+  Failure failure = 3;
+}
+
+// VerifyWebhookRequest carries a raw inbound provider webhook.
+message VerifyWebhookRequest {
+  // Provider the webhook claims to come from.
+  string provider_id = 1;
+  // Raw HTTP headers.
+  map<string, string> headers = 2;
+  // Raw body bytes.
+  bytes body = 3;
+  // Reference to the signing secret.
+  string credential_ref = 4;
+}
+
+// VerifyWebhookResponse is the normalized payout webhook.
+message VerifyWebhookResponse {
+  // Signature verified and timestamp within tolerance.
+  bool valid = 1;
+  // Provider's own event id, used for deduplication.
+  string provider_event_id = 2;
+  // Provider payout reference the event is about.
+  string provider_payout_id = 3;
+  // State after the event.
+  PayoutState state = 4;
+  // Failure details when failed or returned.
+  Failure failure = 5;
+  // Event time at the provider.
+  google.protobuf.Timestamp occurred_at = 6;
 }

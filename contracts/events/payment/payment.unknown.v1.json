@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/payment/payment.unknown.v1.json",
+  "$id": "https://payment-orchestrator.example/events/payment/payment.unknown.v1.json",
   "title": "payment.unknown",
   "description": "A processor call ended with an ambiguous outcome. The reconciler owns it from here; nothing re-charges.",
   "type": "object",

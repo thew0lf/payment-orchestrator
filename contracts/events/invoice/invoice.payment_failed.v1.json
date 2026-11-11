@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/invoice/invoice.payment_failed.v1.json",
+  "$id": "https://payment-orchestrator.example/events/invoice/invoice.payment_failed.v1.json",
   "title": "invoice.payment_failed",
   "description": "A collection attempt on the invoice failed.",
   "type": "object",

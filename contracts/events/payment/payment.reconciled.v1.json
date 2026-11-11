@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.payment-orchestrator.dev/events/payment/payment.reconciled.v1.json",
+  "$id": "https://payment-orchestrator.example/events/payment/payment.reconciled.v1.json",
   "title": "payment.reconciled",
   "description": "The reconciler resolved a payment against processor status or a settlement file.",
   "type": "object",

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payment/payment.failed.v1.json",
+  "title": "payment.failed",
+  "description": "The payment never reached a processor: router block, no eligible merchant account, or validation failure.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_id",
+    "reason"
+  ],
+  "properties": {
+    "payment_id": {
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "risk_blocked",
+        "router_blocked",
+        "no_eligible_account",
+        "validation"
+      ]
+    },
+    "routing_decision_id": {
+      "type": "string"
+    },
+    "detail": {
+      "type": "string"
+    }
+  }
+}

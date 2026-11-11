@@ -18,21 +18,6 @@ service RouterService {
   rpc GetMerchantAccountHealth(GetMerchantAccountHealthRequest) returns (GetMerchantAccountHealthResponse);
 }
 
-// AttemptKind drives which caps and pools apply.
-enum AttemptKind {
-  ATTEMPT_KIND_UNSPECIFIED = 0;
-  // First charge from a new customer.
-  ATTEMPT_KIND_INITIAL = 1;
-  // Trial or low-value initial charge.
-  ATTEMPT_KIND_TRIAL = 2;
-  // Recurring (continuity) rebill.
-  ATTEMPT_KIND_REBILL = 3;
-  // Reattempt after a soft decline.
-  ATTEMPT_KIND_REATTEMPT = 4;
-  // Salvage attempt from the dunning ladder.
-  ATTEMPT_KIND_SALVAGE = 5;
-}
-
 // RouteRequest describes the attempt to place.
 message RouteRequest {
   // Request context.
@@ -40,7 +25,7 @@ message RouteRequest {
   // Payment the attempt belongs to.
   string payment_id = 2;
   // Attempt kind.
-  AttemptKind kind = 3;
+  payorch.common.v1.AttemptKind kind = 3;
   // Continuity level for rebills (1 = first rebill, 2 = second, ...).
   int32 continuity_level = 4;
   // Amount of the attempt.
@@ -136,7 +121,7 @@ message RecordOutcomeRequest {
   // Amount, counted toward volume caps when approved.
   payorch.common.v1.Money amount = 7;
   // Attempt kind, for the right cap bucket.
-  AttemptKind kind = 8;
+  payorch.common.v1.AttemptKind kind = 8;
   // Card fingerprint, for last-declined avoidance.
   string card_fingerprint = 9;
   // Customer id, for sticky sessions.
