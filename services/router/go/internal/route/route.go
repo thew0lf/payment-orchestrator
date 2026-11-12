@@ -94,20 +94,20 @@ func matches(w config.When, r *routerv1.RouteRequest) bool {
 }
 
 // counters lists the cap counters an attempt of this kind draws on, with their limits.
-func counters(st *store.Store, tenant string, m config.MerchantAccount, kind commonv1.AttemptKind) []counter {
+func counters(st *store.Store, tenant string, m config.MerchantAccount, kind commonv1.AttemptKind, currency string) []counter {
 	c := []counter{
-		{routerv1.CapKind_CAP_KIND_DAILY, st.CapKey(tenant, m.ID, "volume", store.Day), store.Day, m.Caps.Daily},
-		{routerv1.CapKind_CAP_KIND_MONTHLY, st.CapKey(tenant, m.ID, "volume", store.Month), store.Month, m.Caps.Monthly},
+		{routerv1.CapKind_CAP_KIND_DAILY, st.CapKey(tenant, m.ID, "volume", currency, store.Day), store.Day, m.Caps.Daily},
+		{routerv1.CapKind_CAP_KIND_MONTHLY, st.CapKey(tenant, m.ID, "volume", currency, store.Month), store.Month, m.Caps.Monthly},
 	}
 	switch kind {
 	case commonv1.AttemptKind_ATTEMPT_KIND_TRIAL:
-		c = append(c, counter{routerv1.CapKind_CAP_KIND_TRIAL_DAILY, st.CapKey(tenant, m.ID, "trial", store.Day), store.Day, m.Caps.TrialDaily})
+		c = append(c, counter{routerv1.CapKind_CAP_KIND_TRIAL_DAILY, st.CapKey(tenant, m.ID, "trial", currency, store.Day), store.Day, m.Caps.TrialDaily})
 	case commonv1.AttemptKind_ATTEMPT_KIND_REBILL:
 		c = append(c,
-			counter{routerv1.CapKind_CAP_KIND_REBILL_DAILY, st.CapKey(tenant, m.ID, "rebill", store.Day), store.Day, m.Caps.RebillDaily},
-			counter{routerv1.CapKind_CAP_KIND_REBILL_MONTHLY, st.CapKey(tenant, m.ID, "rebill", store.Month), store.Month, m.Caps.RebillMonthly})
+			counter{routerv1.CapKind_CAP_KIND_REBILL_DAILY, st.CapKey(tenant, m.ID, "rebill", currency, store.Day), store.Day, m.Caps.RebillDaily},
+			counter{routerv1.CapKind_CAP_KIND_REBILL_MONTHLY, st.CapKey(tenant, m.ID, "rebill", currency, store.Month), store.Month, m.Caps.RebillMonthly})
 	case commonv1.AttemptKind_ATTEMPT_KIND_REATTEMPT, commonv1.AttemptKind_ATTEMPT_KIND_SALVAGE:
-		c = append(c, counter{routerv1.CapKind_CAP_KIND_REATTEMPT_DAILY, st.CapKey(tenant, m.ID, "reattempt", store.Day), store.Day, m.Caps.ReattemptDaily})
+		c = append(c, counter{routerv1.CapKind_CAP_KIND_REATTEMPT_DAILY, st.CapKey(tenant, m.ID, "reattempt", currency, store.Day), store.Day, m.Caps.ReattemptDaily})
 	}
 	return c
 }
@@ -224,11 +224,11 @@ func (s *Service) Route(ctx context.Context, r *routerv1.RouteRequest) (*routerv
 	cnt := map[string][]counter{}
 	for _, id := range ids {
 		m, _ := t.Account(id)
-		cnt[id] = counters(s.Store, tenantID, m, r.GetKind())
+		cnt[id] = counters(s.Store, tenantID, m, r.GetKind(), amt.GetCurrency())
 		for _, c := range cnt[id] {
 			keys = append(keys, c.key)
 		}
-		keys = append(keys, s.Store.CapKey(tenantID, id, "intl", store.Day))
+		keys = append(keys, s.Store.CapKey(tenantID, id, "intl", amt.GetCurrency(), store.Day))
 	}
 	used, err := s.Store.Used(ctx, keys)
 	if err != nil {
@@ -264,18 +264,21 @@ func (s *Service) Route(ctx context.Context, r *routerv1.RouteRequest) (*routerv
 				}
 			}
 		}
+		if why == "" && !hasWeight(cfg, id) && !slices.Contains(cfg.FailoverPool, id) {
+			why = "weight 0 (drained)"
+		}
 		if why == "" && m.Caps.InternationalPercent > 0 && international(r, m) {
 			// The share is measured against the larger of today's volume and a tenth of the daily
 			// cap, so the first foreign charge of the day is not, by itself, 100 percent foreign.
 			day := used[cnt[id][0].key] + amt.GetAmountMinor()
 			base := max(day, m.Caps.Daily/10)
-			if (used[s.Store.CapKey(tenantID, id, "intl", store.Day)]+amt.GetAmountMinor())*100 > int64(m.Caps.InternationalPercent)*base {
+			if (used[s.Store.CapKey(tenantID, id, "intl", amt.GetCurrency(), store.Day)]+amt.GetAmountMinor())*100 > int64(m.Caps.InternationalPercent)*base {
 				why = "international share above " + fmt.Sprint(m.Caps.InternationalPercent) + "%"
 			}
 		}
 		circuit := store.Closed
 		if why == "" {
-			if circuit, err = s.Store.CircuitState(ctx, id); err != nil {
+			if circuit, err = s.Store.CircuitState(ctx, tenantID, id); err != nil {
 				return nil, connect.NewError(connect.CodeUnavailable, err)
 			}
 			if circuit == store.Open {
@@ -287,11 +290,11 @@ func (s *Service) Route(ctx context.Context, r *routerv1.RouteRequest) (*routerv
 			continue
 		}
 		// 4 · Weighting: configured weight, scaled by recent approval rate and circuit state.
-		a, tot, err := s.Store.ApprovalRate(ctx, id)
+		a, tot, err := s.Store.ApprovalRate(ctx, tenantID, id)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeUnavailable, err)
 		}
-		c := &candidate{account: m, weight: cfg.Weights[id], circuit: circuit, failover: !hasWeight(cfg, id)}
+		c := &candidate{account: m, weight: cfg.Weights[id], circuit: circuit, failover: slices.Contains(cfg.FailoverPool, id) && !hasWeight(cfg, id)}
 		c.eff = float64(c.weight) * approvalFactor(a, tot)
 		if circuit == store.HalfOpen {
 			c.eff *= 0.25
@@ -443,14 +446,8 @@ func (s *Service) RecordOutcome(ctx context.Context, r *routerv1.RecordOutcomeRe
 	if !ok {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("unknown merchant account %q", r.GetMerchantAccountId()))
 	}
-	first, err := s.Store.FirstOutcome(ctx, tenantID, fmt.Sprintf("%s|%s|%d", r.GetDecisionId(), m.ID, r.GetCascadeHop()))
-	if err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable, err)
-	}
+	outcomeID := fmt.Sprintf("%s|%s|%d", r.GetDecisionId(), m.ID, r.GetCascadeHop())
 	resp := &routerv1.RecordOutcomeResponse{}
-	if !first {
-		return resp, nil
-	}
 	meta, err := s.Store.Decision(ctx, tenantID, r.GetDecisionId())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
@@ -458,34 +455,49 @@ func (s *Service) RecordOutcome(ctx context.Context, r *routerv1.RecordOutcomeRe
 	card := r.GetCardFingerprint()
 
 	if !r.GetApproved() {
+		first, err := s.Store.FirstOutcome(ctx, tenantID, outcomeID)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeUnavailable, err)
+		}
+		if !first {
+			return resp, nil
+		}
 		if r.GetDecline().GetCategory() == commonv1.DeclineCategory_DECLINE_CATEGORY_TECHNICAL {
-			opened, err := s.Store.RecordTechnical(ctx, m.ID, f.Health.CircuitFailures, f.Health.CircuitCooldown.Duration)
+			opened, err := s.Store.RecordTechnical(ctx, tenantID, m.ID, f.Health.CircuitFailures, f.Health.CircuitCooldown.Duration)
 			if err != nil {
+				_ = s.Store.ForgetOutcome(context.WithoutCancel(ctx), tenantID, outcomeID)
 				return nil, connect.NewError(connect.CodeUnavailable, err)
 			}
 			if opened {
-				s.Log.WarnContext(ctx, "circuit open", "merchant_account", m.ID)
+				s.Log.WarnContext(ctx, "circuit open", "tenant", tenantID, "merchant_account", m.ID)
 			}
 			return resp, nil
 		}
 		// An issuer decline means the processor is up: it counts against approval, not health.
-		err = errors.Join(s.Store.RecordApproval(ctx, m.ID, false), s.Store.RecordHealthy(ctx, m.ID), s.Store.SetLastDecline(ctx, tenantID, card, m.ID))
-		if err != nil {
+		if err := errors.Join(s.Store.RecordApproval(ctx, tenantID, m.ID, false), s.Store.RecordHealthy(ctx, tenantID, m.ID), s.Store.SetLastDecline(ctx, tenantID, card, m.ID)); err != nil {
+			// Release the id so the core's retry applies the outcome instead of being dropped.
+			_ = s.Store.ForgetOutcome(context.WithoutCancel(ctx), tenantID, outcomeID)
 			return nil, connect.NewError(connect.CodeUnavailable, err)
 		}
 		return resp, nil
 	}
 
 	amount := r.GetAmount().GetAmountMinor()
-	cs := counters(s.Store, tenantID, m, r.GetKind())
+	currency := r.GetAmount().GetCurrency()
+	cs := counters(s.Store, tenantID, m, r.GetKind(), currency)
 	inc := map[string]store.Period{}
 	for _, c := range cs {
 		inc[c.key] = c.period
 	}
 	if meta.International {
-		inc[s.Store.CapKey(tenantID, m.ID, "intl", store.Day)] = store.Day
+		inc[s.Store.CapKey(tenantID, m.ID, "intl", currency, store.Day)] = store.Day
 	}
-	after, err := s.Store.Increment(ctx, amount, inc)
+	// Caps are the part that must count exactly once: the outcome id and every counter move in
+	// one atomic script, so a retry after any failure is either a no-op or the first application.
+	after, err := s.Store.IncrementOnce(ctx, tenantID, outcomeID, amount, inc)
+	if errors.Is(err, store.ErrDuplicate) {
+		return resp, nil
+	}
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
@@ -504,14 +516,15 @@ func (s *Service) RecordOutcome(ctx context.Context, r *routerv1.RecordOutcomeRe
 			resp.Alerts = append(resp.Alerts, &routerv1.CapAlert{MerchantAccountId: m.ID, Cap: c.kind, ThresholdPercent: int32(crossed), UtilizationPercent: float64(now) * 100 / float64(c.limit)})
 		}
 	}
-	err = errors.Join(
-		s.Store.RecordApproval(ctx, m.ID, true),
-		s.Store.RecordHealthy(ctx, m.ID),
+	// Approval rate, circuit, last decline and stickiness tune routing quality only. A failure here
+	// is logged, not returned: the caps are already recorded and a retry would be a no-op.
+	if err := errors.Join(
+		s.Store.RecordApproval(ctx, tenantID, m.ID, true),
+		s.Store.RecordHealthy(ctx, tenantID, m.ID),
 		s.Store.ClearLastDecline(ctx, tenantID, card),
 		s.Store.SetSticky(ctx, tenantID, stickySubject(r.GetCustomerId(), card, r.GetAmount()), m.ID, meta.StickyWindow),
-	)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable, err)
+	); err != nil {
+		s.Log.WarnContext(ctx, "routing hints not recorded", "tenant", tenantID, "merchant_account", m.ID, "err", err)
 	}
 	return resp, nil
 }
@@ -539,23 +552,28 @@ func (s *Service) GetMerchantAccountHealth(ctx context.Context, r *routerv1.GetM
 			continue
 		}
 		h := &routerv1.MerchantAccountHealth{MerchantAccountId: m.ID, ProcessorId: m.ProcessorID, Enabled: m.Enabled}
-		c, err := s.Store.CircuitState(ctx, m.ID)
+		c, err := s.Store.CircuitState(ctx, tenantID, m.ID)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeUnavailable, err)
 		}
 		h.Circuit = map[store.Circuit]routerv1.MerchantAccountHealth_CircuitState{
 			store.Closed: routerv1.MerchantAccountHealth_CIRCUIT_STATE_CLOSED, store.Open: routerv1.MerchantAccountHealth_CIRCUIT_STATE_OPEN, store.HalfOpen: routerv1.MerchantAccountHealth_CIRCUIT_STATE_HALF_OPEN,
 		}[c]
-		a, tot, err := s.Store.ApprovalRate(ctx, m.ID)
+		a, tot, err := s.Store.ApprovalRate(ctx, tenantID, m.ID)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeUnavailable, err)
 		}
 		if tot > 0 {
 			h.ApprovalRate = float64(a) / float64(tot)
 		}
+		// Caps are counted per currency; health reports the account's first (settlement) currency.
+		currency := "USD"
+		if len(m.Currencies) > 0 {
+			currency = m.Currencies[0]
+		}
 		all := []counter{}
 		for _, k := range []commonv1.AttemptKind{commonv1.AttemptKind_ATTEMPT_KIND_INITIAL, commonv1.AttemptKind_ATTEMPT_KIND_TRIAL, commonv1.AttemptKind_ATTEMPT_KIND_REBILL, commonv1.AttemptKind_ATTEMPT_KIND_REATTEMPT} {
-			for _, c := range counters(s.Store, tenantID, m, k) {
+			for _, c := range counters(s.Store, tenantID, m, k, currency) {
 				if c.limit > 0 && !slices.ContainsFunc(all, func(x counter) bool { return x.key == c.key }) {
 					all = append(all, c)
 				}

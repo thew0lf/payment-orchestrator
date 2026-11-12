@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"os"
@@ -65,7 +66,9 @@ func main() {
 	}()
 
 	m := obs.NewMetrics("router")
-	checker := grpchealth.NewStaticChecker(routerv1connect.RouterServiceName)
+	// Liveness asks for the empty service name and only proves the process answers. Readiness asks
+	// for the router service, which is ready only while Redis answers.
+	checker := readiness{store: svc.Store}
 	mux := http.NewServeMux()
 	mux.Handle(routerv1connect.NewRouterServiceHandler(svc, connect.WithInterceptors(m.Interceptor())))
 	mux.Handle(grpchealth.NewHandler(checker))
@@ -78,4 +81,21 @@ func main() {
 		log.Error("server stopped", "err", err)
 		os.Exit(1)
 	}
+}
+
+type readiness struct{ store *store.Store }
+
+func (r readiness) Check(ctx context.Context, req *grpchealth.CheckRequest) (*grpchealth.CheckResponse, error) {
+	switch req.Service {
+	case "":
+		return &grpchealth.CheckResponse{Status: grpchealth.StatusServing}, nil
+	case routerv1connect.RouterServiceName:
+		ctx, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		if err := r.store.Ping(ctx); err != nil {
+			return &grpchealth.CheckResponse{Status: grpchealth.StatusNotServing}, nil
+		}
+		return &grpchealth.CheckResponse{Status: grpchealth.StatusServing}, nil
+	}
+	return nil, connect.NewError(connect.CodeNotFound, errors.New("unknown service"))
 }

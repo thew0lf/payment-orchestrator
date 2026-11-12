@@ -166,7 +166,7 @@ func contains[T comparable](xs []T, x T) bool {
 
 func money(m *commonv1.Money) string { return fmt.Sprintf("%d%s", m.GetAmountMinor(), m.GetCurrency()) }
 
-// Describe reports what a processor supports; the router reads it to filter candidates.
+// Describe reports what a processor supports, for the integration cards and onboarding checks.
 func (s *Simulator) Describe(_ context.Context, req *connectorv1.DescribeRequest) (*connectorv1.DescribeResponse, error) {
 	p, ok := Profiles[req.GetProcessorId()]
 	if !ok {
@@ -288,9 +288,11 @@ func (s *Simulator) Authorize(ctx context.Context, req *connectorv1.AuthorizeReq
 	return resp, nil
 }
 
-func (s *Simulator) find(id string) (*txn, error) {
+// find returns a transaction only to the merchant account that owns it; any other account gets
+// the same NotFound as a missing id, so ids cannot be probed across accounts.
+func (s *Simulator) find(id string, ref *connectorv1.MerchantAccountRef) (*txn, error) {
 	t, ok := s.txns[id]
-	if !ok {
+	if !ok || t.merchant != ref.GetMerchantAccountId() || t.processor != ref.GetProcessorId() {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("transaction %q not found", id))
 	}
 	return t, nil
@@ -316,7 +318,7 @@ func (s *Simulator) Capture(ctx context.Context, req *connectorv1.CaptureRequest
 	if err != nil || prior != nil {
 		return asCapture(prior), err
 	}
-	t, err := s.find(req.GetProcessorTransactionId())
+	t, err := s.find(req.GetProcessorTransactionId(), req.GetMerchantAccount())
 	if err != nil {
 		return nil, err
 	}
@@ -362,7 +364,7 @@ func (s *Simulator) Void(ctx context.Context, req *connectorv1.VoidRequest) (*co
 	if prior != nil {
 		return prior.(*connectorv1.VoidResponse), nil
 	}
-	t, err := s.find(req.GetProcessorTransactionId())
+	t, err := s.find(req.GetProcessorTransactionId(), req.GetMerchantAccount())
 	if err != nil {
 		return nil, err
 	}
@@ -394,7 +396,7 @@ func (s *Simulator) Refund(ctx context.Context, req *connectorv1.RefundRequest) 
 	if prior != nil {
 		return prior.(*connectorv1.RefundResponse), nil
 	}
-	t, err := s.find(req.GetProcessorTransactionId())
+	t, err := s.find(req.GetProcessorTransactionId(), req.GetMerchantAccount())
 	if err != nil {
 		return nil, err
 	}
@@ -527,7 +529,7 @@ func (s *Simulator) VerifyWebhook(_ context.Context, req *connectorv1.VerifyWebh
 	}
 	out := &connectorv1.VerifyWebhookResponse{Valid: true, ProcessorEventId: ev.ID, Kind: kind, ProcessorTransactionId: ev.TransactionID, OccurredAt: timestamppb.New(time.Unix(ev.OccurredAt, 0))}
 	s.mu.Lock()
-	if t, ok := s.txns[ev.TransactionID]; ok {
+	if t, ok := s.txns[ev.TransactionID]; ok && t.processor == req.GetProcessorId() {
 		out.Status = s.status(t)
 	}
 	s.mu.Unlock()

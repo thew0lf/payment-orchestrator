@@ -1,6 +1,6 @@
 name: payments-core
 zone: connected
-controls: [authentication, change_management, encryption_at_rest, encryption_in_transit, configuration_monitoring, audit_logging, availability_redundancy]
+controls: [authentication, change_management, encryption_at_rest, configuration_monitoring, audit_logging, availability_redundancy]
 ports:
   - { name: http, port: 8080 }
   - { name: grpc, port: 9090, appProtocol: grpc }
@@ -19,12 +19,14 @@ resources:
 autoscaling: { enabled: true, min: 3, max: 24, cpuPercent: 60 }
 terminationGracePeriodSeconds: 45
 networkPolicy:
-  ingressFrom: [{ app: ingress-nginx }, { app: admin-dashboard }]
+  ingressFrom: [{ app: ingress-nginx, namespace: ingress-nginx, labels: { app.kubernetes.io/name: ingress-nginx } }, { app: admin-dashboard }]
   egressTo:
     - { app: router, port: 50062 }
     - { app: connector-gateway, port: 50063 }
     - { app: risk-scoring, port: 50071 }
     - { app: payout-gateway, port: 50064 }
-    - { app: temporal-frontend, port: 7233 }
+  # Temporal Cloud (gRPC over TLS on 7233), through the egress allow list.
+  egressInternet: true
+  egressInternetPorts: [443, 7233]
   # PostgreSQL, Redis and MSK (IAM) in the data subnets.
   egressCidrs: [{ cidr: 10.40.96.0/20, ports: [5432, 6379, 9098] }, { cidr: 10.40.112.0/20, ports: [5432, 6379, 9098] }, { cidr: 10.40.128.0/20, ports: [5432, 6379, 9098] }]

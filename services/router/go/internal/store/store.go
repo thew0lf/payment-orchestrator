@@ -41,11 +41,14 @@ func (s *Store) bucket(p Period) (string, time.Duration) {
 }
 
 // CapKey names a counter: tenant, merchant account, counter name (volume, trial, rebill,
-// reattempt, intl) and period.
-func (s *Store) CapKey(tenant, ma, name string, p Period) string {
+// reattempt, intl), currency and period. Volume is never summed across currencies.
+func (s *Store) CapKey(tenant, ma, name, currency string, p Period) string {
 	b, _ := s.bucket(p)
-	return fmt.Sprintf("rt:{%s}:cap:%s:%s:%s:%s", tenant, ma, name, p, b)
+	return fmt.Sprintf("rt:{%s}:cap:%s:%s:%s:%s:%s", tenant, ma, name, currency, p, b)
 }
+
+// Ping checks the connection, for readiness.
+func (s *Store) Ping(ctx context.Context) error { return s.R.Ping(ctx).Err() }
 
 // Used reads counters; a missing counter is zero.
 func (s *Store) Used(ctx context.Context, keys []string) (map[string]int64, error) {
@@ -68,42 +71,64 @@ func (s *Store) Used(ctx context.Context, keys []string) (map[string]int64, erro
 	return out, nil
 }
 
-// Increment adds to counters atomically and sets their expiry, returning the new values.
-var incr = redis.NewScript(`
+// incrOnce claims an outcome id and adds to counters in one atomic step: either the outcome is
+// new and every counter moves, or it was already recorded and nothing moves. KEYS[1] is the
+// outcome marker; the rest are counters. ARGV[1] is the amount, ARGV[2] the marker TTL, then one
+// TTL per counter. Every key carries the tenant hash tag, so this also holds on a cluster.
+var incrOnce = redis.NewScript(`
+if not redis.call('SET', KEYS[1], 1, 'NX', 'EX', ARGV[2]) then
+  return {-1}
+end
 local out = {}
-for i, k in ipairs(KEYS) do
-  out[i] = redis.call('INCRBY', k, ARGV[1])
-  redis.call('EXPIRE', k, ARGV[i + 1])
+for i = 2, #KEYS do
+  out[i - 1] = redis.call('INCRBY', KEYS[i], ARGV[1])
+  redis.call('EXPIRE', KEYS[i], ARGV[i + 1])
 end
 return out`)
 
-// Increment adds amount to each counter.
-func (s *Store) Increment(ctx context.Context, amount int64, keys map[string]Period) (map[string]int64, error) {
-	ks := make([]string, 0, len(keys))
-	args := []any{amount}
+// ErrDuplicate means the outcome was recorded before.
+var ErrDuplicate = errors.New("outcome already recorded")
+
+const outcomeTTL = 7 * 24 * time.Hour
+
+func outcomeKey(tenant, id string) string { return fmt.Sprintf("rt:{%s}:outcome:%s", tenant, id) }
+
+// IncrementOnce records an outcome id and adds amount to each counter, atomically. A repeated id
+// returns ErrDuplicate and changes nothing, so a retried report can never double-count a cap.
+func (s *Store) IncrementOnce(ctx context.Context, tenant, id string, amount int64, keys map[string]Period) (map[string]int64, error) {
+	ks := []string{outcomeKey(tenant, id)}
+	args := []any{amount, int(outcomeTTL.Seconds())}
+	order := make([]string, 0, len(keys))
 	for k, p := range keys {
 		_, ttl := s.bucket(p)
 		ks = append(ks, k)
+		order = append(order, k)
 		args = append(args, int(ttl.Seconds()))
 	}
-	if len(ks) == 0 {
-		return map[string]int64{}, nil
-	}
-	res, err := incr.Run(ctx, s.R, ks, args...).Int64Slice()
+	res, err := incrOnce.Run(ctx, s.R, ks, args...).Int64Slice()
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]int64, len(ks))
-	for i, k := range ks {
+	// Counters only grow by positive amounts, so -1 can only be the duplicate sentinel.
+	if len(res) == 1 && res[0] == -1 {
+		return nil, ErrDuplicate
+	}
+	out := make(map[string]int64, len(order))
+	for i, k := range order {
 		out[k] = res[i]
 	}
 	return out, nil
 }
 
+// ForgetOutcome releases an outcome id whose effects could not be applied, so a retry applies them.
+func (s *Store) ForgetOutcome(ctx context.Context, tenant, id string) error {
+	return s.R.Del(ctx, outcomeKey(tenant, id)).Err()
+}
+
 // FirstOutcome records an outcome id and reports whether it is new, so a retried
 // RecordOutcome never double-counts a cap.
 func (s *Store) FirstOutcome(ctx context.Context, tenant, id string) (bool, error) {
-	return s.R.SetNX(ctx, fmt.Sprintf("rt:{%s}:outcome:%s", tenant, id), 1, 7*24*time.Hour).Result()
+	return s.R.SetNX(ctx, outcomeKey(tenant, id), 1, outcomeTTL).Result()
 }
 
 func (s *Store) get(ctx context.Context, key string) (string, error) {
@@ -153,13 +178,17 @@ func (s *Store) ClearLastDecline(ctx context.Context, tenant, card string) error
 
 const windowMinutes = 15
 
-func (s *Store) apprKey(ma string, t time.Time) string {
-	return fmt.Sprintf("rt:health:%s:appr:%d", ma, t.Unix()/60)
+func (s *Store) apprKey(tenant, ma string, t time.Time) string {
+	return fmt.Sprintf("rt:{%s}:health:%s:appr:%d", tenant, ma, t.Unix()/60)
+}
+
+func circuitKey(tenant, ma string) string {
+	return fmt.Sprintf("rt:{%s}:health:%s:circuit", tenant, ma)
 }
 
 // RecordApproval counts an issuer answer in the current minute.
-func (s *Store) RecordApproval(ctx context.Context, ma string, approved bool) error {
-	k := s.apprKey(ma, s.Now())
+func (s *Store) RecordApproval(ctx context.Context, tenant, ma string, approved bool) error {
+	k := s.apprKey(tenant, ma, s.Now())
 	p := s.R.TxPipeline()
 	p.HIncrBy(ctx, k, "total", 1)
 	if approved {
@@ -171,12 +200,12 @@ func (s *Store) RecordApproval(ctx context.Context, ma string, approved bool) er
 }
 
 // ApprovalRate returns approved and total issuer answers over the last 15 minutes.
-func (s *Store) ApprovalRate(ctx context.Context, ma string) (approved, total int64, err error) {
+func (s *Store) ApprovalRate(ctx context.Context, tenant, ma string) (approved, total int64, err error) {
 	p := s.R.Pipeline()
 	cmds := make([]*redis.MapStringStringCmd, windowMinutes)
 	now := s.Now()
 	for i := range windowMinutes {
-		cmds[i] = p.HGetAll(ctx, s.apprKey(ma, now.Add(-time.Duration(i)*time.Minute)))
+		cmds[i] = p.HGetAll(ctx, s.apprKey(tenant, ma, now.Add(-time.Duration(i)*time.Minute)))
 	}
 	if _, err = p.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
 		return 0, 0, err
@@ -210,19 +239,19 @@ return n`)
 
 // RecordTechnical counts a technical failure and opens the circuit at the threshold.
 // It reports whether the circuit is (re)opened by this failure.
-func (s *Store) RecordTechnical(ctx context.Context, ma string, threshold int, cooldown time.Duration) (bool, error) {
-	n, err := fail.Run(ctx, s.R, []string{"rt:health:" + ma + ":circuit"}, threshold, s.Now().Add(cooldown).UnixMilli()).Int()
+func (s *Store) RecordTechnical(ctx context.Context, tenant, ma string, threshold int, cooldown time.Duration) (bool, error) {
+	n, err := fail.Run(ctx, s.R, []string{circuitKey(tenant, ma)}, threshold, s.Now().Add(cooldown).UnixMilli()).Int()
 	return n >= threshold, err
 }
 
 // RecordHealthy closes the circuit.
-func (s *Store) RecordHealthy(ctx context.Context, ma string) error {
-	return s.R.Del(ctx, "rt:health:"+ma+":circuit").Err()
+func (s *Store) RecordHealthy(ctx context.Context, tenant, ma string) error {
+	return s.R.Del(ctx, circuitKey(tenant, ma)).Err()
 }
 
 // CircuitState is open until the cooldown passes, then half open until a success closes it.
-func (s *Store) CircuitState(ctx context.Context, ma string) (Circuit, error) {
-	v, err := s.R.HGet(ctx, "rt:health:"+ma+":circuit", "openUntil").Result()
+func (s *Store) CircuitState(ctx context.Context, tenant, ma string) (Circuit, error) {
+	v, err := s.R.HGet(ctx, circuitKey(tenant, ma), "openUntil").Result()
 	if errors.Is(err, redis.Nil) {
 		return Closed, nil
 	}

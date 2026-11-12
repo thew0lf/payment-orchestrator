@@ -1,5 +1,5 @@
 import { Logo } from "@/components/logo";
-import { oidcConfigured, PERSONAS } from "@/lib/server/session";
+import { PERSONAS, personaLoginAllowed } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,7 @@ const DESCRIPTIONS: Record<string, string> = {
 };
 
 export default function Login() {
-  const sso = oidcConfigured();
+  const demo = personaLoginAllowed();
   return (
     <main className="grid min-h-screen place-items-center px-4">
       <div className="w-full max-w-sm rounded-xl border border-line bg-white p-6 shadow-sm">
@@ -22,11 +22,11 @@ export default function Login() {
             <p className="text-xs text-muted">Sign in to the operator console</p>
           </div>
         </div>
-        {sso ? (
-          <a href="/api/auth/login" className="block rounded-md bg-navy px-4 py-2 text-center text-sm font-medium text-white">Continue with single sign-on</a>
+        {!demo ? (
+          <p className="rounded-md bg-wash px-3 py-3 text-sm text-ink">Single sign-on is not available in this build yet. Demo sign-in is off in production unless <code>DEMO=true</code> is set.</p>
         ) : (
           <form action="/api/session" method="post" className="space-y-2">
-            <p className="mb-2 text-xs text-muted">Demo sign-in. With OIDC configured this page offers single sign-on only.</p>
+            <p className="mb-2 text-xs text-muted">Demo sign-in. Production refuses it unless DEMO=true is set.</p>
             {Object.entries(PERSONAS).map(([key, p]) => (
               <button key={key} name="persona" value={key} className="flex w-full items-center justify-between rounded-md border border-line px-3 py-2 text-left text-sm hover:bg-wash">
                 <span>

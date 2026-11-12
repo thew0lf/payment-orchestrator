@@ -41,7 +41,15 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with: { go-version: stable, cache-dependency-path: "${{ matrix.module }}/go.sum" }
-      # go.sum is checked against sum.golang.org here, so every module hash is verified.
+      # Rebuild go.sum from scratch: every module missing from go.sum is checked against the
+      # checksum database (sum.golang.org), so a diff means a committed hash does not match it.
+      - name: go.sum matches the checksum database
+        run: |
+          cp go.sum /tmp/go.sum.committed
+          rm go.sum
+          go mod download all
+          go mod tidy
+          diff -u /tmp/go.sum.committed go.sum
       - run: go mod verify
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...

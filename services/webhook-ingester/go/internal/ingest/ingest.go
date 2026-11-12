@@ -31,9 +31,25 @@ type Verifier interface {
 	VerifyWebhook(context.Context, *connectorv1.VerifyWebhookRequest) (*connectorv1.VerifyWebhookResponse, error)
 }
 
-// Dedup reports whether an event id is seen for the first time.
+// Claim is the state of an event id.
+type Claim int
+
+const (
+	// ClaimNew: this request owns the event and must publish it.
+	ClaimNew Claim = iota
+	// ClaimPending: another request owns it and has not published yet; ask the processor to retry.
+	ClaimPending
+	// ClaimDone: published before; acknowledge and drop.
+	ClaimDone
+)
+
+// Dedup tracks event ids in two steps. Claim takes a short-lived pending hold, Confirm records
+// the id for the deduplication window after a successful publish, and Forget releases a hold
+// whose publish failed. If the process dies between claim and publish, the hold expires and
+// the processor's retry is processed: an event is never acknowledged before it is published.
 type Dedup interface {
-	First(ctx context.Context, key string) (bool, error)
+	Claim(ctx context.Context, key string) (Claim, error)
+	Confirm(ctx context.Context, key string) error
 	Forget(ctx context.Context, key string) error
 }
 
@@ -77,6 +93,7 @@ func New(v Verifier, d Dedup, p Publisher, c Credentials, log *slog.Logger, reg 
 var segment = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 
 // Signature headers worth passing to an adapter; everything else is dropped.
+// stripe-signature is for payout provider webhooks; Stripe is used only as a payouts provider.
 var passHeaders = []string{"sim-signature", "stripe-signature", "x-signature", "x-timestamp", "webhook-id", "webhook-timestamp", "webhook-signature", "content-type"}
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -120,15 +137,21 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := processor + ":" + res.GetProcessorEventId()
-	first, err := h.Dedup.First(ctx, key)
+	claim, err := h.Dedup.Claim(ctx, key)
 	if err != nil {
 		count("dedup_error")
 		http.Error(w, "try again", http.StatusServiceUnavailable)
 		return
 	}
-	if !first {
+	switch claim {
+	case ClaimDone:
 		count("duplicate")
 		w.WriteHeader(http.StatusOK)
+		return
+	case ClaimPending:
+		// Being published by another request right now; acknowledging would risk losing it.
+		count("in_flight")
+		http.Error(w, "in progress, try again", http.StatusConflict)
 		return
 	}
 	verified, _ := protojson.Marshal(res)
@@ -139,12 +162,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		partition = key
 	}
 	if err := h.Publish.Publish(ctx, partition, ev); err != nil {
-		// Not published: forget the id so the processor's retry is processed, not dropped.
+		// Not published: release the hold so the processor's retry is processed, not dropped.
 		_ = h.Dedup.Forget(context.WithoutCancel(ctx), key)
 		count("publish_error")
 		h.Log.ErrorContext(ctx, "publish failed", "processor", processor, "err", err)
 		http.Error(w, "try again", http.StatusServiceUnavailable)
 		return
+	}
+	if err := h.Dedup.Confirm(context.WithoutCancel(ctx), key); err != nil {
+		// Published but not confirmed: the hold expires and a retry may publish again, which
+		// consumers absorb by deduplicating on event id. Acknowledge.
+		h.Log.WarnContext(ctx, "dedup confirm failed", "processor", processor, "err", err)
 	}
 	count("accepted")
 	w.WriteHeader(http.StatusOK)

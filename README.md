@@ -46,8 +46,8 @@ not a retry, finds out what happened. Card data lives in one small Rust service;
 handles tokens.
 
 Each part is written in the language whose ecosystem fits it, and the contracts in
-[`contracts/`](contracts) are the only thing the parts share. The payments core is swappable: Go
-and TypeScript implementations run the same test suite as the Kotlin one.
+[`contracts/`](contracts) are the only thing the parts share. The payments core is designed to be
+swappable: Kotlin first, then Go and TypeScript implementations that will run the same test suite.
 
 ## Architecture
 

@@ -15,8 +15,6 @@ export type Session = {
   role: Role;
   tenantId: string;
   exp: number;
-  /** Bearer token for the core; absent in demo mode. */
-  accessToken?: string;
 };
 
 export const COOKIE = "payorch_session";
@@ -74,5 +72,19 @@ export function can(session: Session | null, permission: string): boolean {
   return !!session && PERMISSIONS[session.role].has(permission);
 }
 
-export const demoMode = () => !process.env.CORE_BASE_URL;
+/** Demo personas and the demo backend run in development, and in production only when DEMO=true. */
+export const demoAllowed = () => process.env.NODE_ENV !== "production" || process.env.DEMO === "true";
+/** The built-in demo backend serves the API when no core is configured and demos are allowed. */
+export const demoMode = () => !process.env.CORE_BASE_URL && demoAllowed();
+/** Reserved for single sign-on (backlog F4). When set, persona sign-in is refused. */
 export const oidcConfigured = () => !!process.env.OIDC_ISSUER;
+export const personaLoginAllowed = () => demoAllowed() && !oidcConfigured();
+
+/**
+ * The core's bearer token for a session. Tokens never go into the cookie (ADR 4): with single
+ * sign-on (backlog F4) they live server side, keyed by the session subject. Until then there is
+ * no token to send, so a configured core sees an unauthenticated call and refuses it.
+ */
+export function bearerFor(_session: Session): string | undefined {
+  return undefined;
+}

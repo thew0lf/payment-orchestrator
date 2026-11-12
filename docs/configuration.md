@@ -33,8 +33,9 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `PORT` | `8081` | HTTP port; `POST /v1/webhooks/{processor}/{endpoint}` |
 | `CONNECTOR_URL` | `http://127.0.0.1:50063` | Where verification happens |
 | `WEBHOOK_CREDENTIALS` | empty | `processor/endpoint=credential_ref` pairs; unknown endpoints are 404 |
-| `REDIS_URL` | `redis://127.0.0.1:6379/0` | Event id deduplication, 30 days |
+| `REDIS_URL` | `redis://127.0.0.1:6379/0` | Event id claims (two minutes) and deduplication (30 days) |
 | `KAFKA_BROKERS`, `KAFKA_TOPIC` | empty, `processor.webhooks.v1` | When set, publish to Kafka with all-replica acknowledgement |
+| `KAFKA_TLS`, `KAFKA_USERNAME`, `KAFKA_PASSWORD` | `true`, empty, empty | TLS to the brokers, and SCRAM-SHA-512 when a username is set (MSK on 9096) |
 | `EVENTS_FILE` | `webhook-events.jsonl` | Local stand-in when no brokers are set |
 
 ### Token vault (Rust)
@@ -42,7 +43,7 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | Variable | Meaning |
 |---|---|
 | `VAULT_ADDR` | Listen address, default `0.0.0.0:50061` |
-| `VAULT_KEK` | `version:base64key` list, 32-byte keys, last is current. Locally a generated key; in production unwrapped through KMS |
+| `VAULT_KEK` | `version:base64key` list, 32-byte keys, last is current. Locally a generated key. A KMS key provider is planned (backlog D3) |
 | `VAULT_FINGERPRINT_KEY` | Base64 key for card fingerprints, so the same card matches across tokens without decryption |
 | `VAULT_TOKENIZE_CALLERS`, `VAULT_FORWARD_CALLERS`, `VAULT_DETOKENIZE_CALLERS`, `VAULT_MANAGE_CALLERS` | Comma lists of caller ids allowed per operation; Detokenize is empty by default |
 | `VAULT_FORWARD_HOSTS` | `processor=host1\|host2;processor2=host` allow list for Forward |
@@ -56,7 +57,7 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `RISK_MODEL` | `models/risk-2026.11.1.txt` | Model file, with its metadata beside it |
 | `RISK_MODEL_ENABLED` | `true` | Kill switch: `false` runs rules only |
 | `RISK_BLOCKLIST` | empty | Comma list of email hashes |
-| `RISK_LABELS_PATH` | `labels.jsonl` | Where reported outcomes are appended for retraining |
+| `RISK_LABELS_PATH` | `labels.jsonl` (`/tmp/labels.jsonl` in the image) | Where reported outcomes are appended for retraining |
 
 ### Operator console (Next.js)
 
@@ -64,22 +65,29 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 |---|---|---|
 | `CORE_BASE_URL` | empty | The core's API base; empty runs the built-in demo backend |
 | `SESSION_SECRET` | required in production | At least 32 characters; signs the session cookie |
-| `OIDC_ISSUER` | empty | When set, single sign-on replaces the demo personas |
+| `OIDC_ISSUER` | empty | Reserved for single sign-on (backlog F4, not built). Setting it disables persona sign-in |
+| `DEMO` | empty | `true` allows persona sign-in and the demo backend in production; they are refused otherwise |
 
 ## Security model
 
 - **Card data** exists in plaintext only inside the token vault, briefly, in zeroized buffers.
   Forward sends it to allow-listed processor hosts without returning it to the caller. The vault
   and the connector gateway are the cardholder data environment and run on a tainted node pool
-  behind security groups for pods and default-deny NetworkPolicy (ADR 9).
-- **Sessions** live in the console's server. The browser holds an httpOnly, SameSite strict cookie
-  and never a bearer token. The BFF forwards a closed allow list of operations (ADR 4).
-- **Permissions** are codes on a scope tree with DENY precedence and a ceiling rule, enforced by a
-  global guard in the core (ADR 3). The console hides what a role cannot do; the core refuses it anyway.
+  behind default-deny NetworkPolicy (ADR 9). Terraform defines their security groups; attaching
+  them with security groups for pods is backlog G9.
+- **Sessions** live in the console's server. The browser holds an httpOnly, SameSite strict, Secure
+  (in production) cookie that carries identity claims and never a token. The BFF forwards a closed
+  allow list of operations (ADR 4). Persona sign-in and demo data are refused in production unless
+  `DEMO=true`.
+- **Permissions** are codes on a scope tree with DENY precedence and a ceiling rule (ADR 3). The
+  console's BFF enforces them today; the core will enforce them again with a global guard (Epic C).
 - **Idempotency** is end to end: a `requestId` on every create and mutating call, an idempotency key
   on every processor attempt, deduplication of every inbound webhook and every routing outcome.
 - **Webhooks in** are verified by the adapter (signature, five-minute timestamp tolerance, event id)
-  before anything trusts them. **Webhooks out** are signed and their secret rotates with an overlap.
+  before anything trusts them, and acknowledged only after they are published. **Webhooks out** are
+  specified in the contract (signed, secret rotation with an overlap) and delivered by the core (Epic C).
+- **Service identity** in the cluster rests on NetworkPolicy today. A service mesh with mTLS and
+  workload identities (backlog G8) will also authenticate callers such as the vault's.
 - **Network egress** from the cardholder data environment and every service that calls the internet
   leaves through the egress firewall's domain allow list, on port 443 only.
 - **Controls** are tagged on every cloud resource and Kubernetes workload from one matrix that maps

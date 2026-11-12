@@ -391,3 +391,77 @@ func TestRedisDownIsUnavailable(t *testing.T) {
 }
 
 func TestMain(m *testing.M) { os.Exit(m.Run()) }
+
+func TestHealthAndCapsAreIsolatedPerTenantAndCurrency(t *testing.T) {
+	src := testConfig + `
+  t2:
+    default: main
+    merchantAccounts:
+      - { id: c1, processorId: proc_cobalt, acquirerGroup: east, country: US, enabled: true, brands: [visa], currencies: [USD, EUR], caps: { daily: 100000 } }
+    configs:
+      - { name: main, version: 1, maxCascade: 0, stickyWindow: 1h, weights: { c1: 100 } }
+`
+	cfg, err := config.Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx := setup(t)
+	fx.svc.Reload(cfg)
+	only := func(r *routerv1.RouteRequest) { r.ExcludedMerchantAccountIds = []string{"a1", "a2", "b1"} }
+	for i := range 3 {
+		r := req(fmt.Sprintf("pay_iso%d", i), 1000, only)
+		fx.outcome(t, fx.route(t, r), r, "c1", 0, false, commonv1.DeclineCategory_DECLINE_CATEGORY_TECHNICAL)
+	}
+	other := req("pay_t2", 1000, func(r *routerv1.RouteRequest) { r.Context.Tenant.TenantId = "t2" })
+	if got := fx.route(t, other).GetSelected().GetMerchantAccountId(); got != "c1" {
+		t.Fatalf("tenant t2's c1 was affected by t1's circuit: %v", got)
+	}
+	// Volume in one currency does not count against another.
+	usd := req("pay_usd", 95000, func(r *routerv1.RouteRequest) { r.Context.Tenant.TenantId = "t2" })
+	fx.outcome(t, fx.route(t, usd), usd, "c1", 0, true, 0)
+	eur := req("pay_eur", 95000, func(r *routerv1.RouteRequest) { r.Context.Tenant.TenantId = "t2"; r.Amount.Currency = "EUR" })
+	if res := fx.route(t, eur); res.GetDecision() != routerv1.RouteResponse_DECISION_ROUTED {
+		t.Fatalf("EUR blocked by USD volume: %v", res.GetReasons())
+	}
+	again := req("pay_usd2", 10000, func(r *routerv1.RouteRequest) { r.Context.Tenant.TenantId = "t2" })
+	if res := fx.route(t, again); res.GetDecision() != routerv1.RouteResponse_DECISION_NO_ELIGIBLE_ACCOUNT {
+		t.Fatalf("USD daily cap not enforced: %v", res.GetDecision())
+	}
+}
+
+func TestDrainedAccountIsNeitherPrimaryNorCascade(t *testing.T) {
+	cfg, err := config.Parse([]byte(strings.Replace(testConfig, "c1: 100, off: 100", "c1: 0, off: 100", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx := setup(t)
+	fx.svc.Reload(cfg)
+	for i := range 100 {
+		res := fx.route(t, req(fmt.Sprintf("pay_dr%d", i), 1000))
+		for _, id := range append(ids(res.GetCascade()), res.GetSelected().GetMerchantAccountId()) {
+			if id == "c1" {
+				t.Fatalf("drained account routed: %v", ids(res.GetCascade()))
+			}
+		}
+	}
+}
+
+func TestEmptyConfigIsRefused(t *testing.T) {
+	if _, err := config.Parse([]byte("tenants: {}\n")); err == nil {
+		t.Fatal("a config with no tenants was accepted")
+	}
+}
+
+func TestApprovalRetriedAfterFailureCountsOnce(t *testing.T) {
+	fx := setup(t)
+	only := func(r *routerv1.RouteRequest) { r.ExcludedMerchantAccountIds = []string{"a2", "b1", "c1"} }
+	r := req("pay_retry", 10000, only)
+	res := fx.route(t, r)
+	fx.outcome(t, res, r, "a1", 0, true, 0)
+	fx.outcome(t, res, r, "a1", 0, true, 0)
+	fx.outcome(t, res, r, "a1", 0, true, 0)
+	h, _ := fx.svc.GetMerchantAccountHealth(ctx, &routerv1.GetMerchantAccountHealthRequest{Tenant: &commonv1.TenantRef{TenantId: "t1"}, MerchantAccountId: "a1"})
+	if used := h.GetAccounts()[0].GetCaps()[0].GetUsed(); used != 10000 {
+		t.Fatalf("daily volume %d after three reports of one approval", used)
+	}
+}

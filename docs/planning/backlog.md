@@ -34,10 +34,11 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | ID | Ticket | Status | Acceptance criteria |
 |---|---|---|---|
 | B1 | Connector gateway with processor simulator | DONE | Three processors, three raw dialects normalized into one taxonomy; idempotency; GetStatus ledger; lost-answer scenario; signed webhooks; race-tested |
-| B2 | Router | DONE | Rules, eligibility, caps with alerts, approval-aware weights, continuity, sticky, last-decline avoidance, acquirer-aware cascade, failover pool, circuit breaker; idempotent outcomes |
-| B3 | Webhook ingester | DONE | Adapter verification, dedup on event id, publish keyed by transaction, retry-safe on publish failure |
+| B2 | Router | DONE | Rules, eligibility, caps per currency with alerts, approval-aware weights, continuity, sticky, last-decline avoidance, acquirer-aware cascade, failover pool, circuit breaker per tenant; outcome id and cap increments in one atomic script |
+| B3 | Webhook ingester | DONE | Adapter verification; claim, publish, then confirm, so nothing is acknowledged before it is published; publish keyed by transaction; Kafka over TLS with SCRAM |
 | B4 | First real processor adapter | TODO | Passes the same conformance suite as the simulator against the processor's sandbox |
 | B5 | Connector conformance suite | TODO | One suite, every adapter; scripts timeouts, duplicate and out-of-order webhooks |
+| B6 | Routing configs from the configuration store | TODO | Versioned configs in MongoDB, edited in the console; the file remains for local runs |
 
 ## Epic C: Payments core (Kotlin)
 
@@ -74,7 +75,7 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 
 | ID | Ticket | Status | Acceptance criteria |
 |---|---|---|---|
-| F1 | BFF with allow list and session | DONE | Unlisted route is 404 signed in or not; role permissions enforced; cookie is httpOnly and SameSite strict |
+| F1 | BFF with allow list and session | DONE | Unlisted route is 404 signed in or not; role permissions enforced; cookie is httpOnly, SameSite strict, Secure in production and carries no token; personas and demo data refused in production unless `DEMO=true`; core timeouts answer 504 and the client keeps its `requestId` |
 | F2 | Payments, detail and actions | DONE | Capture, void, refund with `requestId` and `If-Match`; 409 and 412 handled; Playwright journeys |
 | F3 | Merchant accounts, routing, payouts, webhooks | DONE | Rendered from the API profile; filters validated server side |
 | F4 | OIDC sign-in | TODO | Demo personas disabled whenever an issuer is configured; PKCE |
@@ -91,6 +92,8 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | G5 | Observability | IN PROGRESS | RPC metrics on every Go service; OpenTelemetry traces across languages next |
 | G6 | Image signing and SBOM | TODO | Cosign signatures and SBOMs; admission refuses unsigned images |
 | G7 | Secrets as mounted files | TODO | Services read secrets from files under /run/secrets; the Checkov skip for CKV_K8S_35 is removed |
+| G8 | Service mesh with mTLS | TODO | Workload identities replace the vault's caller header; mTLS on every in-cluster call; `encryption_in_transit` labels return to workloads |
+| G9 | Security groups for pods in the CDE | TODO | Pod ENI on the PCI node pool; SecurityGroupPolicy for vault and connector using the aws-pci-zone groups |
 
 ## Epic H: Documentation
 

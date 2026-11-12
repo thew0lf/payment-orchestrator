@@ -51,7 +51,7 @@ variable "kms_key_arns" {
 }
 
 resource "aws_security_group" "connector" {
-  #checkov:skip=CKV2_AWS_5:Attached to connector gateway pods through a SecurityGroupPolicy (security groups for pods), not to an EC2 resource.
+  #checkov:skip=CKV2_AWS_5:For connector gateway pods through a SecurityGroupPolicy (security groups for pods, backlog G9), not for an EC2 resource.
   name        = "${var.name}-connector-gateway"
   description = "Connector gateway: gRPC from the payments core only"
   vpc_id      = var.vpc_id
@@ -73,7 +73,7 @@ resource "aws_security_group" "connector" {
 }
 
 resource "aws_security_group" "vault" {
-  #checkov:skip=CKV2_AWS_5:Attached to vault pods through a SecurityGroupPolicy (security groups for pods), not to an EC2 resource.
+  #checkov:skip=CKV2_AWS_5:For vault pods through a SecurityGroupPolicy (security groups for pods, backlog G9), not for an EC2 resource.
   name        = "${var.name}-token-vault"
   description = "Token vault: gRPC from the connector gateway only"
   vpc_id      = var.vpc_id

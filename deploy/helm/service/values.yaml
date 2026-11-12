@@ -8,7 +8,7 @@ image:
 
 replicas: 3
 # Control ids from infra/terraform/controls/matrix.yaml, rendered as labels for evidence queries.
-controls: [access_control, configuration_monitoring, audit_logging, availability_redundancy, encryption_in_transit]
+controls: [access_control, configuration_monitoring, audit_logging, availability_redundancy]
 
 # cde: in the card data environment (PCI node pool, tainted). connected: talks to the CDE.
 # out: out of PCI scope. The zone label drives NetworkPolicy selectors and evidence reports.
@@ -19,7 +19,9 @@ ports:
 probe:
   kind: grpc               # grpc | http
   port: 50051
-  path: /healthz           # for http probes
+  path: /healthz           # http: liveness path
+  readyPath: ""            # http: readiness path, defaults to path
+  readinessService: ""     # grpc: health service name for readiness; liveness always asks for ""
 
 env: {}
 # Secrets come from the platform secret store (External Secrets syncs AWS Secrets Manager into
@@ -45,12 +47,13 @@ securityGroupIds: []
 
 networkPolicy:
   enabled: true
-  # Who may call this service: pod selectors in the same namespace.
+  # Who may call this service: { app } in this namespace, or { app, namespace, labels } elsewhere.
   ingressFrom: []          # e.g. [{ app: payments-core }]
   # Where this service may go besides DNS: pod selectors, plus CIDRs for managed data stores.
   egressTo: []             # e.g. [{ app: router, port: 50062 }]
   egressCidrs: []          # e.g. [{ cidr: 10.20.32.0/20, ports: [6379] }]
   # Egress to the internet leaves through the egress firewall's allow list (aws-pci-zone), never directly.
   egressInternet: false
+  egressInternetPorts: [443]
 
 terminationGracePeriodSeconds: 30

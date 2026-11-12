@@ -62,7 +62,11 @@ for i in $(seq 1 40); do
   first=$(route "$(jq -nc --arg p "$pid" --argjson t "$TENANT" '{context:{tenant:$t},paymentId:$p,kind:"ATTEMPT_KIND_INITIAL",amount:{amountMinor:"4091",currency:"USD"},paymentMethod:{card:{brand:"CARD_BRAND_VISA"}}}')" | jq -r .selected.processorId)
   [ "$first" = proc_atlas ] && break
 done
-res=$(charge "$pid" 4091 | tail -1); [[ $res == approved* ]] && pass "cascaded, $res" || fail "$res"
+[ "$first" = proc_atlas ] || fail "the router never chose an acq_north account first; the cascade scenario did not run"
+out=$(charge "$pid" 4091 2>&1)
+res=$(tail -1 <<<"$out"); hops=$(grep -c "hop " <<<"$out" || true)
+printf '%s\n' "$(grep "hop " <<<"$out")"
+[[ $res == approved* && $hops -ge 2 ]] && pass "cascaded, $res" || fail "expected a declined hop then an approval: $res"
 
 echo "3 · lost answer, resolved by GetStatus"
 pid="pay_lost_$RANDOM"

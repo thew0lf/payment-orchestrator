@@ -19,7 +19,7 @@ type Delivery = S["WebhookDelivery"];
 
 export type DemoResponse = { status: number; body: unknown; headers?: Record<string, string> };
 
-// ---------------------------------------------------------------- deterministic data
+// deterministic data
 
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -225,7 +225,7 @@ function buildWebhooks(): { endpoints: Endpoint[]; deliveries: Delivery[] } {
   return { endpoints, deliveries };
 }
 
-// ---------------------------------------------------------------- store
+// store
 
 class Store {
   accounts = buildAccounts();
@@ -255,7 +255,7 @@ const g = globalThis as unknown as { __payorchDemo?: Store };
 export const store = (): Store => (g.__payorchDemo ??= new Store());
 export const resetDemo = () => { g.__payorchDemo = new Store(); };
 
-// ---------------------------------------------------------------- protocol helpers
+// protocol helpers
 
 const problem = (status: number, slug: string, title: string, extra: Record<string, unknown> = {}): DemoResponse => ({
   status,
@@ -339,7 +339,7 @@ function mutatePayment(s: Store, p: Payment, verb: string, body: Record<string, 
   return { status: 200, body: p, headers: { etag: p.etag! } };
 }
 
-// ---------------------------------------------------------------- router
+// Router
 
 export function handle(method: string, path: string, q: URLSearchParams, body: Record<string, unknown> | null, principal: string, headers: Headers): DemoResponse {
   const s = store();

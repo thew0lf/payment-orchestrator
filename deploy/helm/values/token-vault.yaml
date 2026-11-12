@@ -1,6 +1,6 @@
 name: token-vault
 zone: cde
-controls: [encryption_at_rest, encryption_in_transit, key_management, access_control, network_segmentation, configuration_monitoring, audit_logging, availability_redundancy]
+controls: [encryption_at_rest, key_management, access_control, network_segmentation, configuration_monitoring, audit_logging, availability_redundancy]
 ports:
   - { name: grpc, port: 50061, appProtocol: grpc }
 probe: { kind: grpc, port: 50061 }
@@ -16,7 +16,10 @@ secretEnvFrom: [token-vault-keys]
 resources:
   requests: { cpu: 500m, memory: 256Mi }
   limits: { cpu: "1", memory: 512Mi }
-autoscaling: { enabled: true, min: 3, max: 9, cpuPercent: 60 }
+# One replica until the vault's store is shared (PostgreSQL, backlog D5): the in-memory store is
+# per process, so a second replica would not know the first one's tokens.
+replicas: 1
+autoscaling: { enabled: false }
 networkPolicy:
   ingressFrom: [{ app: connector-gateway }]
   egressTo: []

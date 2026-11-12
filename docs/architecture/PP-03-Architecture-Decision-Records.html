@@ -173,14 +173,15 @@ development tend to leak into production habits.</p>
 <h3>Decision</h3>
 <ul>
 <li>The Next.js server is the only BFF. The browser holds an <code>httpOnly</code>, <code>SameSite=Strict</code>, signed
-  session cookie; the server exchanges it for the core's bearer token and forwards a closed allow
-  list of operations.</li>
+  session cookie with identity claims and no token; the server looks up the core's bearer token
+  server side and forwards a closed allow list of operations.</li>
 <li>Access tokens live 15 minutes in every environment. Refresh tokens rotate; a rotated token
   presented again revokes the whole token family.</li>
 <li>Staff and tenant administrators use MFA (TOTP or WebAuthn) with lockout and a cooldown that does
   not reveal whether an account exists.</li>
 <li>Server-sent events authenticate with a short, single-purpose ticket, never a token in the query.</li>
-<li>Single sign-on through OIDC replaces the demo personas whenever an issuer is configured.</li>
+<li>Single sign-on through OIDC will replace the demo personas (backlog F4). Until then personas exist
+  only in development or when <code>DEMO=true</code> is set, and production refuses them otherwise.</li>
 </ul>
 <h3>Consequences</h3>
 <p>The BFF is a security boundary and is tested as one (<code>apps/admin-dashboard/tests/bff.test.ts</code>): a
@@ -200,8 +201,8 @@ path has a latency budget of a few milliseconds; a network hop per rule set woul
 <h3>Decision</h3>
 <p>Evaluate in process. Each language that evaluates rules (Go in the router, Python in risk, Kotlin in
 the core for alerts) implements the same small evaluator: no code evaluation, typed operators,
-bounded depth. One shared fixture set in <code>contracts/</code> of rule, context and expected result runs
-against every implementation in CI.</p>
+bounded depth. One shared fixture set in <code>contracts/</code> of rule, context and expected result will run
+against every implementation in CI (backlog A6).</p>
 <h3>Consequences</h3>
 <p>Three small evaluators instead of one service, kept honest by shared fixtures. Rules stay data:
 operators read them back as sentences, shadow mode records what would have fired, and promotion
@@ -329,8 +330,8 @@ ask it to reach a processor.</p>
 <li><strong>Forward</strong> is preferred to <strong>Detokenize</strong>: the vault itself sends the card to an allow-listed
   processor host on the connector's behalf, so plaintext never returns to the caller.</li>
 <li>Callers are allow-listed per operation; Detokenize is off by default.</li>
-<li>Only the connector gateway can reach the vault (security groups for pods and NetworkPolicy), and
-  both run on a tainted node pool.</li>
+<li>Only the connector gateway can reach the vault (NetworkPolicy now; security groups for pods and
+  mesh identities next, backlog G8 and G9), and both run on a tainted node pool.</li>
 </ul>
 <h3>Consequences</h3>
 <p>The cardholder data environment is two services and their nodes. Tenants get three scope options

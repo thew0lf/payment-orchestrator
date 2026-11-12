@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.13", cache: pip, cache-dependency-path: services/risk-scoring/python/pyproject.toml }
+        with: { python-version: "3.14", cache: pip, cache-dependency-path: services/risk-scoring/python/pyproject.toml }
       - run: pip install -e ".[dev]"
       - run: python scripts/gen_proto.py
       - run: python -m pytest -q

@@ -2,15 +2,15 @@ name: webhook-ingester
 zone: connected
 ports:
   - { name: http, port: 8081 }
-probe: { kind: http, port: 8081, path: /healthz }
+probe: { kind: http, port: 8081, path: /healthz, readyPath: /readyz }
 env:
   PORT: "8081"
   CONNECTOR_URL: http://connector-gateway:50063
   KAFKA_TOPIC: processor.webhooks.v1
-# REDIS_URL, KAFKA_BROKERS and WEBHOOK_CREDENTIALS.
+# REDIS_URL, KAFKA_BROKERS, KAFKA_USERNAME, KAFKA_PASSWORD (MSK SCRAM) and WEBHOOK_CREDENTIALS.
 secretEnvFrom: [webhook-ingester-config]
 networkPolicy:
   # Processors reach it through the public load balancer and WAF; the ingress controller is the caller.
-  ingressFrom: [{ app: ingress-nginx }]
+  ingressFrom: [{ app: ingress-nginx, namespace: ingress-nginx, labels: { app.kubernetes.io/name: ingress-nginx } }]
   egressTo: [{ app: connector-gateway, port: 50063 }]
-  egressCidrs: [{ cidr: 10.40.96.0/20, ports: [6379, 9098] }, { cidr: 10.40.112.0/20, ports: [6379, 9098] }, { cidr: 10.40.128.0/20, ports: [6379, 9098] }]
+  egressCidrs: [{ cidr: 10.40.96.0/20, ports: [6379, 9096] }, { cidr: 10.40.112.0/20, ports: [6379, 9096] }, { cidr: 10.40.128.0/20, ports: [6379, 9096] }]

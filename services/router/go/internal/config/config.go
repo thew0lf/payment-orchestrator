@@ -14,8 +14,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Caps are per merchant account limits in minor units of the account currency.
-// Zero means no limit. InternationalPercent caps the share of daily volume from abroad.
+// Caps are per merchant account limits in minor units, applied to each currency's volume
+// separately (volume is never summed across currencies). Zero means no limit.
+// InternationalPercent caps the share of daily volume from abroad. Caps are soft: Route reads
+// usage and RecordOutcome adds to it, so approvals in flight at the same moment can overshoot a
+// cap by their own amounts. The processor's own limits remain the hard stop.
 type Caps struct {
 	Daily                int64 `yaml:"daily" json:"daily,omitempty"`
 	Monthly              int64 `yaml:"monthly" json:"monthly,omitempty"`
@@ -126,6 +129,9 @@ func Parse(b []byte) (*File, error) {
 		f.Health.AlertThresholds = []int{50, 70, 80, 90}
 	}
 	slices.Sort(f.Health.AlertThresholds)
+	if len(f.Tenants) == 0 {
+		return nil, fmt.Errorf("routing config has no tenants; refusing to start with nothing to route")
+	}
 	for id, t := range f.Tenants {
 		mas := map[string]bool{}
 		for _, m := range t.MerchantAccounts {

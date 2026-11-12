@@ -71,10 +71,10 @@
       <tr><td class="lab">A lost answer is <code>unknown</code>, never failed</td><td>The reconciler asks the processor. Nothing re-charges an <code>unknown</code> payment</td></tr>
       <tr><td class="lab">Every money movement is a balanced journal entry</td><td>Lines sum to zero per currency; a test asserts it after every scenario</td></tr>
       <tr><td class="lab">State changes and their events commit together</td><td>Outbox in the same transaction; Debezium publishes it</td></tr>
-      <tr><td class="lab">Repeated reports are harmless</td><td>Every consumer of an outcome (router caps, webhook ingester, ledger) deduplicates on a stable id</td></tr>
+      <tr><td class="lab">Repeated reports are harmless</td><td>Every consumer of an outcome deduplicates on a stable id, and the claim and the effect commit together, or the claim is released when the effect fails</td></tr>
     </tbody>
   </table>
-  <p class="small">Shown in this repository by the connector simulator's idempotency and lost-answer scenario, the router's <code>FirstOutcome</code> guard on caps, and the ingester's event-id deduplication with forget-on-publish-failure.</p>
+  <p class="small">Shown in this repository by the connector simulator's idempotency and lost-answer scenario, the router's single Lua script that records an outcome id and its cap increments together, and the ingester's two-step claim that acknowledges a webhook only after it is published.</p>
 </section>
 
 <section>
@@ -98,7 +98,7 @@
   <ul>
     <li>W3C trace context end to end, carried in <code>RequestContext.traceparent</code> across gRPC and in the event envelope across Kafka.</li>
     <li>gRPC services implement <code>grpc.health.v1</code>; HTTP services serve <code>/healthz</code>. Kubernetes probes use them natively. Readiness fails when a dependency the service cannot work without is down; liveness never checks dependencies.</li>
-    <li>Every service drains on SIGTERM: stop accepting, finish in-flight calls, exit within the grace period.</li>
+    <li>Every service drains on SIGTERM: stop accepting, finish in-flight calls, exit within the grace period. The router reports not ready while Redis is down and the ingester serves <code>/readyz</code> for the same reason.</li>
   </ul>
 </section>
 
@@ -127,7 +127,7 @@
       <tr><td class="lab">Inbound webhooks</td><td>Signature, timestamp tolerance of five minutes, event id deduplication, verified by the adapter before anything trusts the payload</td></tr>
       <tr><td class="lab">Containers</td><td>Non-root uid 65532, read-only root filesystem, no capabilities, RuntimeDefault seccomp, no service account token unless needed, images by digest</td></tr>
       <tr><td class="lab">Network</td><td>Default deny; each flow listed in the service's Helm values; internet egress through the egress firewall's allow list on 443 only</td></tr>
-      <tr><td class="lab">Dependencies</td><td>Pinned by lock file and checksum (<code>go.sum</code> verified against the checksum database, <code>Cargo.lock</code>, <code>package-lock.json</code>); new dependencies need a reason in the pull request</td></tr>
+      <tr><td class="lab">Dependencies</td><td>Pinned by lock file and checksum (<code>go.sum</code> rebuilt from the checksum database in CI, <code>Cargo.lock</code>, <code>package-lock.json</code>); new dependencies need a reason in the pull request</td></tr>
     </tbody>
   </table>
 </section>
@@ -144,7 +144,7 @@ lifecycle = draft -> shadow -> live -> archived   shadow records would-fire with
     <li>No code is evaluated. Regex operators belong to an advanced rule type with a length and complexity bound.</li>
     <li>A rule reads back as a sentence, generated from the tree, identical in the builder, the detail page and the list.</li>
     <li>Promotion of a money-affecting rule from shadow to live needs two people.</li>
-    <li>Each evaluating language runs the shared fixtures in <code>contracts/</code> (ADR 5).</li>
+    <li>Each evaluating language will run shared fixtures from <code>contracts/</code> (ADR 5, backlog A6).</li>
   </ul>
 </section>
 

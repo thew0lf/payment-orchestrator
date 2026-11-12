@@ -15,8 +15,8 @@ path has a latency budget of a few milliseconds; a network hop per rule set woul
 
 Evaluate in process. Each language that evaluates rules (Go in the router, Python in risk, Kotlin in
 the core for alerts) implements the same small evaluator: no code evaluation, typed operators,
-bounded depth. One shared fixture set in `contracts/` of rule, context and expected result runs
-against every implementation in CI.
+bounded depth. One shared fixture set in `contracts/` of rule, context and expected result will run
+against every implementation in CI (backlog A6).
 
 ## Consequences
 

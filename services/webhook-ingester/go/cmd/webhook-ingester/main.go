@@ -3,14 +3,18 @@
 package main
 
 import (
+	"context"
+	"crypto/tls"
 	"log/slog"
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/redis/go-redis/v9"
 	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/sasl/scram"
 
 	"github.com/thew0lf/payment-orchestrator/contracts/gen/go/payorch/connector/v1/connectorv1connect"
 	"github.com/thew0lf/payment-orchestrator/services/webhook-ingester/go/internal/ingest"
@@ -39,7 +43,15 @@ func main() {
 
 	var pub ingest.Publisher
 	if brokers := os.Getenv("KAFKA_BROKERS"); brokers != "" {
-		kc, err := kgo.NewClient(kgo.SeedBrokers(strings.Split(brokers, ",")...), kgo.RequiredAcks(kgo.AllISRAcks()))
+		opts := []kgo.Opt{kgo.SeedBrokers(strings.Split(brokers, ",")...), kgo.RequiredAcks(kgo.AllISRAcks())}
+		if os.Getenv("KAFKA_TLS") != "false" {
+			opts = append(opts, kgo.DialTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12}))
+		}
+		// MSK SCRAM (port 9096): credentials come from Secrets Manager through the pod's Secret.
+		if user := os.Getenv("KAFKA_USERNAME"); user != "" {
+			opts = append(opts, kgo.SASL(scram.Auth{User: user, Pass: os.Getenv("KAFKA_PASSWORD")}.AsSha512Mechanism()))
+		}
+		kc, err := kgo.NewClient(opts...)
 		if err != nil {
 			log.Error("kafka client", "err", err)
 			os.Exit(2)
@@ -54,11 +66,22 @@ func main() {
 
 	m := obs.NewMetrics("ingester")
 	client := connectorv1connect.NewProcessorConnectorServiceClient(http.DefaultClient, env("CONNECTOR_URL", "http://127.0.0.1:50063"))
-	h := ingest.New(ingest.ConnectVerifier{Client: client}, ingest.RedisDedup{R: redis.NewClient(opts)}, pub, creds, log, m.Registry)
+	dedup := ingest.RedisDedup{R: redis.NewClient(opts)}
+	h := ingest.New(ingest.ConnectVerifier{Client: client}, dedup, pub, creds, log, m.Registry)
 
 	mux := http.NewServeMux()
 	mux.Handle("POST /v1/webhooks/{processor}/{endpoint}", h)
+	// Liveness: the process answers. Readiness: Redis answers, without which nothing can be accepted.
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+		defer cancel()
+		if err := dedup.Ping(ctx); err != nil {
+			http.Error(w, "redis unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
 	mux.Handle("GET /metrics", promhttp.HandlerFor(m.Registry, promhttp.HandlerOpts{}))
 	if err := obs.Serve(":"+env("PORT", "8081"), mux, log); err != nil {
 		log.Error("server stopped", "err", err)

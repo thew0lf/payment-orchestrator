@@ -68,13 +68,15 @@ spec:
             {{- end }}
           {{- end }}
           {{- $probe := .Values.probe }}
+          {{- /* Liveness proves the process answers; readiness also checks what the service cannot work without. */}}
           {{- $check := ternary (dict "grpc" (dict "port" $probe.port)) (dict "httpGet" (dict "path" $probe.path "port" $probe.port)) (eq $probe.kind "grpc") }}
+          {{- $ready := ternary (dict "grpc" (dict "port" $probe.port "service" ($probe.readinessService | default ""))) (dict "httpGet" (dict "path" ($probe.readyPath | default $probe.path) "port" $probe.port)) (eq $probe.kind "grpc") }}
           startupProbe:
             {{- toYaml $check | nindent 12 }}
             periodSeconds: 2
             failureThreshold: 60
           readinessProbe:
-            {{- toYaml $check | nindent 12 }}
+            {{- toYaml $ready | nindent 12 }}
             periodSeconds: 5
           livenessProbe:
             {{- toYaml $check | nindent 12 }}

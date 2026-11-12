@@ -231,3 +231,20 @@ func TestOverTheWire(t *testing.T) {
 		}
 	}
 }
+
+func TestTransactionsBelongToTheirMerchantAccount(t *testing.T) {
+	s := newSim()
+	a, _ := s.Authorize(ctx, auth("proc_atlas", 1000, "own"))
+	other := &connectorv1.MerchantAccountRef{MerchantAccountId: "ma_other", ProcessorId: "proc_atlas"}
+	if _, err := s.Capture(ctx, &connectorv1.CaptureRequest{Context: rc("x1"), MerchantAccount: other, ProcessorTransactionId: a.GetProcessorTransactionId()}); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("capture from another account: %v", err)
+	}
+	if _, err := s.Void(ctx, &connectorv1.VoidRequest{Context: rc("x2"), MerchantAccount: other, ProcessorTransactionId: a.GetProcessorTransactionId()}); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("void from another account: %v", err)
+	}
+	body, _ := json.Marshal(WebhookEvent{ID: "evt_x", Type: "payment.updated", TransactionID: a.GetProcessorTransactionId(), OccurredAt: s.Now().Unix()})
+	r, _ := s.VerifyWebhook(ctx, &connectorv1.VerifyWebhookRequest{ProcessorId: "proc_beacon", CredentialRef: "cred_b", Headers: map[string]string{"sim-signature": Sign(s.Secret("cred_b"), s.Now(), body)}, Body: body})
+	if !r.GetValid() || r.GetStatus() != nil {
+		t.Fatalf("another processor's webhook must not reveal this transaction: %v", r)
+	}
+}

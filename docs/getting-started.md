@@ -81,11 +81,11 @@ account that was or was not eligible.
 | Token vault | `cargo test` in `services/token-vault/rust` |
 | Risk scoring | `python -m pytest` in `services/risk-scoring/python` |
 | Console | `npm test` and `npm run e2e` in `apps/admin-dashboard` |
-| Terraform | `python -m pytest infra/terraform/tests` and `checkov -d infra/terraform` |
+| Terraform | `python -m pytest infra/terraform/tests` and `checkov -d infra/terraform/modules` |
 | Helm values | `python deploy/helm/check.py` |
 
 CI runs all of them on every pull request, plus `tofu validate`, Helm rendering with kubeconform and
-Checkov, image builds, and verification of every Go module hash against the checksum database.
+Checkov, image builds, and a rebuild of every `go.sum` from the checksum database to prove it matches.
 
 ## 5. Deploy
 

@@ -62,5 +62,6 @@ a vertical slice that runs.
 3. **Decision.** Rules are data evaluated in process (ADR 5); hot state lives in Redis and is
    rebuildable (ADR 7).
 4. **Slice.** The router, the connector simulator and the smoke test prove an issuer outage on one
-   acquirer cascades to another, and that caps, stickiness and circuits move as outcomes arrive.
+   acquirer cascades to another and that caps move as outcomes arrive; the router's tests cover
+   stickiness and circuits.
 5. **Widen.** Cost-aware weights, salvage ladders and the rules builder follow behind the same contract.

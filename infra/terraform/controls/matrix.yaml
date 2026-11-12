@@ -42,7 +42,7 @@ controls:
     iso27001: ["A.8.24", "A.8.21"]
     hipaa: ["164.312(e)(1)", "164.312(e)(2)(ii)"]
     implemented_by: [terraform, app]
-    evidence: TLS-only bucket policies, Aurora force_ssl, ElastiCache and MSK in-transit encryption, mTLS between services, TLS 1.2+ on the load balancer.
+    evidence: TLS-only bucket policies, Aurora force_ssl, ElastiCache and MSK in-transit encryption, TLS 1.2+ on the load balancer; mTLS between services arrives with the service mesh (backlog G8).
 
   audit_logging:
     title: Audit logs of user and system activity

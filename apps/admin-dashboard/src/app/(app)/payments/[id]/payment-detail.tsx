@@ -45,7 +45,9 @@ export function PaymentDetail({ id, permissions }: { id: string; permissions: st
       void qc.invalidateQueries({ queryKey: ["payments"] });
     },
     onError: (e) => {
-      if (e instanceof ApiError && e.status !== 503) intent.current = null; // a definite answer ends the intent
+      // A definite answer ends the intent. 409 (still in flight), any 5xx and network errors are
+      // not definite: the next click retries with the same requestId, so the core replays.
+      if (e instanceof ApiError && e.status < 500 && e.status !== 409) intent.current = null;
       const p = e instanceof ApiError ? e.problem : null;
       const allowed = p?.state?.allowed ? ` Allowed from: ${p.state.allowed.map(label).join(", ")}.` : "";
       setMessage({ tone: "bad", text: `${p?.title ?? "Request failed"}.${allowed}` });

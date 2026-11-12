@@ -13,14 +13,15 @@ development tend to leak into production habits.
 ## Decision
 
 - The Next.js server is the only BFF. The browser holds an `httpOnly`, `SameSite=Strict`, signed
-  session cookie; the server exchanges it for the core's bearer token and forwards a closed allow
-  list of operations.
+  session cookie with identity claims and no token; the server looks up the core's bearer token
+  server side and forwards a closed allow list of operations.
 - Access tokens live 15 minutes in every environment. Refresh tokens rotate; a rotated token
   presented again revokes the whole token family.
 - Staff and tenant administrators use MFA (TOTP or WebAuthn) with lockout and a cooldown that does
   not reveal whether an account exists.
 - Server-sent events authenticate with a short, single-purpose ticket, never a token in the query.
-- Single sign-on through OIDC replaces the demo personas whenever an issuer is configured.
+- Single sign-on through OIDC will replace the demo personas (backlog F4). Until then personas exist
+  only in development or when `DEMO=true` is set, and production refuses them otherwise.
 
 ## Consequences
 

@@ -3,6 +3,7 @@ package ingest
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"sync"
 	"time"
@@ -11,16 +12,43 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
-// RedisDedup keeps event ids for 30 days, longer than any processor retries.
+// RedisDedup holds a claim for two minutes and keeps published ids for 30 days, longer than any
+// processor retries.
 type RedisDedup struct{ R redis.UniversalClient }
 
-func (d RedisDedup) First(ctx context.Context, key string) (bool, error) {
-	return d.R.SetNX(ctx, "wh:seen:"+key, 1, 30*24*time.Hour).Result()
+const (
+	pendingTTL = 2 * time.Minute
+	doneTTL    = 30 * 24 * time.Hour
+)
+
+func (d RedisDedup) Claim(ctx context.Context, key string) (Claim, error) {
+	ok, err := d.R.SetNX(ctx, "wh:seen:"+key, "pending", pendingTTL).Result()
+	if err != nil || ok {
+		return ClaimNew, err
+	}
+	v, err := d.R.Get(ctx, "wh:seen:"+key).Result()
+	if errors.Is(err, redis.Nil) {
+		return ClaimPending, nil // expired between the two calls; let the retry claim it
+	}
+	if err != nil {
+		return ClaimNew, err
+	}
+	if v == "done" {
+		return ClaimDone, nil
+	}
+	return ClaimPending, nil
+}
+
+func (d RedisDedup) Confirm(ctx context.Context, key string) error {
+	return d.R.Set(ctx, "wh:seen:"+key, "done", doneTTL).Err()
 }
 
 func (d RedisDedup) Forget(ctx context.Context, key string) error {
 	return d.R.Del(ctx, "wh:seen:"+key).Err()
 }
+
+// Ping checks Redis, for readiness.
+func (d RedisDedup) Ping(ctx context.Context) error { return d.R.Ping(ctx).Err() }
 
 // KafkaPublisher produces to one topic and waits for the brokers' acknowledgement.
 type KafkaPublisher struct {

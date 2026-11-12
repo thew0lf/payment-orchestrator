@@ -35,7 +35,7 @@ finance user sees payouts; risk sees routing history. The core enforces the same
 
 | Screen | Status | Shows | Actions (permission) |
 |---|---|---|---|
-| Sign in | built | Demo personas; single sign-on when OIDC is configured | |
+| Sign in | built | Demo personas (development, or `DEMO=true`); single sign-on is designed, backlog F4 | |
 | Overview | built | Approval rate, captured volume, reconciler queue, declines by normalized code, next cutoffs | |
 | Payments | built | Filterable, paged list; SCIM filter box with server-side validation | |
 | Payment detail | built | Summary, risk, settlement, every cascade hop with the config that chose it, routing reasons, refunds | Capture, void (`payments:write`); refund (`payments:refund`) |

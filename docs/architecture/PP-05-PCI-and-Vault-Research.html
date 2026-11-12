@@ -57,7 +57,7 @@
   <table>
     <thead><tr><th style="width:20%">Zone</th><th>Components</th><th style="width:34%">Controls that bound it</th></tr></thead>
     <tbody>
-      <tr><td class="lab">Cardholder data environment</td><td>Token vault (Rust), connector gateway (Go), the hosted fields endpoint, the tainted PCI node pool, the PCI subnets, the vault's KMS key and optional HSM, the egress firewall</td><td>Security groups for pods; default-deny NetworkPolicy; taint and node selector; egress only through the domain allow list on 443; separate KMS key</td></tr>
+      <tr><td class="lab">Cardholder data environment</td><td>Token vault (Rust), connector gateway (Go), the hosted fields endpoint, the tainted PCI node pool, the PCI subnets, the vault's KMS key and optional HSM, the egress firewall</td><td>Default-deny NetworkPolicy; taint and node selector; egress only through the domain allow list on 443; separate KMS key. Security groups for pods are defined in Terraform and attached next (G9)</td></tr>
       <tr><td class="lab">Connected to the CDE</td><td>Payments core, router, risk scoring, webhook ingester, payout gateway, identity provider, logging and monitoring that receives CDE logs</td><td>Network policy lists every flow; no card data in requests, responses, logs or events</td></tr>
       <tr><td class="lab">Out of scope</td><td>Operator console, analytics warehouse, documentation and marketing sites</td><td>No network path to the CDE; nothing they receive contains card data</td></tr>
     </tbody>
@@ -126,10 +126,10 @@
       <tr><td class="lab">Fingerprints</td><td>HMAC-SHA256 of the card number under a separate key. The same card matches across tokens and tenants' duplicate checks work, but the fingerprint reveals nothing without the key</td></tr>
       <tr><td class="lab">Validation</td><td>Luhn and length checks at Tokenize; brand from the number's prefix; last four and BIN kept as facts beside the token</td></tr>
       <tr><td class="lab">Forward</td><td>The connector sends a request template with <code>{{pan}}</code>, <code>{{exp_month}}</code> and <code>{{exp_year}}</code> placeholders and a processor id. The vault checks the destination host against that processor's allow list, fills the template in a zeroized buffer, sends it over TLS and returns the processor's response. A template with a CVV placeholder is rejected</td></tr>
-      <tr><td class="lab">Caller allow lists</td><td>Each operation (tokenize, forward, detokenize, manage) has its own list of caller identities from the mesh; Detokenize's list is empty by default</td></tr>
+      <tr><td class="lab">Caller allow lists</td><td>Each operation (tokenize, forward, detokenize, manage) has its own list of caller identities; Detokenize's list is empty by default. The identity is a header today, trusted because NetworkPolicy admits only the connector gateway; the service mesh will derive it from mTLS (backlog G8)</td></tr>
       <tr><td class="lab">Account updater</td><td><code>UpdateCard</code> replaces the number and expiry behind a token, so stored credentials survive reissue without the tenant touching card data</td></tr>
       <tr><td class="lab">Deletion</td><td><code>Delete</code> removes the record and its wrapped data key. Copies in backups age out under the backup retention policy; per-tenant keys for crypto-shredding are a design option, not built</td></tr>
-      <tr><td class="lab">Audit</td><td>Every operation records caller, tenant, token, operation and result, never the card</td></tr>
+      <tr><td class="lab">Audit</td><td>Every operation records the caller, token, action and outcome, never the card</td></tr>
     </tbody>
   </table>
 </section>
@@ -156,7 +156,7 @@
   <table>
     <thead><tr><th style="width:34%">Threat</th><th>Answer</th></tr></thead>
     <tbody>
-      <tr><td>A compromised service outside the CDE asks the vault for cards</td><td>No network path; mesh identity not on any allow list; Detokenize disabled</td></tr>
+      <tr><td>A compromised service outside the CDE asks the vault for cards</td><td>No network path (NetworkPolicy); Detokenize disabled; mesh identities add a second check (G8)</td></tr>
       <tr><td>A compromised connector uses Forward to send cards to an attacker</td><td>Destination must be on the processor's host allow list in the vault and on the egress firewall's domain list; two independent lists</td></tr>
       <tr><td>Database snapshot leaks</td><td>Ciphertext and wrapped keys only; the KEK never leaves KMS</td></tr>
       <tr><td>Ciphertext swapped between records</td><td>Token bound as AAD; authentication fails</td></tr>
@@ -195,7 +195,7 @@
       <tr><td class="lab">3.4.1</td><td>Card numbers masked when displayed</td><td>The console shows brand and last four only</td></tr>
       <tr><td class="lab">3.5.1</td><td>Card numbers unreadable wherever stored</td><td>Envelope encryption with per-card keys</td></tr>
       <tr><td class="lab">3.6, 3.7</td><td>Key management</td><td>KMS or HSM, rotation, custodians, separation by data class</td></tr>
-      <tr><td class="lab">4.2.1</td><td>Strong cryptography in transit</td><td>TLS 1.2 or later everywhere, mTLS in the mesh</td></tr>
+      <tr><td class="lab">4.2.1</td><td>Strong cryptography in transit</td><td>TLS 1.2 or later to processors and data stores; mTLS inside the cluster with the service mesh (G8)</td></tr>
       <tr><td class="lab">6.4.3, 11.6.1</td><td>Payment page scripts and change detection</td><td>Apply to the hosted fields and hosted payment pages the platform serves</td></tr>
       <tr><td class="lab">8.4.2</td><td>MFA for all access into the CDE</td><td>Every console and cluster path into the PCI zone</td></tr>
       <tr><td class="lab">10.4.1.1</td><td>Automated audit log review</td><td>Security Hub and detections on CloudTrail and cluster logs</td></tr>

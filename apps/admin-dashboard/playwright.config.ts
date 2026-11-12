@@ -18,6 +18,6 @@ export default defineConfig({
     command: `next start --port ${port}`,
     port,
     reuseExistingServer: !process.env.CI,
-    env: { SESSION_SECRET: "e2e-only-secret-not-used-anywhere-else-000" },
+    env: { SESSION_SECRET: "e2e-only-secret-not-used-anywhere-else-000", DEMO: "true" },
   },
 });

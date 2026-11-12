@@ -28,7 +28,7 @@ It is a public portfolio project in the style of github.com/thew0lf/clinical-ai-
 - Alternate cores are Go and TypeScript (three distinct runtimes), replacing Python and Node.
 - Connector gateway moved from Kotlin to Go so the whole edge (gateway, router, webhook ingester) is one language. Kotlin keeps the payout gateway.
 - Temporal is in from day one, in the Launch tier and in weeks 3 to 6, because it is the strongest correct-by-construction signal. SDKs: Java (used from Kotlin), Go, Python, TypeScript, Rust (GA September 2026).
-- Frontend: Next.js 15, React 19, shadcn/ui, TanStack Query and Table, TypeScript strict, client generated from OpenAPI. The dashboard calls the core's public OpenAPI directly. The Next.js server is the only BFF (OIDC session, aggregation, no business logic). No separate Node or Python API tier. Node appears via Next.js server, the NestJS alternate core and the TypeScript SDK.
+- Frontend: Next.js 16, React 19, shadcn/ui, TanStack Query and Table, TypeScript strict, client generated from OpenAPI. The dashboard calls the core's public OpenAPI directly. The Next.js server is the only BFF (OIDC session, aggregation, no business logic). No separate Node or Python API tier. Node appears via Next.js server, the NestJS alternate core and the TypeScript SDK.
 - Doc framing: PP-01 opens with the thesis that fundamentals and contracts are the constant and AI makes polyglot practical, and closes with how AI is used in the platform and in how it is built.
 
 ## Scope for v1: everything

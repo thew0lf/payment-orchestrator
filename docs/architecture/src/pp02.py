@@ -272,7 +272,7 @@ def network():
         y = 50 + i * 30
         col = GREEN if k == "ok" else RED
         b.append(f'<circle cx="406" cy="{y - 3}" r="4" fill="{col}"/><text x="418" y="{y}" font-weight="600" fill="{INK}">{e(a)}</text><text x="418" y="{y + 12}" fill="{MUTED}" font-size="8.5">{e(d)}</text>')
-    return figure(svg(720, 290, "".join(b), "n1"), "Network zones in the primary VPC (aws-network module, default 10.40.0.0/16). Security groups, security groups for pods and Kubernetes NetworkPolicy enforce the same list.")
+    return figure(svg(720, 290, "".join(b), "n1"), "Network zones in the primary VPC (aws-network module, default 10.40.0.0/16). Security groups and Kubernetes NetworkPolicy enforce the list today; security groups for pods (G9) add a per-pod layer.")
 
 
 def scopes():

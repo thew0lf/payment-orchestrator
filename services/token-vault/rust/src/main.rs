@@ -18,6 +18,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
     let cfg = Config::from_env()?;
     let addr = cfg.addr.parse()?;
+    // The in-memory store is for laptops and tests; it is per process and lost on restart, so the
+    // Helm values run a single replica until the PostgreSQL store lands (backlog D5).
     let vault = Vault {
         store: Arc::new(MemoryStore::default()),
         keys: Arc::new(LocalKeyProvider::new(cfg.kek)),
@@ -33,9 +35,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tonic::transport::Server::builder()
         .add_service(TokenVaultServiceServer::new(vault))
         .add_service(health_service)
-        .serve_with_shutdown(addr, async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
+        .serve_with_shutdown(addr, shutdown())
         .await?;
     Ok(())
+}
+
+/// Resolves on SIGTERM (Kubernetes) or Ctrl-C, so in-flight calls finish before exit.
+async fn shutdown() {
+    #[cfg(unix)]
+    {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("install SIGTERM handler");
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = tokio::signal::ctrl_c() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+    tracing::info!("draining");
 }

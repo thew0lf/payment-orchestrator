@@ -15,7 +15,7 @@ known = set(matrix.keys()) if isinstance(matrix, dict) else {c["id"] for c in ma
 defaults = yaml.safe_load((root / "deploy/helm/service/values.yaml").read_text())
 files = sorted((root / "deploy/helm/values").glob("*.yaml"))
 services = {yaml.safe_load(f.read_text())["name"] for f in files}
-peers_ok = services | {"ingress-nginx", "temporal-frontend"}
+peers_ok = services
 errors = []
 for f in files:
     v = {**defaults, **yaml.safe_load(f.read_text())}
@@ -29,6 +29,8 @@ for f in files:
         errors.append(f"{name}: zone must be cde, connected or out")
     np = {**defaults["networkPolicy"], **v.get("networkPolicy", {})}
     for p in np.get("ingressFrom", []) + np.get("egressTo", []):
+        if p.get("namespace"):
+            continue  # a peer in another namespace is outside this chart's set of services
         if p["app"] not in peers_ok:
             errors.append(f"{name}: network peer {p['app']!r} is not a service")
     for p in np.get("egressTo", []):

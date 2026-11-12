@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/alicebob/miniredis/v2"
@@ -121,6 +122,26 @@ func TestPublishFailureLetsTheRetryThrough(t *testing.T) {
 	p.fail = false
 	if c := post(mux, "/v1/webhooks/proc_atlas/main", "good", "evt_3"); c != 200 || len(p.got) != 1 {
 		t.Fatalf("retry after publish failure: %d %v", c, p.got)
+	}
+}
+
+func TestPendingClaimAsksForRetry(t *testing.T) {
+	mr := miniredis.RunT(t)
+	d := RedisDedup{R: redis.NewClient(&redis.Options{Addr: mr.Addr()})}
+	ctx := context.Background()
+	if c, _ := d.Claim(ctx, "k"); c != ClaimNew {
+		t.Fatal("first claim should own the event")
+	}
+	if c, _ := d.Claim(ctx, "k"); c != ClaimPending {
+		t.Fatal("a second claim while unpublished must be pending, not a duplicate")
+	}
+	mr.FastForward(pendingTTL + time.Second)
+	if c, _ := d.Claim(ctx, "k"); c != ClaimNew {
+		t.Fatal("an abandoned claim must expire so the retry is processed")
+	}
+	_ = d.Confirm(ctx, "k")
+	if c, _ := d.Claim(ctx, "k"); c != ClaimDone {
+		t.Fatal("a published event must be a duplicate")
 	}
 }
 
