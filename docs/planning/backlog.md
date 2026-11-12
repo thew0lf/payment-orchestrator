@@ -55,9 +55,11 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | ID | Ticket | Status | Acceptance criteria |
 |---|---|---|---|
 | D1 | Risk rules with shadow mode and a versioned model | DONE | Kill switch; shadow rules record without acting; thresholds tested |
-| D2 | Token vault with envelope encryption | DONE | Per-card data key, versioned KEK, rotation re-wraps, Forward to allow-listed hosts, caller allow lists |
+| D2 | Token vault with envelope encryption | DONE | Per-card data key, versioned KEK with older versions readable, Forward to allow-listed hosts, caller allow lists |
 | D3 | Vault KEK in KMS | TODO | KEK unwrap through KMS with the vault role only; local keys remain for laptops |
 | D4 | Risk features from the event stream | TODO | Velocity features computed from events, not from transactional tables |
+| D5 | Vault store on PostgreSQL | TODO | Records in the PCI subnets under the PCI zone key; the in-memory store remains for tests |
+| D6 | KEK re-wrap job | TODO | Re-wraps data keys under the current KEK version in resumable batches; progress visible; old version retired when done |
 
 ## Epic E: ACH, payouts and settlement
 

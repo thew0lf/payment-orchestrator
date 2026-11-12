@@ -1,0 +1,170 @@
+<section class="first">
+  <div class="eyebrow">SECTION 01</div>
+  <h2>The position</h2>
+  <p class="lede">The platform stores, processes and transmits card data on behalf of its tenants, so it is a PCI DSS service provider and is assessed as one under v4.0.1. The engineering goal is the smallest cardholder data environment that still lets the platform route a card to any processor: one Rust service that holds card data, one service allowed to ask it to reach a processor, and the nodes and keys under them.</p>
+  <table>
+    <thead><tr><th style="width:30%">Principle</th><th>Consequence</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Tokens everywhere else</td><td>The core, router, risk service, console, warehouse and logs handle tokens, brand, last four and a keyed fingerprint. Never a card number</td></tr>
+      <tr><td class="lab">Forward, not Detokenize</td><td>The vault sends the card to an allow-listed processor host itself. Plaintext never returns to a caller. Detokenize exists for exceptional, approved use and is off by default</td></tr>
+      <tr><td class="lab">No CVV at rest, ever</td><td>The vault has no field and no placeholder for it; a template that asks for one is rejected</td></tr>
+      <tr><td class="lab">No claims about a tenant's questionnaire</td><td>How a tenant validates is decided by its acquirer and its assessor. The platform documents what it does and supplies its Attestation of Compliance and responsibility matrix; it never tells a tenant which self-assessment questionnaire applies</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <div class="eyebrow">SECTION 02</div>
+  <h2>What is in scope</h2>
+  <table>
+    <thead><tr><th style="width:20%">Zone</th><th>Components</th><th style="width:34%">Controls that bound it</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Cardholder data environment</td><td>Token vault (Rust), connector gateway (Go), the hosted fields endpoint, the tainted PCI node pool, the PCI subnets, the vault's KMS key and optional HSM, the egress firewall</td><td>Security groups for pods; default-deny NetworkPolicy; taint and node selector; egress only through the domain allow list on 443; separate KMS key</td></tr>
+      <tr><td class="lab">Connected to the CDE</td><td>Payments core, router, risk scoring, webhook ingester, payout gateway, identity provider, logging and monitoring that receives CDE logs</td><td>Network policy lists every flow; no card data in requests, responses, logs or events</td></tr>
+      <tr><td class="lab">Out of scope</td><td>Operator console, analytics warehouse, documentation and marketing sites</td><td>No network path to the CDE; nothing they receive contains card data</td></tr>
+    </tbody>
+  </table>
+  <p>Segmentation is proven, not asserted: the Helm values list every allowed flow, <code>deploy/helm/check.py</code> rejects a flow the destination does not accept, and segmentation penetration tests run every six months, the service provider cadence.</p>
+</section>
+
+<section class="pb">
+  <div class="eyebrow">SECTION 03</div>
+  <h2>How a card moves</h2>
+  <figure class="keep">
+    <svg viewBox="0 0 720 300" xmlns="http://www.w3.org/2000/svg" font-size="9.5">
+      <defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1e3a6e"/></marker></defs>
+      <rect x="300" y="14" width="400" height="200" rx="6" fill="#fbf3f3" stroke-dasharray="5 3"/>
+      <text x="500" y="30" text-anchor="middle" font-weight="600" fill="#a23a3a">CARDHOLDER DATA ENVIRONMENT · PCI node pool</text>
+      <rect x="20" y="44" width="130" height="44" rx="4" fill="#eef2f9"/><text x="85" y="62" text-anchor="middle" font-weight="600" fill="#1c2738">Customer browser</text><text x="85" y="77" text-anchor="middle" fill="#6b7789">tenant page + iframe</text>
+      <rect x="320" y="44" width="150" height="44" rx="4" fill="#fff" class="em"/><text x="395" y="62" text-anchor="middle" font-weight="600" fill="#1c2738">Hosted fields</text><text x="395" y="77" text-anchor="middle" fill="#6b7789">served from the CDE</text>
+      <rect x="530" y="44" width="150" height="44" rx="4" fill="#fff" class="em"/><text x="605" y="62" text-anchor="middle" font-weight="600" fill="#1c2738">Token vault · Rust</text><text x="605" y="77" text-anchor="middle" fill="#6b7789">envelope encryption</text>
+      <rect x="320" y="140" width="150" height="44" rx="4" fill="#fff" class="em"/><text x="395" y="158" text-anchor="middle" font-weight="600" fill="#1c2738">Connector gateway</text><text x="395" y="173" text-anchor="middle" fill="#6b7789">Go · the only vault caller</text>
+      <rect x="530" y="140" width="150" height="44" rx="4" fill="#fff"/><text x="605" y="158" text-anchor="middle" font-weight="600" fill="#1c2738">Egress firewall</text><text x="605" y="173" text-anchor="middle" fill="#6b7789">domain allow list · 443</text>
+      <rect x="20" y="140" width="130" height="44" rx="4" fill="#eef2f9"/><text x="85" y="158" text-anchor="middle" font-weight="600" fill="#1c2738">Tenant server</text><text x="85" y="173" text-anchor="middle" fill="#6b7789">holds a token only</text>
+      <rect x="170" y="230" width="130" height="44" rx="4" fill="#eef2f9"/><text x="235" y="248" text-anchor="middle" font-weight="600" fill="#1c2738">Payments core</text><text x="235" y="263" text-anchor="middle" fill="#6b7789">tokens, never cards</text>
+      <rect x="530" y="240" width="150" height="40" rx="4" fill="#eef2f9"/><text x="605" y="264" text-anchor="middle" font-weight="600" fill="#1c2738">Processor</text>
+      <line x1="150" y1="66" x2="318" y2="66" stroke="#1e3a6e" marker-end="url(#a5)"/><text x="234" y="60" text-anchor="middle" fill="#1e3a6e">1 card number, TLS</text>
+      <line x1="470" y1="66" x2="528" y2="66" stroke="#1e3a6e" marker-end="url(#a5)"/><text x="499" y="60" text-anchor="middle" fill="#1e3a6e">2 Tokenize</text>
+      <path d="M395 88 C 300 110, 200 110, 100 138" fill="none" stroke="#2f5ea8" stroke-dasharray="4 3" marker-end="url(#a5)"/><text x="215" y="118" fill="#2f5ea8">3 token to the tenant</text>
+      <line x1="110" y1="184" x2="190" y2="228" stroke="#2f5ea8" marker-end="url(#a5)"/><text x="118" y="214" fill="#2f5ea8">4 charge with token</text>
+      <line x1="300" y1="246" x2="350" y2="186" stroke="#2f5ea8" marker-end="url(#a5)"/><text x="330" y="226" fill="#2f5ea8">5 Authorize</text>
+      <line x1="470" y1="150" x2="560" y2="90" stroke="#1e3a6e" marker-end="url(#a5)"/><text x="525" y="114" fill="#1e3a6e">6 Forward</text>
+      <line x1="620" y1="88" x2="620" y2="138" stroke="#1e3a6e" marker-end="url(#a5)"/>
+      <line x1="605" y1="184" x2="605" y2="238" stroke="#1e3a6e" marker-end="url(#a5)"/><text x="612" y="214" fill="#1e3a6e">7 card inside TLS</text>
+    </svg>
+    <figcaption>Figure 1 · The card number exists in plaintext only in the browser's iframe, briefly in the vault, and inside the TLS session to the processor. Blue paths carry tokens only.</figcaption>
+  </figure>
+  <p>Wallets follow the same rule. Apple Pay, Google Pay and Amazon Pay payloads are decrypted only inside the CDE (<code>DecryptWalletToken</code> on the connector contract), and only a network token or vault token leaves it.</p>
+</section>
+
+<section>
+  <div class="eyebrow">SECTION 04</div>
+  <h2>A tenant's scope options</h2>
+  <p>Tenants choose how card data reaches the platform. The platform's obligations are the same in every case; what changes is what the tenant's own environment touches.</p>
+  <table>
+    <thead><tr><th style="width:20%">Option</th><th>Where the card is entered</th><th>What the tenant's systems touch</th><th style="width:30%">Notes for the tenant's assessor</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Hosted fields in an iframe</td><td>Platform iframe inside the tenant's page</td><td>Tokens; the tenant's page hosts the iframe</td><td>Since the January 2025 SAQ A revision, a merchant using an iframe must confirm its site is not susceptible to script attacks. The platform documents its own 6.4.3 and 11.6.1 controls for the iframe's pages</td></tr>
+      <tr><td class="lab">Hosted payment page</td><td>Full redirect to a platform page</td><td>Tokens and the redirect</td><td>The script criterion concerns embedded pages; a full redirect keeps the tenant's page out of the payment flow</td></tr>
+      <tr><td class="lab">Tenant's own vault or network tokens</td><td>Tenant or its vault provider</td><td>Whatever its vault arrangement requires</td><td>The platform accepts third-party vault references and network tokens (<code>TOKEN_SCOPE_THIRD_PARTY_VAULT</code>, <code>TOKEN_SCOPE_NETWORK</code>) and never receives the card</td></tr>
+      <tr><td class="lab">Server to server card numbers</td><td>Tenant's own systems</td><td>Card numbers</td><td>Supported for tenants already assessed at that level; the tenant's whole payment path is in its own scope. Discouraged</td></tr>
+    </tbody>
+  </table>
+  <div class="callout warn keep">
+    <div class="t">What the platform will not say</div>
+    <p>"Integrate with hosted fields and you qualify for SAQ A" is not the platform's call to make, and saying it creates liability for the platform and false confidence for the tenant. The platform publishes its AOC, a responsibility matrix per option (PCI DSS 12.8 and 12.9), and the technical facts above. The tenant's acquirer and assessor decide the rest.</p>
+  </div>
+</section>
+
+<section class="pb">
+  <div class="eyebrow">SECTION 05</div>
+  <h2>The vault</h2>
+  <p>Implemented in <code>services/token-vault/rust</code>, with the contract in <code>contracts/proto/payorch/vault/v1</code>. Storage and key wrapping sit behind traits: this repository ships an in-memory store and an environment key provider for laptops and tests; production uses PostgreSQL in the PCI subnets and KMS (backlog D3 and D5).</p>
+  <table>
+    <thead><tr><th style="width:26%">Mechanism</th><th>How</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Envelope encryption</td><td>A fresh 256-bit data key per card; the card sealed with AES-256-GCM under it; the data key sealed under a versioned key-encryption key. The token is the additional authenticated data, so a ciphertext moved to another record fails to open</td></tr>
+      <tr><td class="lab">Rotation</td><td>A new KEK version wraps new data keys immediately while older versions stay readable (tested). Re-wrapping old data keys under the new version is a resumable background job (backlog D6). Card ciphertext is never re-encrypted, so rotation is cheap</td></tr>
+      <tr><td class="lab">Fingerprints</td><td>HMAC-SHA256 of the card number under a separate key. The same card matches across tokens and tenants' duplicate checks work, but the fingerprint reveals nothing without the key</td></tr>
+      <tr><td class="lab">Validation</td><td>Luhn and length checks at Tokenize; brand from the number's prefix; last four and BIN kept as facts beside the token</td></tr>
+      <tr><td class="lab">Forward</td><td>The connector sends a request template with <code>{{pan}}</code>, <code>{{exp_month}}</code> and <code>{{exp_year}}</code> placeholders and a processor id. The vault checks the destination host against that processor's allow list, fills the template in a zeroized buffer, sends it over TLS and returns the processor's response. A template with a CVV placeholder is rejected</td></tr>
+      <tr><td class="lab">Caller allow lists</td><td>Each operation (tokenize, forward, detokenize, manage) has its own list of caller identities from the mesh; Detokenize's list is empty by default</td></tr>
+      <tr><td class="lab">Account updater</td><td><code>UpdateCard</code> replaces the number and expiry behind a token, so stored credentials survive reissue without the tenant touching card data</td></tr>
+      <tr><td class="lab">Deletion</td><td><code>Delete</code> removes the record and its wrapped data key. Copies in backups age out under the backup retention policy; per-tenant keys for crypto-shredding are a design option, not built</td></tr>
+      <tr><td class="lab">Audit</td><td>Every operation records caller, tenant, token, operation and result, never the card</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <div class="eyebrow">SECTION 06</div>
+  <h2>Keys</h2>
+  <table>
+    <thead><tr><th style="width:24%">Key</th><th>Held by</th><th>Purpose</th><th style="width:22%">Rotation</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Vault KEK</td><td>AWS KMS, key policy for the vault role only; CloudHSM-backed custom key store as a per-deployment option</td><td>Wraps per-card data keys</td><td>Annual automatic, plus on demand</td></tr>
+      <tr><td class="lab">Data keys</td><td>Wrapped beside each card record; plaintext only in zeroized memory</td><td>Encrypt one card each</td><td>Replaced when the card is updated</td></tr>
+      <tr><td class="lab">Fingerprint key</td><td>Secrets Manager under the PCI zone KMS key</td><td>Keyed card fingerprints</td><td>Versioned; fingerprints recomputed lazily</td></tr>
+      <tr><td class="lab">Webhook secrets</td><td>Secrets Manager, per credential</td><td>Verify processor webhooks</td><td>With the processor credential</td></tr>
+      <tr><td class="lab">Ledger, logs, PHI keys</td><td>Separate KMS keys</td><td>Data at rest by data class</td><td>Annual automatic</td></tr>
+    </tbody>
+  </table>
+  <p>Key custodians acknowledge their responsibilities in writing, key operations are logged in CloudTrail, and no person can use the vault KEK directly: the key policy grants decrypt only to the vault's workload role.</p>
+</section>
+
+<section class="pb">
+  <div class="eyebrow">SECTION 07</div>
+  <h2>Threats and answers</h2>
+  <table>
+    <thead><tr><th style="width:34%">Threat</th><th>Answer</th></tr></thead>
+    <tbody>
+      <tr><td>A compromised service outside the CDE asks the vault for cards</td><td>No network path; mesh identity not on any allow list; Detokenize disabled</td></tr>
+      <tr><td>A compromised connector uses Forward to send cards to an attacker</td><td>Destination must be on the processor's host allow list in the vault and on the egress firewall's domain list; two independent lists</td></tr>
+      <tr><td>Database snapshot leaks</td><td>Ciphertext and wrapped keys only; the KEK never leaves KMS</td></tr>
+      <tr><td>Ciphertext swapped between records</td><td>Token bound as AAD; authentication fails</td></tr>
+      <tr><td>Card numbers in logs or traces</td><td>Logging standard forbids it; vault and connector log ids and outcomes only; log scanning in the pipeline</td></tr>
+      <tr><td>Malicious script on a payment page</td><td>Hosted fields pages carry a script inventory with integrity checks and change detection (6.4.3, 11.6.1); strict CSP</td></tr>
+      <tr><td>Insider with cluster access</td><td>MFA for all CDE access; no exec into PCI pods outside break-glass; every API call to the cluster logged</td></tr>
+      <tr><td>Memory scraping in the vault</td><td>Rust with no unsafe code; plaintext in zeroized buffers released immediately after use</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <div class="eyebrow">SECTION 08</div>
+  <h2>Build or buy the vault</h2>
+  <table>
+    <thead><tr><th style="width:22%">Option</th><th>For</th><th>Against</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Processor tokens only</td><td>No card data at all</td><td>Tokens are locked to one processor, which defeats routing and cascading</td></tr>
+      <tr><td class="lab">Third-party vault provider</td><td>Scope moves to the provider; fast to start</td><td>Per-call cost on every charge; another dependency on the hot path; processor coverage set by the provider</td></tr>
+      <tr><td class="lab">Network tokens alone</td><td>Better approval rates; lifecycle updates from the networks</td><td>Not every card, brand or processor; still needs a store for the token's cryptogram flow</td></tr>
+      <tr><td class="lab">Own vault, small and strict</td><td>Routing across any processor; no per-call fee; full control of latency</td><td>The platform carries the CDE and its assessment</td></tr>
+    </tbody>
+  </table>
+  <p><b>Decision:</b> build the small vault (ADR 9), accept network tokens and third-party vault references alongside it, and keep processor tokens for tenants who choose a single processor. Routing across processors is the product; it needs a card that can go anywhere.</p>
+</section>
+
+<section class="pb">
+  <div class="eyebrow">SECTION 09</div>
+  <h2>Requirements that shape the design</h2>
+  <p>PCI DSS v4.0.1 is assessed in full; these are the requirements with the most influence on the architecture.</p>
+  <table>
+    <thead><tr><th style="width:14%">Requirement</th><th>Subject</th><th>How it shows up here</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">1.2.3, 1.2.4</td><td>Network and data-flow diagrams</td><td>Kept as code in the Helm values and checked in CI</td></tr>
+      <tr><td class="lab">3.3.1</td><td>No sensitive authentication data after authorization</td><td>No CVV field or placeholder anywhere in the vault</td></tr>
+      <tr><td class="lab">3.4.1</td><td>Card numbers masked when displayed</td><td>The console shows brand and last four only</td></tr>
+      <tr><td class="lab">3.5.1</td><td>Card numbers unreadable wherever stored</td><td>Envelope encryption with per-card keys</td></tr>
+      <tr><td class="lab">3.6, 3.7</td><td>Key management</td><td>KMS or HSM, rotation, custodians, separation by data class</td></tr>
+      <tr><td class="lab">4.2.1</td><td>Strong cryptography in transit</td><td>TLS 1.2 or later everywhere, mTLS in the mesh</td></tr>
+      <tr><td class="lab">6.4.3, 11.6.1</td><td>Payment page scripts and change detection</td><td>Apply to the hosted fields and hosted payment pages the platform serves</td></tr>
+      <tr><td class="lab">8.4.2</td><td>MFA for all access into the CDE</td><td>Every console and cluster path into the PCI zone</td></tr>
+      <tr><td class="lab">10.4.1.1</td><td>Automated audit log review</td><td>Security Hub and detections on CloudTrail and cluster logs</td></tr>
+      <tr><td class="lab">11.4.6</td><td>Segmentation testing for service providers</td><td>Every six months and after any segmentation change</td></tr>
+      <tr><td class="lab">12.5.2.1</td><td>Scope confirmation for service providers</td><td>Every six months and on significant change</td></tr>
+      <tr><td class="lab">12.8, 12.9</td><td>Third-party service providers and acknowledgements</td><td>The responsibility matrix supplied to every tenant</td></tr>
+    </tbody>
+  </table>
+  <p class="small">The full mapping of these and every other control to PCI DSS, SOC 2, ISO 27001 and HIPAA is PP-06, generated from the control matrix.</p>
+</section>

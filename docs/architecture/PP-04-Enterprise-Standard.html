@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PP-04 · Enterprise Standard · Payment Orchestrator</title>
+<link rel="stylesheet" href="../tooling/style.css">
+<style>
+  :root { --doc-code: "PP-04 · Enterprise Standard"; }
+  @page { @top-left { content: "PP-04 · Enterprise Standard"; } }
+  @page :first { @top-left { content: none; border: none; } @top-right { content: none; border: none; } @bottom-center { content: none; } }
+  .mono { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; }
+  .small { font-size: 8.6pt; color: var(--muted); }
+  td.ids { font-family: "DejaVu Sans Mono", monospace; font-size: 7.4pt; line-height: 1.45; }
+  table.matrix td, table.matrix th { vertical-align: top; }
+</style>
+</head>
+<body>
+<div class="cover">
+  <div></div>
+  <div class="cv-mid">
+    <svg class="badge" viewBox="0 0 64 72" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" fill="none">
+  <path d="M32 3 L58 12 V34 C58 52 46 63.5 32 69 C18 63.5 6 52 6 34 V12 Z" stroke="#1e3a6e" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M16 24 C24 24 26 35 32 35 M16 35 H32 M16 46 C24 46 26 35 32 35 M32 35 H46 M41 30 L46 35 L41 40" stroke="#2f5ea8" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="16" cy="24" r="2.4" fill="#2f5ea8"/><circle cx="16" cy="35" r="2.4" fill="#2f5ea8"/><circle cx="16" cy="46" r="2.4" fill="#2f5ea8"/>
+</svg>
+    <div class="series">P A Y M E N T &nbsp; O R C H E S T R A T O R</div>
+    <div class="rule"></div>
+    <h1>Enterprise Standard</h1>
+    <div class="code">PP-04 · Conventions every language follows</div>
+    <div class="tag">ONE PLATFORM &nbsp;·&nbsp; FIVE LANGUAGES &nbsp;·&nbsp; ONE STANDARD</div>
+    <div class="by">Payment Orchestrator · Reference implementation<br>Prepared by Guillermo (Bill) Cuevas · 2026-11-12</div>
+  </div>
+  <div class="cv-foot">Documentation series PP-01 through PP-06 · Vendor neutral · Apache-2.0</div>
+</div>
+<div class="pagetitle">
+  <h1>Payment Orchestrator: Enterprise Standard</h1>
+  <div class="meta">Kotlin · Go · Rust · Python · TypeScript · applies to every service and every pull request</div>
+</div>
+<section class="first">
+  <div class="eyebrow">SECTION 01</div>
+  <h2>Why one standard for five languages</h2>
+  <p class="lede">A polyglot platform is only maintainable if the things that cross service boundaries look the same in every language: errors, idempotency, identifiers, money, logs, metrics, health, configuration and tests. This standard fixes those. Inside a service, the language's own idioms win.</p>
+  <p>Each rule has a reason and, where possible, a check that enforces it. A rule without a check is a habit; habits are written here so reviewers can point at them. Where this repository already follows a rule, the reference is given.</p>
+  <table>
+    <thead><tr><th style="width:26%">Applies to</th><th>Scope</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Every service</td><td>Kotlin core and payout gateway, Go edge, Rust vault, Python risk, the TypeScript console</td></tr>
+      <tr><td class="lab">Every contract</td><td>The public API, service Protobufs, event schemas</td></tr>
+      <tr><td class="lab">Every pull request</td><td>Code, infrastructure, charts and documents</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="pb">
+  <div class="eyebrow">SECTION 02</div>
+  <h2>Repository and service layout</h2>
+  <ul>
+    <li><b>One directory per bounded context, one subdirectory per language:</b> <code>services/&lt;context&gt;/&lt;language&gt;</code>. A second implementation of the same context sits beside the first and runs the same tests.</li>
+    <li><b>Each service builds alone.</b> Shared code is a contract, never a shared library across languages. Within one language, small duplication (a metrics interceptor, a server bootstrap) is preferred to a shared module that couples release cycles.</li>
+    <li><b>Entry points are thin.</b> <code>cmd/</code>, <code>main.rs</code>, <code>server.py</code> and <code>Application.kt</code> read configuration, wire dependencies and start the server; logic lives in packages that tests import directly.</li>
+    <li><b>Generated code</b> is either produced by the build (Rust, Python, TypeScript) or committed and checked in CI for drift (Go bindings, the OpenAPI document, the console's API types). It is never edited by hand.</li>
+  </ul>
+</section>
+
+<section>
+  <div class="eyebrow">SECTION 03</div>
+  <h2>Contracts</h2>
+  <h3>Public API profile</h3>
+  <table>
+    <thead><tr><th style="width:28%">Rule</th><th>Detail</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Resources</td><td>Plural camelCase collections; ids are <code>&lt;prefix&gt;_&lt;opaque&gt;</code> (<code>pay_</code>, <code>re_</code>, <code>po_</code>, <code>ma_</code>) and never encode meaning a client could parse</td></tr>
+      <tr><td class="lab">Methods</td><td>Standard list, get, create, update; custom methods after a colon (<code>payments/{id}:capture</code>); <code>:describe</code>, <code>:fieldValues</code> and <code>POST :search</code> on every searchable resource</td></tr>
+      <tr><td class="lab">Filtering</td><td>SCIM filter subset: <code>eq ne gt ge lt le pr</code>, <code>and or not</code>, parentheses. Text search is <code>:search</code>, never <code>co</code> or <code>sw</code></td></tr>
+      <tr><td class="lab">Paging</td><td>Opaque page tokens bound to the query, the caller's scope and field set; a token replayed with a different filter is a 400</td></tr>
+      <tr><td class="lab">Idempotency</td><td><code>requestId</code> (UUID v4) on every create and mutating custom method. Replay returns the stored response with <code>Idempotency-Replayed: true</code>; same id, different body is 422; same id still in flight is 409</td></tr>
+      <tr><td class="lab">Concurrency</td><td>Every resource has an <code>etag</code>; updates and state-changing methods accept <code>If-Match</code> and answer 412 on a mismatch</td></tr>
+      <tr><td class="lab">Updates</td><td><code>updateMask</code> lists the fields to change; paths outside the caller's writable set are 400 <code>invalid-update-mask</code></td></tr>
+      <tr><td class="lab">Errors</td><td>RFC 9457 problems with <code>type</code> under <code>urn:payorch:problem:</code>, a stable <code>title</code>, field-level <code>errors</code>, and <code>state.current</code> and <code>state.allowed</code> on a 409 transition error</td></tr>
+      <tr><td class="lab">Money</td><td><code>{"amountMinor": integer, "currency": "ISO 4217"}</code>. Never floating point, never a formatted string, never an implied currency</td></tr>
+      <tr><td class="lab">Time</td><td>RFC 3339 in UTC for instants; ISO 8601 dates for banking days. Settlement dates come only from the banking calendar</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Enforced by: <code>contracts/openapi/build.py</code> generating every resource from the same model; Redocly lint in CI; the console's demo backend and unit tests implement the same rules.</p>
+  <h3>Service contracts</h3>
+  <ul>
+    <li>Protobuf in <code>contracts/proto</code>, one package per context with a version suffix (<code>payorch.router.v1</code>). <code>buf lint</code> (STANDARD and COMMENTS) and <code>buf breaking</code> against main on every change.</li>
+    <li>Enums start with an <code>_UNSPECIFIED</code> zero value; a zero value is never a meaningful default.</li>
+    <li>Every mutating RPC carries a <code>RequestContext</code> with the tenant and an idempotency key. A service that cannot honour the key refuses the call.</li>
+    <li>Errors use gRPC codes with a precise meaning: <code>INVALID_ARGUMENT</code> for the caller's mistake, <code>FAILED_PRECONDITION</code> for a state conflict, <code>ALREADY_EXISTS</code> for a reused idempotency key, <code>UNAVAILABLE</code> for a dependency outage the caller may retry, <code>NOT_FOUND</code> only for the object named in the request.</li>
+    <li>Business outcomes are fields, not errors. A declined charge is a successful RPC whose <code>outcome</code> is <code>DECLINED</code>.</li>
+  </ul>
+  <h3>Events</h3>
+  <ul>
+    <li>Typed envelope: event id, type, schema version, tenant, aggregate type and id, sequence, producer, trace parent. Body validated against <code>contracts/events</code>.</li>
+    <li>Names are <code>&lt;aggregate&gt;.&lt;past-tense verb&gt;</code>: <code>payment.captured</code>, <code>payout.returned</code>, <code>rule.fired</code>.</li>
+    <li>Published only from the outbox. A consumer deduplicates on event id and tolerates redelivery and reordering across aggregates.</li>
+  </ul>
+</section>
+
+<section class="pb">
+  <div class="eyebrow">SECTION 04</div>
+  <h2>Money, state and idempotency</h2>
+  <table>
+    <thead><tr><th style="width:30%">Rule</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">No transaction stays open across a network call</td><td>A lock held while a processor thinks is an outage waiting for a slow processor</td></tr>
+      <tr><td class="lab">Every processor attempt has its own idempotency key</td><td>Derived from payment id and attempt number, so a retry is a retry at the processor and a cascade hop never collides with the hop before it</td></tr>
+      <tr><td class="lab">A lost answer is <code>unknown</code>, never failed</td><td>The reconciler asks the processor. Nothing re-charges an <code>unknown</code> payment</td></tr>
+      <tr><td class="lab">Every money movement is a balanced journal entry</td><td>Lines sum to zero per currency; a test asserts it after every scenario</td></tr>
+      <tr><td class="lab">State changes and their events commit together</td><td>Outbox in the same transaction; Debezium publishes it</td></tr>
+      <tr><td class="lab">Repeated reports are harmless</td><td>Every consumer of an outcome (router caps, webhook ingester, ledger) deduplicates on a stable id</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Shown in this repository by the connector simulator's idempotency and lost-answer scenario, the router's <code>FirstOutcome</code> guard on caps, and the ingester's event-id deduplication with forget-on-publish-failure.</p>
+</section>
+
+<section>
+  <div class="eyebrow">SECTION 05</div>
+  <h2>Observability</h2>
+  <h3>Logs</h3>
+  <ul>
+    <li>Structured JSON on stdout, one event per line. Required fields: <code>time</code>, <code>level</code>, <code>msg</code>, <code>service</code>, <code>trace_id</code>, and the ids the event is about (<code>tenant</code>, <code>payment</code>, <code>decision</code>).</li>
+    <li><b>Never logged:</b> card numbers, CVV, tokens, credentials, bearer tokens, full bank account numbers, email addresses, request or response bodies from processors. Brand, last four and fingerprint are the most a log may hold about a card.</li>
+    <li>Levels mean something: <code>error</code> pages someone or will; <code>warn</code> is a degraded path that recovered; <code>info</code> is a business event; <code>debug</code> is off in production.</li>
+  </ul>
+  <h3>Metrics</h3>
+  <table>
+    <thead><tr><th style="width:38%">Metric</th><th>Labels</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">&lt;service&gt;_rpc_duration_seconds</td><td>procedure, code</td></tr>
+      <tr><td class="mono">&lt;service&gt;_&lt;thing&gt;_total</td><td>Bounded labels only: processor, outcome, result. Never tenant ids, payment ids or amounts</td></tr>
+    </tbody>
+  </table>
+  <h3>Traces and health</h3>
+  <ul>
+    <li>W3C trace context end to end, carried in <code>RequestContext.traceparent</code> across gRPC and in the event envelope across Kafka.</li>
+    <li>gRPC services implement <code>grpc.health.v1</code>; HTTP services serve <code>/healthz</code>. Kubernetes probes use them natively. Readiness fails when a dependency the service cannot work without is down; liveness never checks dependencies.</li>
+    <li>Every service drains on SIGTERM: stop accepting, finish in-flight calls, exit within the grace period.</li>
+  </ul>
+</section>
+
+<section class="pb">
+  <div class="eyebrow">SECTION 06</div>
+  <h2>Configuration and secrets</h2>
+  <ul>
+    <li>Configuration is environment variables with documented defaults in <code>docs/configuration.md</code>. A required variable that is missing or malformed stops the service at start with a clear message, never at first use.</li>
+    <li>Files that hold policy (routing configs, rules, field policy) are validated completely at load. A reload that fails validation keeps the running config and logs the reason.</li>
+    <li>Secrets come from the platform secret store. Nothing secret is in the repository, in images or in Helm values; local development keys are generated by <code>deploy/local/init.sh</code> into a git-ignored file.</li>
+    <li>Credentials are referenced, not copied: <code>credential_ref</code> in contracts, secret names in Helm values.</li>
+  </ul>
+</section>
+
+<section>
+  <div class="eyebrow">SECTION 07</div>
+  <h2>Security in code</h2>
+  <table>
+    <thead><tr><th style="width:30%">Rule</th><th>Detail</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Permission codes</td><td><code>resource:action</code> in snake case (<code>payments:refund</code>, <code>merchant_accounts:read</code>). Guards check codes, never role names</td></tr>
+      <tr><td class="lab">Global guard</td><td>Authentication and authorization are registered once for the application; public routes are an explicit, tested registry</td></tr>
+      <tr><td class="lab">Scope check first</td><td>Any tenant, brand or merchant account id in a request is checked against the caller's scope before the handler runs</td></tr>
+      <tr><td class="lab">Field policy</td><td>Unknown and hidden fields fail with the same response, so the schema cannot be probed</td></tr>
+      <tr><td class="lab">Constant time</td><td>Signature and key comparisons use the language's constant-time compare (<code>hmac.Equal</code>, <code>MessageDigest.isEqual</code>, <code>subtle</code>)</td></tr>
+      <tr><td class="lab">Inbound webhooks</td><td>Signature, timestamp tolerance of five minutes, event id deduplication, verified by the adapter before anything trusts the payload</td></tr>
+      <tr><td class="lab">Containers</td><td>Non-root uid 65532, read-only root filesystem, no capabilities, RuntimeDefault seccomp, no service account token unless needed, images by digest</td></tr>
+      <tr><td class="lab">Network</td><td>Default deny; each flow listed in the service's Helm values; internet egress through the egress firewall's allow list on 443 only</td></tr>
+      <tr><td class="lab">Dependencies</td><td>Pinned by lock file and checksum (<code>go.sum</code> verified against the checksum database, <code>Cargo.lock</code>, <code>package-lock.json</code>); new dependencies need a reason in the pull request</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="pb">
+  <div class="eyebrow">SECTION 08</div>
+  <h2>Rules as data</h2>
+  <p>Routing switches, risk policy and operational alerts share one rule shape so a tenant learns one builder:</p>
+  <pre>rule      = scope + filter + effects + lifecycle
+filter    = { op: all | any, children: [ condition | { op, children: [condition] } ] }   one level of nesting
+condition = { field, operator, value }      operators typed by field: equals, is_any_of, is_over, between, ...
+lifecycle = draft -> shadow -> live -> archived   shadow records would-fire without acting</pre>
+  <ul>
+    <li>No code is evaluated. Regex operators belong to an advanced rule type with a length and complexity bound.</li>
+    <li>A rule reads back as a sentence, generated from the tree, identical in the builder, the detail page and the list.</li>
+    <li>Promotion of a money-affecting rule from shadow to live needs two people.</li>
+    <li>Each evaluating language runs the shared fixtures in <code>contracts/</code> (ADR 5).</li>
+  </ul>
+</section>
+
+<section>
+  <div class="eyebrow">SECTION 09</div>
+  <h2>Testing</h2>
+  <table>
+    <thead><tr><th style="width:24%">Level</th><th>Required</th><th style="width:30%">Example here</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Unit</td><td>Every decision function, every mapping table, every parser, including its rejections</td><td>Decline taxonomy coverage; SCIM filter bounds</td></tr>
+      <tr><td class="lab">Component</td><td>The service over its real wire protocol with fakes only at its edges</td><td>Connector over gRPC and Connect; router on an in-memory Redis</td></tr>
+      <tr><td class="lab">Property</td><td>State machines and the ledger: random event sequences never reach an illegal state or unbalance a journal</td><td>Core suite (Epic C)</td></tr>
+      <tr><td class="lab">Contract</td><td>Every implementation of a contract passes the same suite</td><td>Swappable core; connector conformance</td></tr>
+      <tr><td class="lab">End to end</td><td>One charge through the real services, including a cascade and a lost answer</td><td><code>deploy/local/smoke.sh</code>; Playwright journeys</td></tr>
+      <tr><td class="lab">Infrastructure</td><td>Policy tests on Terraform, Checkov on Terraform and rendered manifests</td><td><code>infra/terraform/tests</code>; deploy workflow</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li>Go tests run with the race detector. Tests do not sleep for real time; clocks are injected.</li>
+    <li>A bug fix lands with the test that would have caught it.</li>
+    <li>Flaky tests are fixed or deleted within a week, never retried into green.</li>
+  </ul>
+</section>
+
+<section class="pb">
+  <div class="eyebrow">SECTION 10</div>
+  <h2>Language notes</h2>
+  <table>
+    <thead><tr><th style="width:14%">Language</th><th>Conventions</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Kotlin</td><td>Spring Boot with constructor injection; sealed types for state and outcomes so <code>when</code> is exhaustive; no nullable money; ktlint and detekt; Testcontainers for PostgreSQL and Kafka in CI</td></tr>
+      <tr><td class="lab">Go</td><td>Standard library first; <code>log/slog</code> JSON; Connect handlers that also speak gRPC; <code>context</code> on every call path; errors wrapped with <code>%w</code>; <code>gofmt</code>, <code>go vet</code>, <code>-race</code></td></tr>
+      <tr><td class="lab">Rust</td><td>No <code>unsafe</code>; secrets in <code>Zeroizing</code> buffers; <code>thiserror</code> for library errors; <code>clippy -D warnings</code> and <code>rustfmt</code>; protos compiled in the build with no system protoc</td></tr>
+      <tr><td class="lab">Python</td><td>Typed (<code>from __future__ import annotations</code>), pytest, models versioned with metadata beside the artifact, a kill switch for every model</td></tr>
+      <tr><td class="lab">TypeScript</td><td>Strict mode with <code>noUncheckedIndexedAccess</code>; API types generated from OpenAPI; server-only modules never imported by client components; Vitest and Playwright</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <div class="eyebrow">SECTION 11</div>
+  <h2>Pull requests and releases</h2>
+  <ul>
+    <li>Small and single-purpose. A contract change lands in its own commit before the implementations.</li>
+    <li>The description says what changed, why, and how it was verified, including what could not be verified locally and is left to CI.</li>
+    <li>CI must be green: contracts, every touched language, the console, Terraform policy tests and Checkov, Helm rendering, image builds.</li>
+    <li>Two approvals for anything in or connected to the cardholder data environment, or that changes a contract, a control or a routing default.</li>
+    <li>Services release independently, by image digest, with a progressive rollout and an automatic rollback on error rate or latency.</li>
+    <li>Documents get an independent review by someone who did not write them before they are shared.</li>
+    <li>Prose in the repository avoids em dashes and double hyphens; say it with a full stop or a colon.</li>
+  </ul>
+</section>
+
+</body>
+</html>
