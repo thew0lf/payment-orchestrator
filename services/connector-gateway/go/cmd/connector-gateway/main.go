@@ -46,7 +46,7 @@ func main() {
 	mux.Handle(grpcreflect.NewHandlerV1Alpha(reflector))
 	mux.Handle("/metrics", m.Handler())
 
-	if err := obs.Serve(":"+env("PORT", "50061"), mux, log); err != nil {
+	if err := obs.Serve(":"+env("PORT", "50063"), mux, log); err != nil {
 		log.Error("server stopped", "err", err)
 		os.Exit(1)
 	}

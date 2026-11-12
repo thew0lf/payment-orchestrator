@@ -53,7 +53,7 @@ func main() {
 	}
 
 	m := obs.NewMetrics("ingester")
-	client := connectorv1connect.NewProcessorConnectorServiceClient(http.DefaultClient, env("CONNECTOR_URL", "http://127.0.0.1:50061"))
+	client := connectorv1connect.NewProcessorConnectorServiceClient(http.DefaultClient, env("CONNECTOR_URL", "http://127.0.0.1:50063"))
 	h := ingest.New(ingest.ConnectVerifier{Client: client}, ingest.RedisDedup{R: redis.NewClient(opts)}, pub, creds, log, m.Registry)
 
 	mux := http.NewServeMux()

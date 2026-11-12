@@ -1,4 +1,5 @@
-// Package obs holds the RPC metrics interceptor and the HTTP server setup.
+// Package obs holds the RPC metrics interceptor and the HTTP server setup. It is duplicated per
+// Go service on purpose: each service builds and ships alone.
 package obs
 
 import (
