@@ -1,0 +1,25 @@
+name: python
+
+on:
+  pull_request:
+    paths: ["services/*/python/**", "contracts/proto/**", ".github/workflows/python.yml"]
+  push:
+    branches: [main]
+    paths: ["services/*/python/**", "contracts/proto/**", ".github/workflows/python.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  risk-scoring:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/risk-scoring/python
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: services/risk-scoring/python/pyproject.toml }
+      - run: pip install -e ".[dev]"
+      - run: python scripts/gen_proto.py
+      - run: python -m pytest -q

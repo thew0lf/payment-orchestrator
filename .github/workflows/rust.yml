@@ -1,0 +1,27 @@
+name: rust
+
+on:
+  pull_request:
+    paths: ["services/*/rust/**", "contracts/proto/**", ".github/workflows/rust.yml"]
+  push:
+    branches: [main]
+    paths: ["services/*/rust/**", "contracts/proto/**", ".github/workflows/rust.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  token-vault:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/token-vault/rust
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "clippy, rustfmt" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: services/token-vault/rust }
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
