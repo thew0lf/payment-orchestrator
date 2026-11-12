@@ -1,0 +1,63 @@
+"""Entry point: `python -m risk_scoring.server`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `RISK_ADDR` | `0.0.0.0:50071` | gRPC listen address |
+| `RISK_RULES` | `rules/default.yaml` | Rule file |
+| `RISK_MODEL` | `models/risk-2026.11.1.txt` | Model file (metadata beside it) |
+| `RISK_MODEL_ENABLED` | `true` | Kill switch: `false` runs rules only |
+| `RISK_BLOCKLIST` | empty | Comma list of email hashes |
+| `RISK_LABELS_PATH` | `labels.jsonl` | Where ReportLabel appends ground truth |
+"""
+from __future__ import annotations
+
+import logging
+import os
+import pathlib
+import signal
+from concurrent import futures
+
+import grpc
+from grpc_health.v1 import health, health_pb2, health_pb2_grpc
+
+from . import gen  # noqa: F401  (puts generated stubs on the path)
+from payorch.risk.v1 import risk_pb2_grpc
+
+from .model import Model
+from .rules import RuleSet
+from .service import RiskService, Settings
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+
+def build(env: dict[str, str] | None = None) -> RiskService:
+    env = dict(os.environ if env is None else env)
+    rules = RuleSet.from_yaml(pathlib.Path(env.get("RISK_RULES", ROOT / "rules" / "default.yaml")).read_text())
+    enabled = env.get("RISK_MODEL_ENABLED", "true").lower() != "false"
+    model = Model(pathlib.Path(env.get("RISK_MODEL", ROOT / "models" / "risk-2026.11.1.txt"))) if enabled else None
+    settings = Settings(
+        model_enabled=enabled,
+        blocklist={h.strip() for h in env.get("RISK_BLOCKLIST", "").split(",") if h.strip()},
+        labels_path=pathlib.Path(env.get("RISK_LABELS_PATH", "labels.jsonl")),
+    )
+    return RiskService(rules, model, settings)
+
+
+def serve() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    server = grpc.server(futures.ThreadPoolExecutor(max_workers=16))
+    risk_pb2_grpc.add_RiskScoringServiceServicer_to_server(build(), server)
+    health_servicer = health.HealthServicer()
+    health_servicer.set("payorch.risk.v1.RiskScoringService", health_pb2.HealthCheckResponse.SERVING)
+    health_servicer.set("", health_pb2.HealthCheckResponse.SERVING)
+    health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
+    addr = os.environ.get("RISK_ADDR", "0.0.0.0:50071")
+    server.add_insecure_port(addr)  # mTLS is terminated by the mesh sidecar
+    server.start()
+    logging.info('{"event":"risk.started","addr":"%s"}', addr)
+    signal.signal(signal.SIGTERM, lambda *_: server.stop(5))
+    server.wait_for_termination()
+
+
+if __name__ == "__main__":
+    serve()
