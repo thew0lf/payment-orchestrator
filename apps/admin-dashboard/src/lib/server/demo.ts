@@ -82,9 +82,14 @@ function buildPayments(accounts: MerchantAccount[]) {
     // One plan per payment: a primary account plus a cascade that skips the primary's acquirer group.
     // Hops walk the plan in order; a hop only cascades after a soft decline that advises it.
     const primary = accounts[Math.floor(r() * accounts.length)]!;
-    const cascade = accounts.filter((a) => a.enabled && a.acquirerGroup !== primary.acquirerGroup).sort(() => r() - 0.5).slice(0, 2);
+    const groups = new Set([primary.acquirerGroup]);
+    const cascade = accounts
+      .filter((a) => a.enabled && a.acquirerGroup !== primary.acquirerGroup)
+      .sort(() => r() - 0.5)
+      .filter((a) => (groups.has(a.acquirerGroup) ? false : (groups.add(a.acquirerGroup), true)))
+      .slice(0, 2);
     const plan = [primary, ...cascade];
-    const hops = state === "declined" ? 1 + Math.floor(r() * plan.length) : r() < 0.12 ? 2 : 1;
+    const hops = state === "declined" ? 1 + Math.floor(r() * plan.length) : r() < 0.12 && plan.length > 1 ? 2 : 1;
     const configName = r() < 0.7 ? "default" : "rebill-pool";
     const rule = configName === "rebill-pool" ? "rebill-continuity" : undefined;
     const decision: Decision = {
@@ -96,7 +101,7 @@ function buildPayments(accounts: MerchantAccount[]) {
       configName,
       configVersion: 4,
       selectedByRule: rule,
-      reasons: [`weight ${[400, 300, 200][n % 3]} of 1000`, `daily cap ${20 + (n % 60)}% used`, r() < 0.3 ? "sticky window hit" : "sticky window miss"],
+      reasons: [`weight ${[400, 300, 200][n % 3]} of 1000`, `daily cap ${20 + (n % 60)}% used`, hops === 1 && r() < 0.3 ? "sticky window hit" : "sticky window miss"],
       createdAt: iso(created),
     };
     decisions.push(decision);

@@ -1,0 +1,107 @@
+# Delivery plan and backlog
+
+Status: Active
+Owner: Architecture
+Related: `../architecture/process.md`, `../design/wireframes.md`, `../adr/`, PP-01 Section 14
+
+The platform is decomposed into epics of vertically sliced tickets, each with acceptance criteria.
+Sequencing puts the riskiest assumption first: that one charge holds together across five languages,
+including a decline cascade and a processor answer that never arrives.
+
+Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
+
+## Milestones
+
+- **M1 Contracts and decisions**: PP-01, the contracts, ADRs, the control matrix.
+- **M2 Walking skeleton**: every service running natively, one charge end to end through the core.
+- **M3 Money paths**: ACH, payouts, refunds, disputes, settlement and reconciliation.
+- **M4 Production posture**: infrastructure, controls, observability, assessments.
+- **M5 Swappable core**: the Go and TypeScript cores pass the same suite.
+
+## Epic A: Contracts
+
+| ID | Ticket | Status | Acceptance criteria |
+|---|---|---|---|
+| A1 | Public API on the AIP profile | DONE | Generated from `build.py`; Redocly lint clean; list, search, filter, field policy, `requestId`, `If-Match`, RFC 9457 problems on every resource |
+| A2 | Service Protobufs | DONE | `buf lint` clean; `buf breaking` against main in CI |
+| A3 | Event envelope and schemas | DONE | Every example validates against its schema in CI |
+| A4 | Go bindings committed and checked | DONE | Regeneration in CI produces no diff |
+| A5 | `x-required-permissions` per operation | TODO | Guard and docs read the same codes; a test diffs them |
+| A6 | `RuleFilter` tree replaces flat routing conditions | TODO | Shared by routing, risk policy and alerts; fixtures in `contracts/` |
+
+## Epic B: Edge services (Go)
+
+| ID | Ticket | Status | Acceptance criteria |
+|---|---|---|---|
+| B1 | Connector gateway with processor simulator | DONE | Three processors, three raw dialects normalized into one taxonomy; idempotency; GetStatus ledger; lost-answer scenario; signed webhooks; race-tested |
+| B2 | Router | DONE | Rules, eligibility, caps with alerts, approval-aware weights, continuity, sticky, last-decline avoidance, acquirer-aware cascade, failover pool, circuit breaker; idempotent outcomes |
+| B3 | Webhook ingester | DONE | Adapter verification, dedup on event id, publish keyed by transaction, retry-safe on publish failure |
+| B4 | First real processor adapter | TODO | Passes the same conformance suite as the simulator against the processor's sandbox |
+| B5 | Connector conformance suite | TODO | One suite, every adapter; scripts timeouts, duplicate and out-of-order webhooks |
+
+## Epic C: Payments core (Kotlin)
+
+| ID | Ticket | Status | Acceptance criteria |
+|---|---|---|---|
+| C1 | Payment state machine and API | TODO | Every transition in PP-01 Section 05; property tests over random event sequences |
+| C2 | `requestId` receipts | TODO | Replay returns the stored response with `Idempotency-Replayed`; 422 on a different body; 409 while in flight |
+| C3 | Double-entry ledger with outbox | TODO | Lines balance per currency in every transaction; event exists if and only if the commit did |
+| C4 | Temporal payment workflow | TODO | Authorize, cascade on advice, capture, expiry; survives a worker kill mid-hop |
+| C5 | Reconciler for `unknown` | TODO | Resolves through GetStatus; never re-charges; ledger entry on resolution |
+| C6 | Core drives the slice | TODO | `smoke.sh` scenarios pass through the core's public API |
+
+## Epic D: Risk and vault
+
+| ID | Ticket | Status | Acceptance criteria |
+|---|---|---|---|
+| D1 | Risk rules with shadow mode and a versioned model | DONE | Kill switch; shadow rules record without acting; thresholds tested |
+| D2 | Token vault with envelope encryption | DONE | Per-card data key, versioned KEK, rotation re-wraps, Forward to allow-listed hosts, caller allow lists |
+| D3 | Vault KEK in KMS | TODO | KEK unwrap through KMS with the vault role only; local keys remain for laptops |
+| D4 | Risk features from the event stream | TODO | Velocity features computed from events, not from transactional tables |
+
+## Epic E: ACH, payouts and settlement
+
+| ID | Ticket | Status | Acceptance criteria |
+|---|---|---|---|
+| E1 | Banking calendar service | TODO | Owns cutoffs and settlement dates for every rail, holidays included |
+| E2 | Payees and remittance | TODO | CCD+ with one invoice, CTX with many; validated before batching |
+| E3 | Payout batches | TODO | Batch to a cutoff, release, settle, partial returns |
+| E4 | ACH debits and returns | TODO | Return codes normalized; R-code driven retries; NOC updates the payee |
+
+## Epic F: Operator console
+
+| ID | Ticket | Status | Acceptance criteria |
+|---|---|---|---|
+| F1 | BFF with allow list and session | DONE | Unlisted route is 404 signed in or not; role permissions enforced; cookie is httpOnly and SameSite strict |
+| F2 | Payments, detail and actions | DONE | Capture, void, refund with `requestId` and `If-Match`; 409 and 412 handled; Playwright journeys |
+| F3 | Merchant accounts, routing, payouts, webhooks | DONE | Rendered from the API profile; filters validated server side |
+| F4 | OIDC sign-in | TODO | Demo personas disabled whenever an issuer is configured; PKCE |
+| F5 | Rules, integrations and alerts screens | TODO | As designed in `../design/wireframes.md` |
+
+## Epic G: Infrastructure and controls
+
+| ID | Ticket | Status | Acceptance criteria |
+|---|---|---|---|
+| G1 | Control matrix and tags | DONE | Every control maps to PCI DSS, SOC 2, ISO 27001 and HIPAA; policy tests fail on an unimplemented control |
+| G2 | AWS primary and GCP edge in Terraform | DONE | Checkov clean with reasoned skips; validate in CI |
+| G3 | Hardened Helm chart per service | DONE | Non-root, read-only, default-deny NetworkPolicy; check.py verifies flows; Checkov on rendered manifests |
+| G4 | Native local stack | DONE | `process-compose up` with no containers; smoke test passes |
+| G5 | Observability | IN PROGRESS | RPC metrics on every Go service; OpenTelemetry traces across languages next |
+| G6 | Image signing and SBOM | TODO | Cosign signatures and SBOMs; admission refuses unsigned images |
+
+## Epic H: Documentation
+
+| ID | Ticket | Status | Acceptance criteria |
+|---|---|---|---|
+| H1 | PP-01 Technical Architecture | DONE | Reviewed independently |
+| H2 | ADRs | DONE | Twelve decisions with context and consequences |
+| H3 | PP-02 to PP-06 and the portfolio PDF | IN PROGRESS | Rendered from the house style; PP-06 generated from the matrix |
+| H4 | README, getting started, configuration | IN PROGRESS | A new engineer runs the stack from the README alone |
+
+## Epic I: Swappable core
+
+| ID | Ticket | Status | Acceptance criteria |
+|---|---|---|---|
+| I1 | Go core | TODO | Passes the core suite; selected by one deploy setting |
+| I2 | TypeScript core | TODO | Same |
+| I3 | Matrix on the README | TODO | Suite results per core on every commit |
