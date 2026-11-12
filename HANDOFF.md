@@ -106,3 +106,18 @@ A design note for the rules engine, integrations settings, alert groups and the 
 - No names of prospective clients, employers or their customers. No PayFac. Stripe appears only as a payouts provider.
 - Every doc gets an independent review (technical accuracy, tone, copy) before Bill sees it. PP-01 had its first review on Nov 11, 2026; all should-fix items were applied.
 - Delivery plan: core program in about 90 days with AI-assisted development; processor onboarding, ACH return cycles and PCI assessments run on external timelines.
+
+## State of the build (Nov 12, 2026, branch `platform-slice`, PR #2)
+
+PR #1 (PP-01 and contracts) is merged. PR #2 brings the platform to the clinical project's shape and beyond. Built and green in CI:
+
+- **Go edge**: `services/connector-gateway/go` (processor simulator behind the real contract: three processors, three raw code dialects normalized into one taxonomy, idempotency, GetStatus ledger, a lost-answer scenario, signed webhooks), `services/router/go` (PP-01 Section 07 on Redis), `services/webhook-ingester/go`. Go bindings are committed in `contracts/gen/go` by `contracts/scripts/gen-go.sh` and diffed in CI. Connect handlers, so every RPC is also plain JSON over HTTP.
+- **Rust vault** and **Python risk** (risk speaks gRPC, not FastAPI, so it shares the service contract; a REST face can be added later).
+- **Operator console** `apps/admin-dashboard`: Next.js BFF with an allow list and a signed session, a demo backend that honours the API profile, Vitest and Playwright.
+- **Terraform** with the control matrix as tags; **Helm** one hardened chart plus values per service, checked by `deploy/helm/check.py`, rendered and scanned in CI; **images** per service, non-root.
+- **Local stack** without Docker: `deploy/local/process-compose.yaml`, `init.sh` for keys, `smoke.sh` drives the edge end to end (approval, cascade across acquirers, UNKNOWN resolved by GetStatus, signed webhook and replay).
+- **Docs**: README, getting started, configuration, twelve ADRs, process, wireframes, backlog, PP-02 to PP-06 and the portfolio PDF. `python docs/tooling/build.py` regenerates PP-02, PP-03 (from the ADRs) and PP-06 (from the matrix) and every PDF.
+
+Next, in order: the Kotlin payments core and payout gateway (backlog Epic C; they need Maven Central and the Gradle plugin portal, which this environment could not reach on Nov 12, so start in a fresh session after the allowlist change), then the core driving `smoke.sh` through its public API, then the vault on PostgreSQL and KMS (D3, D5, D6). Status per ticket is in `docs/planning/backlog.md`.
+
+Ports: `deploy/local/ports.md`. The connector gateway moved to 50063 so it no longer collides with the vault on 50061.
