@@ -9,6 +9,6 @@ env:
   RISK_MODEL_ENABLED: "true"
 resources:
   requests: { cpu: 500m, memory: 512Mi }
-  limits: { memory: 1Gi }
+  limits: { cpu: "2", memory: 1Gi }
 networkPolicy:
   ingressFrom: [{ app: payments-core }]

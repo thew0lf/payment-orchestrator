@@ -15,7 +15,7 @@ env:
 secretEnvFrom: [payments-core-config]
 resources:
   requests: { cpu: "1", memory: 1Gi }
-  limits: { memory: 2Gi }
+  limits: { cpu: "2", memory: 2Gi }
 autoscaling: { enabled: true, min: 3, max: 24, cpuPercent: 60 }
 terminationGracePeriodSeconds: 45
 networkPolicy:

@@ -29,7 +29,7 @@ configFiles: {}            # file name -> content, mounted read only at /etc/pay
 
 resources:
   requests: { cpu: 250m, memory: 256Mi }
-  limits: { memory: 512Mi }
+  limits: { cpu: "1", memory: 512Mi }
 
 autoscaling:
   enabled: true

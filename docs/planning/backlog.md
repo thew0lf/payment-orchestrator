@@ -88,6 +88,7 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | G4 | Native local stack | DONE | `process-compose up` with no containers; smoke test passes |
 | G5 | Observability | IN PROGRESS | RPC metrics on every Go service; OpenTelemetry traces across languages next |
 | G6 | Image signing and SBOM | TODO | Cosign signatures and SBOMs; admission refuses unsigned images |
+| G7 | Secrets as mounted files | TODO | Services read secrets from files under /run/secrets; the Checkov skip for CKV_K8S_35 is removed |
 
 ## Epic H: Documentation
 

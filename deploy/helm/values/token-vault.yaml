@@ -15,7 +15,7 @@ env:
 secretEnvFrom: [token-vault-keys]
 resources:
   requests: { cpu: 500m, memory: 256Mi }
-  limits: { memory: 512Mi }
+  limits: { cpu: "1", memory: 512Mi }
 autoscaling: { enabled: true, min: 3, max: 9, cpuPercent: 60 }
 networkPolicy:
   ingressFrom: [{ app: connector-gateway }]

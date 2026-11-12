@@ -27,14 +27,14 @@ jobs:
           for v in deploy/helm/values/*.yaml; do
             s=$(basename "$v" .yaml)
             helm lint deploy/helm/service -f "$v" --set image.repository=example/$s --set image.tag=ci --strict
-            helm template "$s" deploy/helm/service -f "$v" --set image.repository=example/$s --set image.digest=sha256:$(printf %064d 0) > "rendered/$s.yaml"
+            helm template "$s" deploy/helm/service --namespace payorch -f "$v" --set image.repository=example/$s --set image.digest=sha256:$(printf %064d 0) > "rendered/$s.yaml"
           done
       - name: schemas
         run: |
           go install github.com/yannh/kubeconform/cmd/kubeconform@v0.7.0
           ~/go/bin/kubeconform -strict -summary -kubernetes-version 1.34.0 -ignore-missing-schemas rendered/
       - name: Checkov (Kubernetes)
-        run: checkov -d rendered --framework kubernetes --quiet --compact
+        run: checkov -d rendered --config-file deploy/helm/.checkov.yaml --quiet --compact
 
   images:
     runs-on: ubuntu-latest
