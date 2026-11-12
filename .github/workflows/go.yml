@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [contracts/gen/go, services/connector-gateway/go, services/router/go]
+        module: [contracts/gen/go, services/connector-gateway/go, services/router/go, services/webhook-ingester/go]
     defaults:
       run:
         working-directory: ${{ matrix.module }}
