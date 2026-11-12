@@ -1,0 +1,58 @@
+{{- if .Values.networkPolicy.enabled }}
+# Default deny in both directions; every allowed flow is listed in the service's values file,
+# which is the network diagram PCI DSS 1.2.3 asks for, kept in code.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "svc.name" . }}
+  labels: {{- include "svc.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "svc.selector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    {{- range .Values.networkPolicy.ingressFrom }}
+    - from:
+        - podSelector: { matchLabels: { app: {{ .app }} } }
+      ports:
+        {{- range $.Values.ports }}
+        - { port: {{ .port }}, protocol: {{ .protocol | default "TCP" }} }
+        {{- end }}
+    {{- end }}
+    # Metrics scraping from the monitoring namespace.
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+      ports:
+        {{- range .Values.ports }}
+        - { port: {{ .port }}, protocol: {{ .protocol | default "TCP" }} }
+        {{- end }}
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    {{- range .Values.networkPolicy.egressTo }}
+    - to:
+        - podSelector: { matchLabels: { app: {{ .app }} } }
+      ports:
+        - { port: {{ .port }}, protocol: TCP }
+    {{- end }}
+    {{- range .Values.networkPolicy.egressCidrs }}
+    - to:
+        - ipBlock: { cidr: {{ .cidr }} }
+      ports:
+        {{- range .ports }}
+        - { port: {{ . }}, protocol: TCP }
+        {{- end }}
+    {{- end }}
+    {{- if .Values.networkPolicy.egressInternet }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.169.254/32]
+      ports:
+        - { port: 443, protocol: TCP }
+    {{- end }}
+{{- end }}

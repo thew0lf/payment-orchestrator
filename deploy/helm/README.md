@@ -1,0 +1,29 @@
+# Helm
+
+One chart, `service/`, deploys every service; each service is a values file in `values/`.
+The chart's defaults are the strict ones and a values file loosens only what it needs:
+
+- Non-root (uid 65532), read-only root filesystem, every capability dropped, RuntimeDefault
+  seccomp, no service account token, no service links.
+- `zone: cde` schedules on the tainted PCI node pool (`infra/terraform/modules/aws-eks`); every
+  other zone schedules on the general pool. The zone is a label, so evidence queries and
+  NetworkPolicy selectors can use it.
+- NetworkPolicy denies everything; the values file lists each allowed caller and destination.
+  That list is the data-flow diagram PCI DSS 1.2.3 and 1.2.4 ask for, kept in code.
+  Internet egress is port 443 only and still passes the egress firewall's domain allow list.
+- Images deploy by digest. Probes are native gRPC where the service speaks gRPC.
+- Labels `ctrl.payorch.io/<control>` tie each workload to `infra/terraform/controls/matrix.yaml`,
+  the same control ids the Terraform tags use.
+- PodDisruptionBudget, CPU autoscaling, zone spread and a preStop delay for clean rollouts.
+
+`check.py` enforces the contract without Helm: control ids exist, zones are valid, and every
+egress flow is matched by the destination's ingress rule. CI also runs `helm lint --strict`,
+`helm template`, kubeconform and Checkov's Kubernetes checks on every service.
+
+```sh
+helm upgrade --install router deploy/helm/service -f deploy/helm/values/router.yaml \
+  --set image.repository=$ECR/payorch/router --set image.digest=$DIGEST -n payorch
+```
+
+Secrets never appear here. `secretEnvFrom` names Kubernetes Secrets that External Secrets
+syncs from AWS Secrets Manager.

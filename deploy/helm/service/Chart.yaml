@@ -1,0 +1,6 @@
+apiVersion: v2
+name: payorch-service
+description: One hardened chart for every Payment Orchestrator service; each service is a values file.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

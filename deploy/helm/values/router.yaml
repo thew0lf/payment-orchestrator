@@ -1,0 +1,17 @@
+name: router
+zone: connected
+ports:
+  - { name: grpc, port: 50062, appProtocol: grpc }
+probe: { kind: grpc, port: 50062 }
+env:
+  PORT: "50062"
+  ROUTING_CONFIG: /etc/payorch/routing.yaml
+# rediss:// URL with the ElastiCache auth token.
+secretEnvFrom: [router-redis]
+# Production routing config comes from the configuration store; this mount is the fallback.
+configFiles:
+  routing.yaml: |
+    tenants: {}
+networkPolicy:
+  ingressFrom: [{ app: payments-core }]
+  egressCidrs: [{ cidr: 10.40.96.0/20, ports: [6379] }, { cidr: 10.40.112.0/20, ports: [6379] }, { cidr: 10.40.128.0/20, ports: [6379] }]

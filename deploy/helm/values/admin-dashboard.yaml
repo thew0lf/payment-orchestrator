@@ -1,0 +1,17 @@
+name: admin-dashboard
+zone: out
+controls: [authentication, configuration_monitoring, audit_logging, availability_redundancy]
+ports:
+  - { name: http, port: 3000 }
+probe: { kind: http, port: 3000, path: /login }
+env:
+  PORT: "3000"
+  CORE_BASE_URL: http://payments-core:8080/v1
+# SESSION_SECRET and the OIDC client settings.
+secretEnvFrom: [admin-dashboard-config]
+autoscaling: { enabled: true, min: 2, max: 6, cpuPercent: 65 }
+networkPolicy:
+  ingressFrom: [{ app: ingress-nginx }]
+  egressTo: [{ app: payments-core, port: 8080 }]
+  # The identity provider's OIDC endpoints, through the egress allow list.
+  egressInternet: true
