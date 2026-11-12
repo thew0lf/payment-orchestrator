@@ -16,7 +16,7 @@ for f in $files; do
   pkg="$(basename "$(dirname "$dir")")$(basename "$dir")"
   mopts+=("--go_opt=M$f=$mod/$dir;$pkg" "--connect-go_opt=M$f=$mod/$dir;$pkg")
 done
-find "$out" -name '*.go' -delete
+find "$out/payorch" -name "*.go" -delete 2>/dev/null || true
 # shellcheck disable=SC2086
 $protoc -I . --go_out="$out" --go_opt=paths=source_relative \
   --connect-go_out="$out" --connect-go_opt=paths=source_relative,simple \
