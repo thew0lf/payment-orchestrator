@@ -1,0 +1,590 @@
+{
+  "$comment": "Generated catalog of every event type; CI checks it matches the files. Pre-release: v1 schemas may still change in place until the first core passes the suite; after that, breaking changes bump the version.",
+  "events": [
+    {
+      "type": "ach.cleared",
+      "aggregate": "ach",
+      "schema_version": 1,
+      "schema": "ach/ach.cleared.v1.json",
+      "description": "The return window passed; invoice may be marked paid.",
+      "topic": "payorch.ach.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "ach.debit_scheduled",
+      "aggregate": "ach",
+      "schema_version": 1,
+      "schema": "ach/ach.debit_scheduled.v1.json",
+      "description": "An ACH debit was scheduled; the customer notice goes out at least 10 days ahead when the amount varies.",
+      "topic": "payorch.ach.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "ach.noc_received",
+      "aggregate": "ach",
+      "schema_version": 1,
+      "schema": "ach/ach.noc_received.v1.json",
+      "description": "A notification of change arrived; the stored account details must be corrected before the next debit.",
+      "topic": "payorch.ach.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "ach.returned",
+      "aggregate": "ach",
+      "schema_version": 1,
+      "schema": "ach/ach.returned.v1.json",
+      "description": "The RDFI returned the entry. Reinitiation only for R01 and R09, max two.",
+      "topic": "payorch.ach.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "ach.settled",
+      "aggregate": "ach",
+      "schema_version": 1,
+      "schema": "ach/ach.settled.v1.json",
+      "description": "The ODFI reported settlement. Funds are not yet cleared.",
+      "topic": "payorch.ach.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "ach.submitted",
+      "aggregate": "ach",
+      "schema_version": 1,
+      "schema": "ach/ach.submitted.v1.json",
+      "description": "An ACH debit was included in a batch sent to the ODFI.",
+      "topic": "payorch.ach.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "dispute.evidence_submitted",
+      "aggregate": "dispute",
+      "schema_version": 1,
+      "schema": "dispute/dispute.evidence_submitted.v1.json",
+      "description": "A person submitted dispute evidence; the platform only drafted it.",
+      "topic": "payorch.dispute.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "dispute.opened",
+      "aggregate": "dispute",
+      "schema_version": 1,
+      "schema": "dispute/dispute.opened.v1.json",
+      "description": "A chargeback or dispute was opened against a payment.",
+      "topic": "payorch.dispute.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "dispute.updated",
+      "aggregate": "dispute",
+      "schema_version": 1,
+      "schema": "dispute/dispute.updated.v1.json",
+      "description": "Dispute status changed.",
+      "topic": "payorch.dispute.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "invoice.finalized",
+      "aggregate": "invoice",
+      "schema_version": 1,
+      "schema": "invoice/invoice.finalized.v1.json",
+      "description": "An invoice became collectible.",
+      "topic": "payorch.invoice.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "invoice.paid",
+      "aggregate": "invoice",
+      "schema_version": 1,
+      "schema": "invoice/invoice.paid.v1.json",
+      "description": "Invoice fully paid with cleared funds.",
+      "topic": "payorch.invoice.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "invoice.payment_failed",
+      "aggregate": "invoice",
+      "schema_version": 1,
+      "schema": "invoice/invoice.payment_failed.v1.json",
+      "description": "A collection attempt on the invoice failed.",
+      "topic": "payorch.invoice.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "ledger.entry_posted",
+      "aggregate": "ledger",
+      "schema_version": 1,
+      "schema": "ledger/ledger.entry_posted.v1.json",
+      "description": "A balanced double-entry journal entry was posted. Sum of lines is always zero.",
+      "topic": "payorch.ledger.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "merchant_account.cap_alert",
+      "aggregate": "merchant_account",
+      "schema_version": 1,
+      "schema": "merchant_account/merchant_account.cap_alert.v1.json",
+      "description": "A cap crossed 50, 70, 80 or 90 percent.",
+      "topic": "payorch.merchant_account.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "merchant_account.chargeback_ratio",
+      "aggregate": "merchant_account",
+      "schema_version": 1,
+      "schema": "merchant_account/merchant_account.chargeback_ratio.v1.json",
+      "description": "Daily chargeback ratio for one merchant account. The tenant-wide figure is tenant.chargeback_ratio.",
+      "topic": "payorch.merchant_account.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "merchant_account.circuit_changed",
+      "aggregate": "merchant_account",
+      "schema_version": 1,
+      "schema": "merchant_account/merchant_account.circuit_changed.v1.json",
+      "description": "Processor health circuit changed state.",
+      "topic": "payorch.merchant_account.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "merchant_account.created",
+      "aggregate": "merchant_account",
+      "schema_version": 1,
+      "schema": "merchant_account/merchant_account.created.v1.json",
+      "description": "A merchant account was registered for a tenant.",
+      "topic": "payorch.merchant_account.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "merchant_account.updated",
+      "aggregate": "merchant_account",
+      "schema_version": 1,
+      "schema": "merchant_account/merchant_account.updated.v1.json",
+      "description": "Caps, enabled brands or the enabled flag changed on a merchant account.",
+      "topic": "payorch.merchant_account.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "notification.sent",
+      "aggregate": "notification",
+      "schema_version": 1,
+      "schema": "notification/notification.sent.v1.json",
+      "description": "A customer or operator notice was sent through a channel.",
+      "topic": "payorch.notification.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "notification.suppressed",
+      "aggregate": "notification",
+      "schema_version": 1,
+      "schema": "notification/notification.suppressed.v1.json",
+      "description": "A notice was not sent because of recipient preferences, quiet hours or deduplication.",
+      "topic": "payorch.notification.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payee.blocked",
+      "aggregate": "payee",
+      "schema_version": 1,
+      "schema": "payee/payee.blocked.v1.json",
+      "description": "A payee was blocked from receiving payouts.",
+      "topic": "payorch.payee.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payee.created",
+      "aggregate": "payee",
+      "schema_version": 1,
+      "schema": "payee/payee.created.v1.json",
+      "description": "A payee (individual or business) was registered.",
+      "topic": "payorch.payee.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payee.destination_added",
+      "aggregate": "payee",
+      "schema_version": 1,
+      "schema": "payee/payee.destination_added.v1.json",
+      "description": "A payout destination was tokenized and attached to a payee.",
+      "topic": "payorch.payee.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payee.destination_verified",
+      "aggregate": "payee",
+      "schema_version": 1,
+      "schema": "payee/payee.destination_verified.v1.json",
+      "description": "A payout destination passed bank verification.",
+      "topic": "payorch.payee.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payment.action_required",
+      "aggregate": "payment",
+      "schema_version": 1,
+      "schema": "payment/payment.action_required.v1.json",
+      "description": "Customer action (3DS, redirect, voucher) is needed to continue.",
+      "topic": "payorch.payment.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payment.authorized",
+      "aggregate": "payment",
+      "schema_version": 1,
+      "schema": "payment/payment.authorized.v1.json",
+      "description": "The processor approved an authorization.",
+      "topic": "payorch.payment.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payment.captured",
+      "aggregate": "payment",
+      "schema_version": 1,
+      "schema": "payment/payment.captured.v1.json",
+      "description": "Funds were captured. Ledger: debit processor receivable, credit tenant revenue clearing.",
+      "topic": "payorch.payment.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payment.created",
+      "aggregate": "payment",
+      "schema_version": 1,
+      "schema": "payment/payment.created.v1.json",
+      "description": "A payment was created and accepted for processing.",
+      "topic": "payorch.payment.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payment.declined",
+      "aggregate": "payment",
+      "schema_version": 1,
+      "schema": "payment/payment.declined.v1.json",
+      "description": "An attempt was declined. One event per attempt; the last one carries terminal=true.",
+      "topic": "payorch.payment.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payment.failed",
+      "aggregate": "payment",
+      "schema_version": 1,
+      "schema": "payment/payment.failed.v1.json",
+      "description": "The payment never reached a processor: router block, no eligible merchant account, or validation failure.",
+      "topic": "payorch.payment.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payment.pending",
+      "aggregate": "payment",
+      "schema_version": 1,
+      "schema": "payment/payment.pending.v1.json",
+      "description": "An asynchronous method (ACH, local method) accepted the payment; the final state arrives later.",
+      "topic": "payorch.payment.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payment.reconciled",
+      "aggregate": "payment",
+      "schema_version": 1,
+      "schema": "payment/payment.reconciled.v1.json",
+      "description": "The reconciler resolved a payment against processor status or a settlement file.",
+      "topic": "payorch.payment.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payment.risk_scored",
+      "aggregate": "payment",
+      "schema_version": 1,
+      "schema": "payment/payment.risk_scored.v1.json",
+      "description": "Risk scoring finished for a payment attempt.",
+      "topic": "payorch.payment.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payment.routed",
+      "aggregate": "payment",
+      "schema_version": 1,
+      "schema": "payment/payment.routed.v1.json",
+      "description": "The router selected a merchant account for an attempt.",
+      "topic": "payorch.payment.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payment.unknown",
+      "aggregate": "payment",
+      "schema_version": 1,
+      "schema": "payment/payment.unknown.v1.json",
+      "description": "A processor call ended with an ambiguous outcome. The reconciler owns it from here; nothing re-charges.",
+      "topic": "payorch.payment.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payment.voided",
+      "aggregate": "payment",
+      "schema_version": 1,
+      "schema": "payment/payment.voided.v1.json",
+      "description": "An authorization was voided.",
+      "topic": "payorch.payment.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payment_method.updated",
+      "aggregate": "payment_method",
+      "schema_version": 1,
+      "schema": "payment_method/payment_method.updated.v1.json",
+      "description": "Account updater or a notification of change replaced card or bank details behind a stored payment method.",
+      "topic": "payorch.payment_method.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payout.arrived",
+      "aggregate": "payout",
+      "schema_version": 1,
+      "schema": "payout/payout.arrived.v1.json",
+      "description": "The provider confirmed funds reached the payee.",
+      "topic": "payorch.payout.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payout.batch_canceled",
+      "aggregate": "payout",
+      "schema_version": 1,
+      "schema": "payout/payout.batch_canceled.v1.json",
+      "description": "An open payout batch was canceled; its payouts returned to created.",
+      "topic": "payorch.payout.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payout.batch_released",
+      "aggregate": "payout",
+      "schema_version": 1,
+      "schema": "payout/payout.batch_released.v1.json",
+      "description": "A payout batch was released to the provider.",
+      "topic": "payorch.payout.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payout.created",
+      "aggregate": "payout",
+      "schema_version": 1,
+      "schema": "payout/payout.created.v1.json",
+      "description": "A payout was created.",
+      "topic": "payorch.payout.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payout.remittance_sent",
+      "aggregate": "payout",
+      "schema_version": 1,
+      "schema": "payout/payout.remittance_sent.v1.json",
+      "description": "Remittance advice was delivered to a business payee.",
+      "topic": "payorch.payout.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payout.returned",
+      "aggregate": "payout",
+      "schema_version": 1,
+      "schema": "payout/payout.returned.v1.json",
+      "description": "A payout came back from the receiving bank.",
+      "topic": "payorch.payout.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payout.scheduled",
+      "aggregate": "payout",
+      "schema_version": 1,
+      "schema": "payout/payout.scheduled.v1.json",
+      "description": "A payout was accepted for a future banking day.",
+      "topic": "payorch.payout.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "payout.state_changed",
+      "aggregate": "payout",
+      "schema_version": 1,
+      "schema": "payout/payout.state_changed.v1.json",
+      "description": "Payout lifecycle moved.",
+      "topic": "payorch.payout.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "refund.created",
+      "aggregate": "refund",
+      "schema_version": 1,
+      "schema": "refund/refund.created.v1.json",
+      "description": "A refund was requested on the original merchant account.",
+      "topic": "payorch.refund.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "refund.failed",
+      "aggregate": "refund",
+      "schema_version": 1,
+      "schema": "refund/refund.failed.v1.json",
+      "description": "The processor rejected the refund.",
+      "topic": "payorch.refund.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "refund.succeeded",
+      "aggregate": "refund",
+      "schema_version": 1,
+      "schema": "refund/refund.succeeded.v1.json",
+      "description": "The processor confirmed the refund.",
+      "topic": "payorch.refund.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "routing.config_created",
+      "aggregate": "routing",
+      "schema_version": 1,
+      "schema": "routing/routing.config_created.v1.json",
+      "description": "A new immutable routing config version was created.",
+      "topic": "payorch.routing.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "rule.fired",
+      "aggregate": "rule",
+      "schema_version": 1,
+      "schema": "rule/rule.fired.v1.json",
+      "description": "A rule matched in shadow or live mode. Shadow fires record what would have applied.",
+      "topic": "payorch.rule.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "settlement.confirmed",
+      "aggregate": "settlement",
+      "schema_version": 1,
+      "schema": "settlement/settlement.confirmed.v1.json",
+      "description": "The processor, ODFI or provider confirmed funds settled.",
+      "topic": "payorch.settlement.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "settlement.delayed",
+      "aggregate": "settlement",
+      "schema_version": 1,
+      "schema": "settlement/settlement.delayed.v1.json",
+      "description": "Expected settlement passed without confirmation; the reconciler is watching it.",
+      "topic": "payorch.settlement.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "settlement.expected",
+      "aggregate": "settlement",
+      "schema_version": 1,
+      "schema": "settlement/settlement.expected.v1.json",
+      "description": "A settlement date was computed for a money movement from the banking calendar.",
+      "topic": "payorch.settlement.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "subscription.created",
+      "aggregate": "subscription",
+      "schema_version": 1,
+      "schema": "subscription/subscription.created.v1.json",
+      "description": "A subscription was created.",
+      "topic": "payorch.subscription.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "subscription.dunning_step",
+      "aggregate": "subscription",
+      "schema_version": 1,
+      "schema": "subscription/subscription.dunning_step.v1.json",
+      "description": "A dunning or salvage step was taken after a failed rebill.",
+      "topic": "payorch.subscription.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "subscription.rebill_scheduled",
+      "aggregate": "subscription",
+      "schema_version": 1,
+      "schema": "subscription/subscription.rebill_scheduled.v1.json",
+      "description": "A rebill was scheduled in the customer's time zone.",
+      "topic": "payorch.subscription.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "subscription.status_changed",
+      "aggregate": "subscription",
+      "schema_version": 1,
+      "schema": "subscription/subscription.status_changed.v1.json",
+      "description": "Subscription status moved.",
+      "topic": "payorch.subscription.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "tenant.chargeback_ratio",
+      "aggregate": "tenant",
+      "schema_version": 1,
+      "schema": "tenant/tenant.chargeback_ratio.v1.json",
+      "description": "Daily chargeback ratio across all of a tenant's merchant accounts, plus the per-account breakdown.",
+      "topic": "payorch.tenant.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "wallet.session_completed",
+      "aggregate": "wallet",
+      "schema_version": 1,
+      "schema": "wallet/wallet.session_completed.v1.json",
+      "description": "A wallet returned a token; it was decrypted in the PCI zone and became a payment method.",
+      "topic": "payorch.wallet.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "wallet.session_expired",
+      "aggregate": "wallet",
+      "schema_version": 1,
+      "schema": "wallet/wallet.session_expired.v1.json",
+      "description": "A wallet session expired before completion.",
+      "topic": "payorch.wallet.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "wallet.session_opened",
+      "aggregate": "wallet",
+      "schema_version": 1,
+      "schema": "wallet/wallet.session_opened.v1.json",
+      "description": "A wallet session was opened for a customer.",
+      "topic": "payorch.wallet.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "webhook.delivery_exhausted",
+      "aggregate": "webhook",
+      "schema_version": 1,
+      "schema": "webhook/webhook.delivery_exhausted.v1.json",
+      "description": "All retries for a delivery failed over 72 hours.",
+      "topic": "payorch.webhook.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "webhook.delivery_failed",
+      "aggregate": "webhook",
+      "schema_version": 1,
+      "schema": "webhook/webhook.delivery_failed.v1.json",
+      "description": "A webhook delivery attempt failed; retries continue until exhausted.",
+      "topic": "payorch.webhook.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "webhook.endpoint_disabled",
+      "aggregate": "webhook",
+      "schema_version": 1,
+      "schema": "webhook/webhook.endpoint_disabled.v1.json",
+      "description": "An endpoint failed every delivery for seven days and was disabled.",
+      "topic": "payorch.webhook.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "webhook.secret_rotated",
+      "aggregate": "webhook",
+      "schema_version": 1,
+      "schema": "webhook/webhook.secret_rotated.v1.json",
+      "description": "A webhook endpoint secret was rotated; the previous secret verifies for 24 hours.",
+      "topic": "payorch.webhook.v1",
+      "partition_key": "aggregate_id"
+    }
+  ]
+}

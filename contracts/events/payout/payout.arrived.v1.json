@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payout/payout.arrived.v1.json",
+  "title": "payout.arrived",
+  "description": "The provider confirmed funds reached the payee.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payout_id",
+    "payee_id",
+    "amount",
+    "arrived_at"
+  ],
+  "properties": {
+    "payout_id": {
+      "type": "string"
+    },
+    "payee_id": {
+      "type": "string"
+    },
+    "amount": {
+      "$ref": "../common/money.v1.json"
+    },
+    "arrived_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_number": {
+      "type": "string"
+    }
+  }
+}

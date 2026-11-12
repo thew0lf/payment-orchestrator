@@ -1,0 +1,141 @@
+syntax = "proto3";
+
+package payorch.vault.v1;
+
+import "google/protobuf/timestamp.proto";
+import "payorch/common/v1/common.proto";
+
+// TokenVault is the optional in-house vault. It is the only service allowed to
+// hold a PAN, it runs in the isolated vault zone, and only the connector gateway
+// may call Detokenize or Forward over mTLS. The payments core never calls it.
+service TokenVaultService {
+  // Tokenize stores a PAN and returns a platform token plus non-sensitive card facts.
+  rpc Tokenize(TokenizeRequest) returns (TokenizeResponse);
+  // Forward sends a processor request with the PAN inserted, so the PAN never
+  // leaves the vault zone in the clear. Preferred over Detokenize.
+  rpc Forward(ForwardRequest) returns (ForwardResponse);
+  // Detokenize returns the PAN to an allow-listed caller in the CDE. Audited on every call.
+  rpc Detokenize(DetokenizeRequest) returns (DetokenizeResponse);
+  // Delete erases a token and its PAN (right to erasure, card replaced).
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+  // UpdateCard applies an account updater change to a stored card.
+  rpc UpdateCard(UpdateCardRequest) returns (UpdateCardResponse);
+}
+
+// TokenizeRequest carries the PAN. This message only ever exists inside the vault zone
+// or on an mTLS hop from hosted fields into it.
+message TokenizeRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Primary account number. Zeroed in memory after use.
+  string pan = 2;
+  // Expiry month.
+  int32 exp_month = 3;
+  // Expiry year.
+  int32 exp_year = 4;
+  // Cardholder name, optional.
+  string cardholder_name = 5;
+  // Customer id the token belongs to.
+  string customer_id = 6;
+}
+
+// TokenizeResponse returns the token and card facts.
+message TokenizeResponse {
+  // Platform token (TOKEN_SCOPE_PLATFORM_VAULT).
+  payorch.common.v1.PaymentMethodRef payment_method = 1;
+  // Time stored.
+  google.protobuf.Timestamp created_at = 2;
+  // Key version used to encrypt the record.
+  string key_version = 3;
+}
+
+// ForwardRequest asks the vault to make an outbound call with the PAN substituted.
+message ForwardRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Platform token to substitute.
+  string token = 2;
+  // Destination processor id; must be on the allow list.
+  string processor_id = 3;
+  // HTTPS URL at the processor; host must match the processor's allow list.
+  string url = 4;
+  // HTTP method.
+  string method = 5;
+  // Headers, with the Authorization header referencing a secret by name.
+  map<string, string> headers = 6;
+  // Body with placeholders {{pan}}, {{exp_month}} and {{exp_year}}. The vault never holds a CVV,
+  // so there is no CVV placeholder; a first authorization that needs one goes through hosted fields.
+  bytes body_template = 7;
+  // Timeout in milliseconds.
+  int32 timeout_ms = 8;
+}
+
+// ForwardResponse is the processor's reply, with any PAN echoes redacted.
+message ForwardResponse {
+  // HTTP status from the processor.
+  int32 status_code = 1;
+  // Response headers.
+  map<string, string> headers = 2;
+  // Response body, redacted.
+  bytes body = 3;
+  // True when the call timed out; the caller must treat the outcome as UNKNOWN.
+  bool timed_out = 4;
+}
+
+// DetokenizeRequest asks for the PAN.
+message DetokenizeRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Platform token.
+  string token = 2;
+  // Reason, written to the audit log.
+  string reason = 3;
+}
+
+// DetokenizeResponse carries the PAN.
+message DetokenizeResponse {
+  // Primary account number.
+  string pan = 1;
+  // Expiry month.
+  int32 exp_month = 2;
+  // Expiry year.
+  int32 exp_year = 3;
+}
+
+// DeleteRequest erases a token.
+message DeleteRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Platform token.
+  string token = 2;
+}
+
+// DeleteResponse acknowledges the erasure.
+message DeleteResponse {
+  // Time erased.
+  google.protobuf.Timestamp deleted_at = 1;
+}
+
+// UpdateCardRequest applies an account updater result.
+message UpdateCardRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Existing platform token.
+  string token = 2;
+  // New PAN, when the card number changed.
+  string new_pan = 3;
+  // New expiry month.
+  int32 new_exp_month = 4;
+  // New expiry year.
+  int32 new_exp_year = 5;
+  // Updater result code (for example account closed).
+  string updater_code = 6;
+}
+
+// UpdateCardResponse returns the token after the update.
+message UpdateCardResponse {
+  // Token, which may be unchanged or replaced.
+  payorch.common.v1.PaymentMethodRef payment_method = 1;
+  // True when the card was closed and the token disabled.
+  bool disabled = 2;
+}

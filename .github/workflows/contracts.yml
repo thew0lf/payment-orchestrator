@@ -1,0 +1,54 @@
+name: contracts
+
+on:
+  pull_request:
+    paths: ["contracts/**", "scripts/validate-events.py", "redocly.yaml"]
+  push:
+    branches: [main]
+    paths: ["contracts/**", "scripts/validate-events.py", "redocly.yaml"]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  protobuf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: Is there a baseline on main to diff against?
+        id: base
+        run: |
+          git fetch -q origin main
+          if git ls-tree -r --name-only origin/main -- contracts/proto | grep -q '\.proto$'; then echo "has=true" >> "$GITHUB_OUTPUT"; else echo "has=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: bufbuild/buf-action@v1
+        with:
+          input: contracts/proto
+          lint: true
+          format: true
+          breaking: ${{ github.event_name == 'pull_request' && steps.base.outputs.has == 'true' }}
+          breaking_against: https://github.com/${{ github.repository }}.git#branch=main,subdir=contracts/proto
+          push: false
+
+  openapi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.14" }
+      - run: pip install pyyaml
+      - name: OpenAPI is generated, not hand edited
+        run: python3 contracts/openapi/build.py && git diff --exit-code contracts/openapi/payment-orchestrator.v1.yaml
+      - run: npx --yes @redocly/cli@latest lint --config redocly.yaml contracts/openapi/payment-orchestrator.v1.yaml
+
+  events:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.14" }
+      - run: pip install jsonschema referencing
+      - run: python3 scripts/validate-events.py

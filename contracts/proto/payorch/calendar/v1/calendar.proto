@@ -1,0 +1,108 @@
+syntax = "proto3";
+
+package payorch.calendar.v1;
+
+import "google/protobuf/timestamp.proto";
+import "payorch/common/v1/common.proto";
+
+// BankingCalendarService answers every settlement-timing question in the platform. Nothing
+// else computes a settlement date; the core, the payout gateway and the reconciler all ask here.
+// It knows bank holidays per country, cutoffs per rail and provider, and return windows.
+service BankingCalendarService {
+  // Next returns the next cutoff and the resulting settlement and clearing dates for a rail.
+  rpc Next(NextRequest) returns (NextResponse);
+  // IsBankingDay answers whether a date is a banking day in a country.
+  rpc IsBankingDay(IsBankingDayRequest) returns (IsBankingDayResponse);
+  // Holidays lists bank holidays in a range.
+  rpc Holidays(HolidaysRequest) returns (HolidaysResponse);
+  // ReturnWindow returns when the standard and extended return windows close for an ACH entry.
+  rpc ReturnWindow(ReturnWindowRequest) returns (ReturnWindowResponse);
+}
+
+// NextRequest asks for the next window.
+message NextRequest {
+  // Rail.
+  payorch.common.v1.Rail rail = 1;
+  // ISO 3166-1 alpha-2 country, default US.
+  string country = 2;
+  // Provider id, when a provider cutoff is stricter than the network cutoff.
+  string provider_id = 3;
+  // Reference time; now when unset.
+  google.protobuf.Timestamp from = 4;
+}
+
+// NextResponse is the next window.
+message NextResponse {
+  // Submit by this time to make the window.
+  google.protobuf.Timestamp submit_by = 1;
+  // Settlement date, RFC 3339 date.
+  string settles_on = 2;
+  // For ACH debits, the date the standard two-banking-day return window closes.
+  string clears_on = 3;
+  // Expected arrival at the receiver for credits.
+  google.protobuf.Timestamp expected_arrival = 4;
+  // Whether the reference time falls on a banking day.
+  bool is_banking_day = 5;
+  // Holiday name when it is not.
+  string holiday = 6;
+}
+
+// IsBankingDayRequest asks about one date.
+message IsBankingDayRequest {
+  // RFC 3339 date.
+  string date = 1;
+  // ISO 3166-1 alpha-2 country.
+  string country = 2;
+}
+
+// IsBankingDayResponse answers.
+message IsBankingDayResponse {
+  // True on a banking day.
+  bool is_banking_day = 1;
+  // Holiday name otherwise.
+  string holiday = 2;
+  // Next banking day, RFC 3339 date.
+  string next_banking_day = 3;
+}
+
+// HolidaysRequest asks for a range.
+message HolidaysRequest {
+  // RFC 3339 date, inclusive.
+  string from = 1;
+  // RFC 3339 date, inclusive.
+  string to = 2;
+  // ISO 3166-1 alpha-2 country.
+  string country = 3;
+}
+
+// HolidaysResponse lists holidays.
+message HolidaysResponse {
+  // Holidays in the range.
+  repeated Holiday holidays = 1;
+
+  // Holiday is one non-banking day.
+  message Holiday {
+    // RFC 3339 date.
+    string date = 1;
+    // Name.
+    string name = 2;
+  }
+}
+
+// ReturnWindowRequest asks when an ACH entry can still come back.
+message ReturnWindowRequest {
+  // Settlement date, RFC 3339 date.
+  string settled_on = 1;
+  // SEC code: PPD, CCD or WEB.
+  string sec_code = 2;
+  // ISO 3166-1 alpha-2 country.
+  string country = 3;
+}
+
+// ReturnWindowResponse gives both windows.
+message ReturnWindowResponse {
+  // Standard return window close, two banking days after settlement.
+  string standard_closes_on = 1;
+  // Extended (unauthorized) window close: 60 calendar days for consumer entries; same as standard for CCD.
+  string extended_closes_on = 2;
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/merchant_account/merchant_account.created.v1.json",
+  "title": "merchant_account.created",
+  "description": "A merchant account was registered for a tenant.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "merchant_account_id",
+    "processor_id"
+  ],
+  "properties": {
+    "merchant_account_id": {
+      "type": "string"
+    },
+    "processor_id": {
+      "type": "string"
+    },
+    "acquirer_group": {
+      "type": "string"
+    },
+    "currencies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/ach/ach.debit_scheduled.v1.json",
+  "title": "ach.debit_scheduled",
+  "description": "An ACH debit was scheduled; the customer notice goes out at least 10 days ahead when the amount varies.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_id",
+    "customer_id",
+    "amount",
+    "debit_on",
+    "sec_code"
+  ],
+  "properties": {
+    "payment_id": {
+      "type": "string"
+    },
+    "invoice_id": {
+      "type": "string"
+    },
+    "customer_id": {
+      "type": "string"
+    },
+    "amount": {
+      "$ref": "../common/money.v1.json"
+    },
+    "debit_on": {
+      "type": "string",
+      "format": "date"
+    },
+    "sec_code": {
+      "enum": [
+        "PPD",
+        "CCD",
+        "WEB"
+      ]
+    },
+    "advance_notice_due": {
+      "type": "boolean"
+    }
+  }
+}

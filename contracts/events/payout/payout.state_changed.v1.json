@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payout/payout.state_changed.v1.json",
+  "title": "payout.state_changed",
+  "description": "Payout lifecycle moved.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payout_id",
+    "from",
+    "to"
+  ],
+  "properties": {
+    "payout_id": {
+      "type": "string"
+    },
+    "from": {
+      "type": "string"
+    },
+    "to": {
+      "type": "string"
+    },
+    "provider_payout_id": {
+      "type": "string"
+    },
+    "failure_code": {
+      "type": "string"
+    }
+  }
+}

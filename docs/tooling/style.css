@@ -1,9 +1,16 @@
-
+/* Shipped typefaces (OFL): Source Serif 4 for body, Inter for headings and labels. */
+@font-face { font-family: "Source Serif 4"; font-weight: 400; font-style: normal; src: url("fonts/source-serif-4-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-weight: 400; font-style: italic; src: url("fonts/source-serif-4-latin-400-italic.woff2") format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-weight: 700; font-style: normal; src: url("fonts/source-serif-4-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-weight: 700; font-style: italic; src: url("fonts/source-serif-4-latin-700-italic.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 500; src: url("fonts/inter-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; src: url("fonts/inter-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 700; src: url("fonts/inter-latin-700-normal.woff2") format("woff2"); }
 @page {
   size: Letter;
   margin: 0.8in 0.8in 0.75in 0.8in;
   background: #f8fafc;
-  @top-left { content: "HH-01 · Payments Platform Approach"; font: 500 7.5pt "Inter", sans-serif; color: #7b8798; vertical-align: bottom; padding-bottom: 6pt; border-bottom: 0.6pt solid #d3d9e2; }
+  @top-left { content: var(--doc-code, "Payment Orchestrator"); font: 500 7.5pt "Inter", sans-serif; color: #7b8798; vertical-align: bottom; padding-bottom: 6pt; border-bottom: 0.6pt solid #d3d9e2; }
   @top-right { content: "Payment Orchestrator"; font: 500 7.5pt "Inter", sans-serif; color: #7b8798; vertical-align: bottom; padding-bottom: 6pt; border-bottom: 0.6pt solid #d3d9e2; }
   @bottom-center { content: counter(page); font: 500 7.5pt "Inter", sans-serif; color: #7b8798; }
 }
@@ -12,10 +19,11 @@
   @top-right { content: none; border: none; }
   @bottom-center { content: none; }
 }
+/* Each document sets --doc-code on :root in its own <style>, e.g. --doc-code: "PP-01 · Technical Architecture". */
 :root { --navy: #1e3a6e; --ink: #1c2738; --muted: #6b7789; --rule: #d3d9e2; --blue: #2f5ea8; --tint: #eef2f9; }
 * { box-sizing: border-box; }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-body { margin: 0; font-family: "Charter", "Bitstream Charter", "Source Serif 4", Georgia, serif; font-size: 9.8pt; line-height: 1.58; color: var(--ink); }
+body { margin: 0; font-family: "Source Serif 4", "Charter", Georgia, serif; font-size: 9.8pt; line-height: 1.58; color: var(--ink); }
 h1, h2, h3, .eyebrow, th, figcaption, .meta, .pill, .callout .t { font-family: "Avenir Next", "Inter", sans-serif; }
 b, strong { font-weight: 700; color: #111a2b; }
 
@@ -34,7 +42,7 @@ b, strong { font-weight: 700; color: #111a2b; }
 /* page title */
 .pagetitle { border-bottom: 0.8pt solid var(--ink); padding-bottom: 10pt; margin-bottom: 18pt; }
 .pagetitle h1 { font-size: 16.5pt; font-weight: 600; color: var(--ink); margin: 0 0 6pt; }
-.pagetitle .meta { font-family: "Charter", "Bitstream Charter", Georgia, serif; font-size: 9pt; color: var(--muted); }
+.pagetitle .meta { font-family: "Source Serif 4", "Charter", Georgia, serif; font-size: 9pt; color: var(--muted); }
 
 /* sections */
 section { margin-top: 24pt; }
@@ -59,6 +67,7 @@ tr { break-inside: avoid; }
 thead { display: table-header-group; }
 th { text-align: left; font-size: 7.2pt; font-weight: 600; letter-spacing: 1.4px; text-transform: uppercase; color: var(--blue); padding: 0 7pt 5pt 0; border-bottom: 0.8pt solid var(--ink); vertical-align: bottom; background: none; }
 td { padding: 6pt 7pt 6pt 0; border-bottom: 0.5pt solid var(--rule); vertical-align: top; }
+td.c, th.c { text-align: center; }
 td.lab { font-family: "Avenir Next", "Inter", sans-serif; font-weight: 600; font-size: 8.6pt; color: var(--ink); }
 
 .callout { background: var(--tint); border-left: 2.6pt solid var(--blue); padding: 9pt 13pt; margin: 10pt 0 12pt; break-inside: avoid; }
@@ -70,6 +79,7 @@ figure { margin: 10pt 0 16pt; break-inside: avoid; }
 figcaption { text-align: center; font-size: 8pt; color: var(--muted); margin-top: 8pt; }
 svg { width: 100%; height: auto; display: block; }
 figure svg rect { stroke: #1e3a6e; stroke-width: 1.25; }
+figure svg rect.em { stroke-width: 2.2; }
 figure svg text { font-family: "Inter", sans-serif; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16pt; }
 .pill { display: inline-block; font-size: 7.6pt; font-weight: 600; padding: 1pt 7pt; border: 0.6pt solid var(--blue); border-radius: 10px; color: var(--blue); margin: 0 3pt 4pt 0; background: #fff; }

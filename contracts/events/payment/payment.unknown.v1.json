@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payment/payment.unknown.v1.json",
+  "title": "payment.unknown",
+  "description": "A processor call ended with an ambiguous outcome. The reconciler owns it from here; nothing re-charges.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_id",
+    "attempt_number",
+    "merchant_account_id",
+    "operation",
+    "reason"
+  ],
+  "properties": {
+    "payment_id": {
+      "type": "string"
+    },
+    "attempt_number": {
+      "type": "integer"
+    },
+    "merchant_account_id": {
+      "type": "string"
+    },
+    "operation": {
+      "enum": [
+        "authorize",
+        "capture",
+        "void",
+        "refund"
+      ]
+    },
+    "reason": {
+      "enum": [
+        "timeout",
+        "transport_error",
+        "ambiguous_response"
+      ]
+    }
+  }
+}

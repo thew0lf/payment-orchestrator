@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payment_method/payment_method.updated.v1.json",
+  "title": "payment_method.updated",
+  "description": "Account updater or a notification of change replaced card or bank details behind a stored payment method.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_method_id",
+    "customer_id",
+    "source",
+    "change"
+  ],
+  "properties": {
+    "payment_method_id": {
+      "type": "string"
+    },
+    "customer_id": {
+      "type": "string"
+    },
+    "source": {
+      "enum": [
+        "account_updater",
+        "ach_noc",
+        "customer"
+      ]
+    },
+    "change": {
+      "enum": [
+        "expiry",
+        "number",
+        "closed",
+        "account_details"
+      ]
+    },
+    "disabled": {
+      "type": "boolean"
+    }
+  }
+}

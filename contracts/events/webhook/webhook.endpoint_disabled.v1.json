@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/webhook/webhook.endpoint_disabled.v1.json",
+  "title": "webhook.endpoint_disabled",
+  "description": "An endpoint failed every delivery for seven days and was disabled.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "endpoint_id",
+    "consecutive_failures"
+  ],
+  "properties": {
+    "endpoint_id": {
+      "type": "string"
+    },
+    "consecutive_failures": {
+      "type": "integer"
+    },
+    "last_success_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

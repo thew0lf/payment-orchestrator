@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/refund/refund.succeeded.v1.json",
+  "title": "refund.succeeded",
+  "description": "The processor confirmed the refund.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "refund_id",
+    "payment_id",
+    "amount"
+  ],
+  "properties": {
+    "refund_id": {
+      "type": "string"
+    },
+    "payment_id": {
+      "type": "string"
+    },
+    "processor_transaction_id": {
+      "type": "string"
+    },
+    "amount": {
+      "$ref": "../common/money.v1.json"
+    }
+  }
+}

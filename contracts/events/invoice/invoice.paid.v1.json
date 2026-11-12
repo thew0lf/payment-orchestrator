@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/invoice/invoice.paid.v1.json",
+  "title": "invoice.paid",
+  "description": "Invoice fully paid with cleared funds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "invoice_id",
+    "payment_ids",
+    "amount_paid"
+  ],
+  "properties": {
+    "invoice_id": {
+      "type": "string"
+    },
+    "payment_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "amount_paid": {
+      "$ref": "../common/money.v1.json"
+    }
+  }
+}

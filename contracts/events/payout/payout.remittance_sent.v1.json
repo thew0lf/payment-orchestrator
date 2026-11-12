@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payout/payout.remittance_sent.v1.json",
+  "title": "payout.remittance_sent",
+  "description": "Remittance advice was delivered to a business payee.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payout_id",
+    "payee_id",
+    "channel"
+  ],
+  "properties": {
+    "payout_id": {
+      "type": "string"
+    },
+    "payee_id": {
+      "type": "string"
+    },
+    "channel": {
+      "enum": [
+        "email",
+        "addenda",
+        "both"
+      ]
+    },
+    "invoice_count": {
+      "type": "integer"
+    },
+    "addenda_format": {
+      "enum": [
+        "none",
+        "ccd_plus",
+        "ctx"
+      ]
+    }
+  }
+}

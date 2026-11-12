@@ -1,0 +1,205 @@
+syntax = "proto3";
+
+package payorch.common.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Money is an integer amount in the currency's minor unit (cents for USD, yen for JPY).
+// Floating point is never used for money anywhere in the platform.
+message Money {
+  // Amount in minor units. Always non-negative; the ledger expresses direction with debit and credit lines.
+  int64 amount_minor = 1;
+  // ISO 4217 alphabetic currency code, for example "USD".
+  string currency = 2;
+}
+
+// TenantRef scopes every request. Every service enforces tenant isolation on it.
+message TenantRef {
+  // Platform tenant identifier, for example "ten_01J...".
+  string tenant_id = 1;
+  // Optional brand or company within the tenant.
+  string brand_id = 2;
+}
+
+// RequestContext travels with every internal call.
+message RequestContext {
+  // Tenant scope for the call.
+  TenantRef tenant = 1;
+  // Idempotency key supplied by the caller or derived by the core. Same key, same result.
+  string idempotency_key = 2;
+  // W3C trace parent, propagated for OpenTelemetry.
+  string traceparent = 3;
+  // Wall clock time the request entered the platform.
+  google.protobuf.Timestamp received_at = 4;
+}
+
+// PaymentMethodType lists every method the connector layer can carry.
+enum PaymentMethodType {
+  PAYMENT_METHOD_TYPE_UNSPECIFIED = 0;
+  PAYMENT_METHOD_TYPE_CARD = 1;
+  PAYMENT_METHOD_TYPE_ACH_DEBIT = 2;
+  PAYMENT_METHOD_TYPE_PAYPAL = 3;
+  PAYMENT_METHOD_TYPE_APPLE_PAY = 4;
+  PAYMENT_METHOD_TYPE_GOOGLE_PAY = 5;
+  PAYMENT_METHOD_TYPE_BOLETO = 6;
+  PAYMENT_METHOD_TYPE_IDEAL = 7;
+  // Account-to-account bank redirect methods other than iDEAL.
+  PAYMENT_METHOD_TYPE_BANK_REDIRECT = 8;
+  PAYMENT_METHOD_TYPE_AMAZON_PAY = 9;
+}
+
+// Rail is a settlement rail. Shared by payouts, the banking calendar and settlement events.
+enum Rail {
+  RAIL_UNSPECIFIED = 0;
+  RAIL_CARD = 1;
+  RAIL_ACH_STANDARD = 2;
+  RAIL_ACH_SAME_DAY = 3;
+  RAIL_RTP = 4;
+  RAIL_FEDNOW = 5;
+  RAIL_PUSH_TO_CARD = 6;
+  RAIL_WIRE = 7;
+  RAIL_WALLET = 8;
+  RAIL_LOCAL = 9;
+  // Reserved for stablecoin settlement. Not in v1; see PP-01 for why.
+  RAIL_CRYPTO_RESERVED = 10;
+}
+
+// AttemptKind drives which caps, pools and risk rules apply. Shared by the router and risk scoring.
+enum AttemptKind {
+  ATTEMPT_KIND_UNSPECIFIED = 0;
+  // First charge from a new customer.
+  ATTEMPT_KIND_INITIAL = 1;
+  // Trial or low-value initial charge.
+  ATTEMPT_KIND_TRIAL = 2;
+  // Recurring (continuity) rebill.
+  ATTEMPT_KIND_REBILL = 3;
+  // Reattempt after a soft decline.
+  ATTEMPT_KIND_REATTEMPT = 4;
+  // Salvage attempt from the dunning ladder.
+  ATTEMPT_KIND_SALVAGE = 5;
+}
+
+// CardBrand is used for routing rules and per-MID brand enablement.
+enum CardBrand {
+  CARD_BRAND_UNSPECIFIED = 0;
+  CARD_BRAND_VISA = 1;
+  CARD_BRAND_MASTERCARD = 2;
+  CARD_BRAND_AMEX = 3;
+  CARD_BRAND_DISCOVER = 4;
+  CARD_BRAND_JCB = 5;
+  CARD_BRAND_DINERS = 6;
+  CARD_BRAND_UNIONPAY = 7;
+}
+
+// PaymentMethodRef never carries a PAN. It points to a token held by a processor,
+// a third-party vault or the in-house vault, depending on the tenant's PCI option.
+message PaymentMethodRef {
+  // Method type.
+  PaymentMethodType type = 1;
+  // Token value. Opaque to everything outside the token's issuing zone.
+  string token = 2;
+  // Who issued the token.
+  TokenScope token_scope = 3;
+  // Non-sensitive card facts used for routing. Empty for non-card methods.
+  CardFacts card = 4;
+}
+
+// TokenScope says which system can resolve a token.
+enum TokenScope {
+  TOKEN_SCOPE_UNSPECIFIED = 0;
+  // Token issued by a processor; valid only on that processor (and often that MID).
+  TOKEN_SCOPE_PROCESSOR = 1;
+  // Token issued by a neutral third-party vault; forwardable to many processors.
+  TOKEN_SCOPE_THIRD_PARTY_VAULT = 2;
+  // Token issued by the platform's own vault in the isolated vault zone.
+  TOKEN_SCOPE_PLATFORM_VAULT = 3;
+  // Network token (scheme token) with its own cryptogram flow.
+  TOKEN_SCOPE_NETWORK = 4;
+  // Token held by a wallet provider and charged through it (for example a redirect wallet).
+  TOKEN_SCOPE_WALLET = 5;
+}
+
+// CardFacts are non-sensitive attributes allowed outside the cardholder data environment.
+message CardFacts {
+  // Card brand.
+  CardBrand brand = 1;
+  // First six or eight digits (BIN/IIN).
+  string bin = 2;
+  // Last four digits.
+  string last4 = 3;
+  // ISO 3166-1 alpha-2 issuing country.
+  string issuer_country = 4;
+  // Funding type: credit, debit, prepaid.
+  string funding = 5;
+  // Expiry month, 1 to 12.
+  int32 exp_month = 6;
+  // Four digit expiry year.
+  int32 exp_year = 7;
+  // Stable fingerprint of the card number, used for sticky routing and velocity checks.
+  string fingerprint = 8;
+}
+
+// DeclineCategory decides what the orchestrator may do next.
+enum DeclineCategory {
+  DECLINE_CATEGORY_UNSPECIFIED = 0;
+  // Soft decline: may cascade to another MID or retry later within network limits.
+  DECLINE_CATEGORY_SOFT = 1;
+  // Hard decline: never retry or cascade the same card for this payment.
+  DECLINE_CATEGORY_HARD = 2;
+  // Processor or network failure; outcome may be unknown and must be checked before any retry.
+  DECLINE_CATEGORY_TECHNICAL = 3;
+}
+
+// DeclineCode is the normalized decline taxonomy shared by every connector.
+enum DeclineCode {
+  DECLINE_CODE_UNSPECIFIED = 0;
+  DECLINE_CODE_INSUFFICIENT_FUNDS = 1;
+  DECLINE_CODE_DO_NOT_HONOR = 2;
+  DECLINE_CODE_EXPIRED_CARD = 3;
+  DECLINE_CODE_INVALID_CARD = 4;
+  DECLINE_CODE_LOST_OR_STOLEN = 5;
+  DECLINE_CODE_PICKUP_CARD = 6;
+  DECLINE_CODE_FRAUD_SUSPECTED = 7;
+  DECLINE_CODE_LIMIT_EXCEEDED = 8;
+  DECLINE_CODE_AUTHENTICATION_REQUIRED = 9;
+  DECLINE_CODE_RESTRICTED_CARD = 10;
+  DECLINE_CODE_CLOSED_ACCOUNT = 11;
+  DECLINE_CODE_INVALID_AMOUNT = 12;
+  DECLINE_CODE_CURRENCY_NOT_SUPPORTED = 13;
+  DECLINE_CODE_DUPLICATE_TRANSACTION = 14;
+  DECLINE_CODE_ISSUER_UNAVAILABLE = 15;
+  DECLINE_CODE_PROCESSOR_UNAVAILABLE = 16;
+  DECLINE_CODE_TRY_AGAIN_LATER = 17;
+  DECLINE_CODE_INVALID_REQUEST = 18;
+  DECLINE_CODE_REVOCATION_OF_AUTHORIZATION = 19;
+  DECLINE_CODE_OTHER = 99;
+}
+
+// RetryAdvice is the connector's normalized guidance for the orchestrator.
+enum RetryAdvice {
+  RETRY_ADVICE_UNSPECIFIED = 0;
+  // Cascade to the next eligible MID now.
+  RETRY_ADVICE_CASCADE = 1;
+  // Retry later (dunning or salvage ladder), within network reattempt limits.
+  RETRY_ADVICE_RETRY_LATER = 2;
+  // Do not retry this card.
+  RETRY_ADVICE_DO_NOT_RETRY = 3;
+  // Ask the customer for action (3DS, new card).
+  RETRY_ADVICE_CUSTOMER_ACTION = 4;
+}
+
+// Decline carries the normalized and the raw processor answer.
+message Decline {
+  // Normalized category.
+  DeclineCategory category = 1;
+  // Normalized code.
+  DeclineCode code = 2;
+  // Normalized retry guidance.
+  RetryAdvice advice = 3;
+  // Raw processor response code, kept for audit and taxonomy tuning.
+  string raw_code = 4;
+  // Raw processor message.
+  string raw_message = 5;
+  // Network advice code where the network supplies one (for example merchant advice codes).
+  string network_advice_code = 6;
+}

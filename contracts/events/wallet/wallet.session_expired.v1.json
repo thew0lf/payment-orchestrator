@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/wallet/wallet.session_expired.v1.json",
+  "title": "wallet.session_expired",
+  "description": "A wallet session expired before completion.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "wallet_session_id",
+    "provider"
+  ],
+  "properties": {
+    "wallet_session_id": {
+      "type": "string"
+    },
+    "provider": {
+      "enum": [
+        "apple_pay",
+        "google_pay",
+        "amazon_pay",
+        "paypal"
+      ]
+    }
+  }
+}

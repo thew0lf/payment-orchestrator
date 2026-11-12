@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payout/payout.batch_released.v1.json",
+  "title": "payout.batch_released",
+  "description": "A payout batch was released to the provider.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "batch_id",
+    "provider_id",
+    "count",
+    "total",
+    "effective_date"
+  ],
+  "properties": {
+    "batch_id": {
+      "type": "string"
+    },
+    "provider_id": {
+      "type": "string"
+    },
+    "rail": {
+      "type": "string"
+    },
+    "count": {
+      "type": "integer"
+    },
+    "total": {
+      "$ref": "../common/money.v1.json"
+    },
+    "effective_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "settlement": {
+      "$ref": "../common/settlement.v1.json"
+    }
+  }
+}

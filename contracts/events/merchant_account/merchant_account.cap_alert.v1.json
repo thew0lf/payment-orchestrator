@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/merchant_account/merchant_account.cap_alert.v1.json",
+  "title": "merchant_account.cap_alert",
+  "description": "A cap crossed 50, 70, 80 or 90 percent.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "merchant_account_id",
+    "cap",
+    "threshold_percent"
+  ],
+  "properties": {
+    "merchant_account_id": {
+      "type": "string"
+    },
+    "cap": {
+      "type": "string"
+    },
+    "threshold_percent": {
+      "enum": [
+        50,
+        70,
+        80,
+        90
+      ]
+    },
+    "utilization_percent": {
+      "type": "number"
+    }
+  }
+}

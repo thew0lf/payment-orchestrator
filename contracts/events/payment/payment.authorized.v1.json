@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payment/payment.authorized.v1.json",
+  "title": "payment.authorized",
+  "description": "The processor approved an authorization.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_id",
+    "merchant_account_id",
+    "processor_id",
+    "processor_transaction_id",
+    "amount"
+  ],
+  "properties": {
+    "payment_id": {
+      "type": "string"
+    },
+    "merchant_account_id": {
+      "type": "string"
+    },
+    "processor_id": {
+      "type": "string"
+    },
+    "processor_transaction_id": {
+      "type": "string"
+    },
+    "amount": {
+      "$ref": "../common/money.v1.json"
+    },
+    "auth_code": {
+      "type": "string"
+    },
+    "network_transaction_id": {
+      "type": "string"
+    },
+    "avs_result": {
+      "type": "string"
+    },
+    "cvv_result": {
+      "type": "string"
+    }
+  }
+}

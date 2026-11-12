@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/notification/notification.suppressed.v1.json",
+  "title": "notification.suppressed",
+  "description": "A notice was not sent because of recipient preferences, quiet hours or deduplication.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "channel",
+    "template_id",
+    "recipient_kind",
+    "reason",
+    "trigger_event_type"
+  ],
+  "properties": {
+    "channel": {
+      "enum": [
+        "email",
+        "sms",
+        "chat_webhook",
+        "pager"
+      ]
+    },
+    "template_id": {
+      "type": "string"
+    },
+    "recipient_kind": {
+      "enum": [
+        "customer",
+        "payee",
+        "operator"
+      ]
+    },
+    "recipient_id": {
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "preference",
+        "quiet_hours",
+        "duplicate",
+        "unsubscribed"
+      ]
+    },
+    "trigger_event_type": {
+      "type": "string"
+    }
+  }
+}

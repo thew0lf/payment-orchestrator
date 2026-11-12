@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/settlement/settlement.confirmed.v1.json",
+  "title": "settlement.confirmed",
+  "description": "The processor, ODFI or provider confirmed funds settled.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "source_type",
+    "source_id",
+    "amount",
+    "settled_at"
+  ],
+  "properties": {
+    "source_type": {
+      "enum": [
+        "payment",
+        "refund",
+        "payout",
+        "ach_debit"
+      ]
+    },
+    "source_id": {
+      "type": "string"
+    },
+    "amount": {
+      "$ref": "../common/money.v1.json"
+    },
+    "settled_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "settlement_batch_id": {
+      "type": "string"
+    },
+    "days_late": {
+      "type": "integer"
+    }
+  }
+}

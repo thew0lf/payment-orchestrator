@@ -1,0 +1,498 @@
+syntax = "proto3";
+
+package payorch.connector.v1;
+
+import "google/protobuf/timestamp.proto";
+import "payorch/common/v1/common.proto";
+
+// ProcessorConnector is the one contract every processor adapter implements.
+// The connector gateway hosts many adapters behind this single service; the
+// payments core never speaks a processor's native API.
+//
+// Rules every implementation must honor:
+//   1. Every mutating call is idempotent on RequestContext.idempotency_key.
+//   2. A transport timeout or ambiguous answer returns outcome UNKNOWN, never DECLINED.
+//   3. Raw PANs never appear in requests or responses; only PaymentMethodRef tokens.
+//   4. Decline codes are mapped into the normalized taxonomy before returning.
+service ProcessorConnectorService {
+  // Describe returns the adapter's capabilities so the router can pick eligible MIDs.
+  rpc Describe(DescribeRequest) returns (DescribeResponse);
+  // Authorize places a hold (or an immediate sale when capture_now is set).
+  rpc Authorize(AuthorizeRequest) returns (AuthorizeResponse);
+  // Capture settles a prior authorization, in full or in part.
+  rpc Capture(CaptureRequest) returns (CaptureResponse);
+  // Void cancels an uncaptured authorization.
+  rpc Void(VoidRequest) returns (VoidResponse);
+  // Refund returns captured funds, in full or in part.
+  rpc Refund(RefundRequest) returns (RefundResponse);
+  // GetStatus asks the processor for the current state of a transaction. Used by the
+  // reconciler and after any UNKNOWN outcome.
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+  // Tokenize exchanges a one-time credential reference for a processor token.
+  rpc Tokenize(TokenizeRequest) returns (TokenizeResponse);
+  // VerifyWebhook checks a raw webhook's signature and normalizes its payload.
+  rpc VerifyWebhook(VerifyWebhookRequest) returns (VerifyWebhookResponse);
+  // CreateWalletSession performs the wallet handshake (merchant validation, payment data request,
+  // checkout session) and returns the payload the web SDK hands to the wallet.
+  rpc CreateWalletSession(CreateWalletSessionRequest) returns (CreateWalletSessionResponse);
+  // DecryptWalletToken handles what a wallet returned. For Apple Pay and Google Pay it either passes
+  // the encrypted token through to the processor (processor-token PCI option) or decrypts it inside
+  // the PCI zone (vault options) into a device PAN plus cryptogram, which becomes a network or
+  // processor token. For Amazon Pay and PayPal the payload is an order or charge-permission reference
+  // and nothing is decrypted. No PAN or DPAN leaves this call.
+  rpc DecryptWalletToken(DecryptWalletTokenRequest) returns (DecryptWalletTokenResponse);
+}
+
+// Outcome is the normalized result of a processor call.
+enum Outcome {
+  OUTCOME_UNSPECIFIED = 0;
+  OUTCOME_APPROVED = 1;
+  OUTCOME_DECLINED = 2;
+  // Processor requires customer authentication (3DS challenge, redirect).
+  OUTCOME_ACTION_REQUIRED = 3;
+  // Accepted for asynchronous processing (ACH, some local methods); final state arrives later.
+  OUTCOME_PENDING = 4;
+  // The call may or may not have taken effect. Caller must reconcile before retrying.
+  OUTCOME_UNKNOWN = 5;
+}
+
+// Capability flags advertised by an adapter.
+message Capabilities {
+  // Supported payment methods.
+  repeated payorch.common.v1.PaymentMethodType methods = 1;
+  // Supported card brands.
+  repeated payorch.common.v1.CardBrand card_brands = 2;
+  // Supported settlement currencies.
+  repeated string currencies = 3;
+  // Supports separate auth and capture.
+  bool auth_capture = 4;
+  // Supports partial capture.
+  bool partial_capture = 5;
+  // Supports partial refund.
+  bool partial_refund = 6;
+  // Supports unreferenced (blind) refunds.
+  bool unreferenced_refund = 7;
+  // Supports merchant-initiated transactions with stored credentials.
+  bool stored_credentials = 8;
+  // Supports Level 2 and Level 3 data.
+  bool level2_level3 = 9;
+  // Supports network tokens.
+  bool network_tokens = 10;
+  // Supports account updater.
+  bool account_updater = 11;
+  // Supports 3DS2.
+  bool three_ds2 = 12;
+  // Supports surcharge fields.
+  bool surcharging = 13;
+  // Supports incremental authorization.
+  bool incremental_auth = 14;
+  // Wallets this adapter can open sessions for and decrypt tokens from.
+  repeated WalletProvider wallets = 15;
+}
+
+// WalletProvider lists supported digital wallets.
+enum WalletProvider {
+  WALLET_PROVIDER_UNSPECIFIED = 0;
+  WALLET_PROVIDER_APPLE_PAY = 1;
+  WALLET_PROVIDER_GOOGLE_PAY = 2;
+  WALLET_PROVIDER_AMAZON_PAY = 3;
+  WALLET_PROVIDER_PAYPAL = 4;
+}
+
+// MerchantAccountRef identifies the tenant's own account at a processor.
+message MerchantAccountRef {
+  // Platform identifier of the merchant account (MID record).
+  string merchant_account_id = 1;
+  // Processor identifier, for example "proc_acme".
+  string processor_id = 2;
+  // Reference to credentials in the secrets store. Never the credentials themselves.
+  string credential_ref = 3;
+}
+
+// DescribeRequest asks for adapter metadata.
+message DescribeRequest {
+  // Processor identifier.
+  string processor_id = 1;
+}
+
+// DescribeResponse returns adapter metadata.
+message DescribeResponse {
+  // Processor identifier.
+  string processor_id = 1;
+  // Adapter version.
+  string adapter_version = 2;
+  // Capability flags.
+  Capabilities capabilities = 3;
+  // Acquirer or ISO grouping used to skip the same acquirer in a cascade.
+  string acquirer_group = 4;
+}
+
+// CredentialOnFile marks recurring and merchant-initiated transactions.
+message CredentialOnFile {
+  // Initiator of the transaction.
+  Initiator initiator = 1;
+  // Reason for a merchant-initiated transaction.
+  MitReason reason = 2;
+  // Network transaction id from the initial customer-initiated transaction.
+  string network_transaction_id = 3;
+
+  // Initiator of the transaction.
+  enum Initiator {
+    INITIATOR_UNSPECIFIED = 0;
+    INITIATOR_CUSTOMER = 1;
+    INITIATOR_MERCHANT = 2;
+  }
+
+  // Reason for a merchant-initiated transaction.
+  enum MitReason {
+    MIT_REASON_UNSPECIFIED = 0;
+    MIT_REASON_RECURRING = 1;
+    MIT_REASON_INSTALLMENT = 2;
+    MIT_REASON_UNSCHEDULED = 3;
+    MIT_REASON_RESUBMISSION = 4;
+    MIT_REASON_REAUTHORIZATION = 5;
+    MIT_REASON_DELAYED_CHARGE = 6;
+    MIT_REASON_NO_SHOW = 7;
+    MIT_REASON_INCREMENTAL = 8;
+  }
+}
+
+// Level2Level3 carries enhanced data for commercial cards.
+message Level2Level3 {
+  // Customer reference or PO number.
+  string customer_reference = 1;
+  // Tax amount.
+  payorch.common.v1.Money tax = 2;
+  // Destination postal code.
+  string destination_postal_code = 3;
+  // Line items for Level 3.
+  repeated LineItem line_items = 4;
+
+  // LineItem is one line of Level 3 data.
+  message LineItem {
+    // Item description.
+    string description = 1;
+    // Commodity code.
+    string commodity_code = 2;
+    // Quantity.
+    int64 quantity = 3;
+    // Unit cost.
+    payorch.common.v1.Money unit_cost = 4;
+    // Line total.
+    payorch.common.v1.Money total = 5;
+  }
+}
+
+// AuthorizeRequest places an authorization or a sale.
+message AuthorizeRequest {
+  // Request context including the idempotency key.
+  payorch.common.v1.RequestContext context = 1;
+  // Which of the tenant's merchant accounts to use. Chosen by the router.
+  MerchantAccountRef merchant_account = 2;
+  // Tokenized payment method.
+  payorch.common.v1.PaymentMethodRef payment_method = 3;
+  // Amount to authorize.
+  payorch.common.v1.Money amount = 4;
+  // Capture immediately.
+  bool capture_now = 5;
+  // Platform payment id, sent to the processor as the merchant reference.
+  string payment_id = 6;
+  // Soft descriptor shown on the statement.
+  string descriptor = 7;
+  // Stored credential flags for recurring and MIT.
+  CredentialOnFile credential_on_file = 8;
+  // Enhanced data.
+  Level2Level3 level2_level3 = 9;
+  // Surcharge included in amount, where permitted.
+  payorch.common.v1.Money surcharge = 10;
+  // 3DS authentication result reference, when authentication already happened.
+  string authentication_ref = 11;
+  // Billing postal code and country for AVS, where permitted outside the CDE.
+  string billing_postal_code = 12;
+  // ISO 3166-1 alpha-2 billing country.
+  string billing_country = 13;
+  // Processor-specific pass-through fields, validated by the adapter.
+  map<string, string> processor_metadata = 14;
+}
+
+// AuthorizeResponse is the normalized authorization result.
+message AuthorizeResponse {
+  // Normalized outcome.
+  Outcome outcome = 1;
+  // Processor's transaction reference.
+  string processor_transaction_id = 2;
+  // Authorization code when approved.
+  string auth_code = 3;
+  // Decline details when declined.
+  payorch.common.v1.Decline decline = 4;
+  // AVS result code, normalized to the ISO 8583 style letters.
+  string avs_result = 5;
+  // CVV result code.
+  string cvv_result = 6;
+  // Network transaction id to store for later MITs.
+  string network_transaction_id = 7;
+  // Action the customer must take when outcome is ACTION_REQUIRED.
+  CustomerAction action = 8;
+  // Processor timestamp.
+  google.protobuf.Timestamp processed_at = 9;
+  // Raw response snippet kept for audit, with sensitive fields removed by the adapter.
+  string raw_response = 10;
+}
+
+// CustomerAction describes a required step-up.
+message CustomerAction {
+  // Kind of action.
+  Kind kind = 1;
+  // Redirect URL for redirect flows.
+  string redirect_url = 2;
+  // Opaque payload for SDK-driven flows (3DS challenge data).
+  string payload = 3;
+
+  // Kind of action.
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_REDIRECT = 1;
+    KIND_THREE_DS_CHALLENGE = 2;
+    KIND_PRESENT_VOUCHER = 3;
+  }
+}
+
+// CaptureRequest settles an authorization.
+message CaptureRequest {
+  // Request context including the idempotency key.
+  payorch.common.v1.RequestContext context = 1;
+  // Merchant account the authorization was placed on. Captures never move accounts.
+  MerchantAccountRef merchant_account = 2;
+  // Processor reference of the authorization.
+  string processor_transaction_id = 3;
+  // Amount to capture; may be less than the authorized amount.
+  payorch.common.v1.Money amount = 4;
+  // True when no further captures will follow; false while more partial captures are expected.
+  bool final_capture = 5;
+}
+
+// CaptureResponse is the normalized capture result.
+message CaptureResponse {
+  // Normalized outcome.
+  Outcome outcome = 1;
+  // Processor reference of the capture.
+  string processor_transaction_id = 2;
+  // Decline details when declined.
+  payorch.common.v1.Decline decline = 3;
+  // Processor timestamp.
+  google.protobuf.Timestamp processed_at = 4;
+}
+
+// VoidRequest cancels an authorization.
+message VoidRequest {
+  // Request context including the idempotency key.
+  payorch.common.v1.RequestContext context = 1;
+  // Merchant account the authorization was placed on.
+  MerchantAccountRef merchant_account = 2;
+  // Processor reference of the authorization.
+  string processor_transaction_id = 3;
+}
+
+// VoidResponse is the normalized void result.
+message VoidResponse {
+  // Normalized outcome.
+  Outcome outcome = 1;
+  // Processor reference of the void.
+  string processor_transaction_id = 2;
+  // Decline details when declined.
+  payorch.common.v1.Decline decline = 3;
+  // Processor timestamp.
+  google.protobuf.Timestamp processed_at = 4;
+}
+
+// RefundRequest returns captured funds.
+message RefundRequest {
+  // Request context including the idempotency key.
+  payorch.common.v1.RequestContext context = 1;
+  // Merchant account the capture settled on. Refunds never move accounts.
+  MerchantAccountRef merchant_account = 2;
+  // Processor reference of the capture.
+  string processor_transaction_id = 3;
+  // Amount to refund; may be partial.
+  payorch.common.v1.Money amount = 4;
+  // Free text reason, stored for disputes.
+  string reason = 5;
+}
+
+// RefundResponse is the normalized refund result.
+message RefundResponse {
+  // Normalized outcome.
+  Outcome outcome = 1;
+  // Processor reference of the refund.
+  string processor_transaction_id = 2;
+  // Decline details when declined.
+  payorch.common.v1.Decline decline = 3;
+  // Processor timestamp.
+  google.protobuf.Timestamp processed_at = 4;
+}
+
+// GetStatusRequest asks the processor for the current state.
+message GetStatusRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Merchant account.
+  MerchantAccountRef merchant_account = 2;
+  // Processor reference, when known.
+  string processor_transaction_id = 3;
+  // Platform payment id, used when the processor reference was never received.
+  string payment_id = 4;
+}
+
+// GetStatusResponse is the processor's view of the transaction.
+message GetStatusResponse {
+  // Whether the processor knows this transaction at all.
+  bool found = 1;
+  // Processor reference.
+  string processor_transaction_id = 2;
+  // Current lifecycle state at the processor.
+  ProcessorState state = 3;
+  // Amount authorized.
+  payorch.common.v1.Money authorized = 4;
+  // Amount captured.
+  payorch.common.v1.Money captured = 5;
+  // Amount refunded.
+  payorch.common.v1.Money refunded = 6;
+  // Decline details when the processor recorded a decline.
+  payorch.common.v1.Decline decline = 7;
+  // Last update at the processor.
+  google.protobuf.Timestamp updated_at = 8;
+
+  // ProcessorState is the processor-side lifecycle.
+  enum ProcessorState {
+    PROCESSOR_STATE_UNSPECIFIED = 0;
+    PROCESSOR_STATE_AUTHORIZED = 1;
+    PROCESSOR_STATE_CAPTURED = 2;
+    PROCESSOR_STATE_VOIDED = 3;
+    PROCESSOR_STATE_REFUNDED = 4;
+    PROCESSOR_STATE_PARTIALLY_REFUNDED = 5;
+    PROCESSOR_STATE_DECLINED = 6;
+    PROCESSOR_STATE_PENDING = 7;
+    PROCESSOR_STATE_SETTLED = 8;
+    PROCESSOR_STATE_RETURNED = 9;
+    PROCESSOR_STATE_DISPUTED = 10;
+  }
+}
+
+// TokenizeRequest exchanges a one-time reference for a durable processor token.
+message TokenizeRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Merchant account the token will belong to.
+  MerchantAccountRef merchant_account = 2;
+  // One-time credential reference from hosted fields, a vault, or a network token provider.
+  // Never a raw PAN.
+  string credential_ref = 3;
+  // Where the credential reference was issued.
+  payorch.common.v1.TokenScope source_scope = 4;
+}
+
+// TokenizeResponse returns the processor token.
+message TokenizeResponse {
+  // Normalized outcome.
+  Outcome outcome = 1;
+  // Durable processor token.
+  payorch.common.v1.PaymentMethodRef payment_method = 2;
+  // Decline details when the processor refused.
+  payorch.common.v1.Decline decline = 3;
+}
+
+// VerifyWebhookRequest carries a raw inbound webhook.
+message VerifyWebhookRequest {
+  // Processor the webhook claims to come from.
+  string processor_id = 1;
+  // Raw HTTP headers.
+  map<string, string> headers = 2;
+  // Raw body bytes.
+  bytes body = 3;
+  // Reference to the signing secret.
+  string credential_ref = 4;
+}
+
+// VerifyWebhookResponse is the normalized webhook.
+message VerifyWebhookResponse {
+  // Signature verified and timestamp within tolerance.
+  bool valid = 1;
+  // Processor's own event id, used for deduplication.
+  string processor_event_id = 2;
+  // Normalized event kind.
+  WebhookKind kind = 3;
+  // Processor transaction reference the event is about.
+  string processor_transaction_id = 4;
+  // Current status after the event, where the kind implies one.
+  GetStatusResponse status = 5;
+  // Event time at the processor.
+  google.protobuf.Timestamp occurred_at = 6;
+
+  // WebhookKind is the normalized webhook event taxonomy.
+  enum WebhookKind {
+    WEBHOOK_KIND_UNSPECIFIED = 0;
+    WEBHOOK_KIND_PAYMENT_UPDATED = 1;
+    WEBHOOK_KIND_REFUND_UPDATED = 2;
+    WEBHOOK_KIND_DISPUTE_OPENED = 3;
+    WEBHOOK_KIND_DISPUTE_UPDATED = 4;
+    WEBHOOK_KIND_SETTLEMENT_POSTED = 5;
+    WEBHOOK_KIND_ACH_RETURN = 6;
+    WEBHOOK_KIND_ACH_NOC = 7;
+    WEBHOOK_KIND_ACCOUNT_UPDATER = 8;
+    WEBHOOK_KIND_UNHANDLED = 99;
+  }
+}
+
+// CreateWalletSessionRequest opens a wallet handshake.
+message CreateWalletSessionRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Merchant account the eventual charge will use.
+  MerchantAccountRef merchant_account = 2;
+  // Wallet.
+  WalletProvider provider = 3;
+  // Amount shown on the wallet sheet.
+  payorch.common.v1.Money amount = 4;
+  // Validated merchant domain (Apple Pay merchant validation).
+  string domain = 5;
+  // Return URL for redirect wallets.
+  string return_url = 6;
+  // Platform wallet session id.
+  string wallet_session_id = 7;
+}
+
+// CreateWalletSessionResponse carries the client payload.
+message CreateWalletSessionResponse {
+  // Normalized outcome.
+  Outcome outcome = 1;
+  // Opaque JSON payload for the web SDK.
+  string client_payload_json = 2;
+  // Session expiry.
+  google.protobuf.Timestamp expires_at = 3;
+  // Decline details when refused.
+  payorch.common.v1.Decline decline = 4;
+}
+
+// DecryptWalletTokenRequest carries the wallet's encrypted token.
+message DecryptWalletTokenRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Merchant account whose keys decrypt the token.
+  MerchantAccountRef merchant_account = 2;
+  // Wallet.
+  WalletProvider provider = 3;
+  // Encrypted token (Apple Pay, Google Pay) or order reference (Amazon Pay, PayPal), exactly as returned.
+  bytes wallet_payload = 4;
+}
+
+// DecryptWalletTokenResponse returns a tokenized payment method, never the PAN.
+message DecryptWalletTokenResponse {
+  // Normalized outcome.
+  Outcome outcome = 1;
+  // Payment method reference (network or processor token) plus card facts.
+  payorch.common.v1.PaymentMethodRef payment_method = 2;
+  // Cryptogram reference for the first authorization, when the wallet supplies one.
+  string cryptogram_ref = 3;
+  // Decline details when refused.
+  payorch.common.v1.Decline decline = 4;
+}

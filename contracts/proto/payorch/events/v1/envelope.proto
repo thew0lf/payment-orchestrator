@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package payorch.events.v1;
+
+import "google/protobuf/timestamp.proto";
+import "payorch/common/v1/common.proto";
+
+// EventEnvelope wraps every event written to the transactional outbox and
+// published to Kafka. The body is JSON validated against the schema in
+// contracts/events/<event_type>.json, so every language shares one definition
+// while the envelope stays strongly typed.
+message EventEnvelope {
+  // ULID, globally unique and time ordered. Consumers deduplicate on it.
+  string event_id = 1;
+  // Event type, for example "payment.authorized". Matches the JSON schema file name.
+  string event_type = 2;
+  // Schema version of the body, for example 1.
+  int32 schema_version = 3;
+  // Tenant scope.
+  payorch.common.v1.TenantRef tenant = 4;
+  // Aggregate type, for example "payment", "invoice", "payout".
+  string aggregate_type = 5;
+  // Aggregate id; also the Kafka partition key.
+  string aggregate_id = 6;
+  // Monotonic sequence within the aggregate, for ordering and gap detection.
+  int64 aggregate_sequence = 7;
+  // When the state change happened inside the producing transaction.
+  google.protobuf.Timestamp occurred_at = 8;
+  // Service that wrote the event, including language, for example "payments-core/kotlin".
+  string producer = 9;
+  // Idempotency key of the command that caused the event, when any.
+  string causation_key = 10;
+  // W3C traceparent of the originating request.
+  string traceparent = 11;
+  // Body as UTF-8 JSON.
+  bytes body_json = 12;
+}

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/notification/notification.sent.v1.json",
+  "title": "notification.sent",
+  "description": "A customer or operator notice was sent through a channel.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "notification_id",
+    "channel",
+    "template_id",
+    "recipient_kind",
+    "trigger_event_type"
+  ],
+  "properties": {
+    "notification_id": {
+      "type": "string"
+    },
+    "channel": {
+      "enum": [
+        "email",
+        "sms",
+        "chat_webhook",
+        "pager"
+      ]
+    },
+    "template_id": {
+      "type": "string"
+    },
+    "recipient_kind": {
+      "enum": [
+        "customer",
+        "payee",
+        "operator"
+      ]
+    },
+    "recipient_id": {
+      "type": "string"
+    },
+    "trigger_event_id": {
+      "type": "string"
+    },
+    "trigger_event_type": {
+      "type": "string"
+    },
+    "provider_message_id": {
+      "type": "string"
+    }
+  }
+}

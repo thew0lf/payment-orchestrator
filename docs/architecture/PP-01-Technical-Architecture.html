@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PP-01 · Technical Architecture · Payment Orchestrator</title>
+<link rel="stylesheet" href="../tooling/style.css">
+<style>
+  :root { --doc-code: "PP-01 · Technical Architecture"; }
+  @page { @top-left { content: "PP-01 · Technical Architecture"; } }
+  @page :first { @top-left { content: none; border: none; } @top-right { content: none; border: none; } @bottom-center { content: none; } }
+  .mono { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; }
+  .small { font-size: 8.6pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- ============================ COVER ============================ -->
+<div class="cover">
+  <div></div>
+  <div class="cv-mid">
+    <svg class="badge" viewBox="0 0 48 56" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M24 2 L44 10 V28 C44 41 34 50 24 54 C14 50 4 41 4 28 V10 Z" fill="none" stroke="#1e3a6e" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M15 27 L22 34 L34 19" fill="none" stroke="#2f5ea8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div class="series">P A Y M E N T &nbsp; O R C H E S T R A T O R</div>
+    <div class="rule"></div>
+    <h1>Technical Architecture</h1>
+    <div class="code">PP-01 · A polyglot, multi-tenant billing and payments platform</div>
+    <div class="tag">CONTRACT FIRST &nbsp;·&nbsp; CORRECT BY CONSTRUCTION &nbsp;·&nbsp; AI ASSISTED, HUMAN GOVERNED</div>
+    <div class="by">Payment Orchestrator · Reference implementation<br>Prepared by Guillermo (Bill) Cuevas · 2026-11-11</div>
+  </div>
+  <div class="cv-foot">Documentation series PP-01 through PP-05 · Vendor neutral · Apache-2.0</div>
+</div>
+
+<!-- ============================ TITLE ============================ -->
+<div class="pagetitle">
+  <h1>Payment Orchestrator: Technical Architecture</h1>
+  <div class="meta">Version 0.3.0 · Kotlin 2.4 · Go 1.27 · Python 3.14 · Rust · TypeScript · Spring Boot 4 · Temporal · AWS and GCP · PostgreSQL · MongoDB · Redis · Kafka</div>
+</div>
+
+<!-- ============================ 01 ============================ -->
+<section class="first">
+  <div class="eyebrow">SECTION 01</div>
+  <h2>Overview</h2>
+  <p class="lede">Fundamentals and contracts are the constant; the language is a choice. Payment Orchestrator is a multi-tenant billing and payments platform for SaaS products, marketplaces, subscription businesses and service companies. Each tenant brings its own merchant accounts and processor relationships; the platform orchestrates charges, recurring billing, collections, payouts, routing across the tenant's accounts, fraud scoring and reconciliation on top of them.</p>
+  <p>It is a reference implementation. The purpose is to show how a payments platform should be built in 2026: the parts that must be exactly right (money movement, state, idempotency, PCI boundaries) are made correct by construction, and the parts that benefit from the right tool are built in the language that fits them. One set of contracts holds the whole system together, and a shared test suite proves that every implementation honors them.</p>
+  <p>The platform is deliberately not a payment facilitator. Tenants own their merchant accounts. Routing exists to improve approval rates, control cost and survive processor outages across accounts a tenant legitimately holds; it never exists to split volume between accounts to hide a chargeback ratio, and the platform monitors ratios per tenant across all of its accounts for exactly that reason.</p>
+
+  <div class="callout keep">
+    <span class="t">Design principles</span>
+    <ul>
+      <li><b>Contracts are the constant.</b> OpenAPI, Protobuf and JSON Schema define every boundary. Code is generated from them, never the other way round.</li>
+      <li><b>Correct by construction.</b> Idempotency end to end, an explicit payment state machine with an UNKNOWN state, processor calls outside database transactions, a double-entry ledger with a transactional outbox, verified webhooks, an automated reconciler.</li>
+      <li><b>Polyglot by design.</b> Each service in the language that fits its problem; the payments core itself implemented three times against one contract so the architecture, not the language, is what is being judged.</li>
+      <li><b>AI assists, people and policy decide.</b> Models score, rank and draft. They never move money, they are versioned, and every one has a kill switch.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============================ 02 ============================ -->
+<section>
+  <div class="eyebrow">SECTION 02</div>
+  <h2>Why polyglot, and why now</h2>
+  <p>Platforms used to be built inside one framework because the cost of switching languages was high: every language meant another build system, another set of libraries to learn, another on-call rotation. That cost was real, and a single house language was the right answer for most teams for twenty years.</p>
+  <p>AI-assisted development changes the arithmetic. The expensive part of working in a second or third language was never the syntax; it was the long tail of idioms, library conventions and tooling. That tail is now largely handled by the assistant, which leaves the engineer's actual job: data structures, algorithms, systems design, concurrency, failure handling and the domain. Those fundamentals are the same in Kotlin, Go, Python, Rust and TypeScript. Within a few years engineers will not be tied to one language; they will deliver in whichever fits each problem, and shared contracts, tests and observability will keep that safe.</p>
+  <p>The payments industry already works this way at the top. The published engineering stacks of the large processors and money-movement companies commonly show JVM cores for money logic, Go at the edge, Python where the models live, and Rust where memory safety is not negotiable. This platform puts the whole pattern on one public codebase.</p>
+  <h3>What "polyglot" means here</h3>
+  <table>
+    <thead><tr><th style="width:22%">Level</th><th>Meaning</th><th style="width:34%">Evidence in the repository</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Across the system</td><td>Each service in the language that fits the problem.</td><td>Service map in Section 03</td></tr>
+      <tr><td class="lab">Within the core</td><td>The payments core implemented three times against one contract: Kotlin (primary), Go and TypeScript. All three pass the same contract tests and the same simulator runs.</td><td><span class="mono">services/payments-core/{kotlin,go,typescript}</span></td></tr>
+      <tr><td class="lab">Data</td><td>Each data shape in the store that fits it: PostgreSQL ledger, Redis hot state, Kafka events, a columnar store for analytics.</td><td>Section 11</td></tr>
+      <tr><td class="lab">Delivery</td><td>One AI-assisted workflow and one set of golden paths in every language; one CI matrix.</td><td><span class="mono">.github/workflows</span>, PP-04</td></tr>
+    </tbody>
+  </table>
+  <p>This is one system with a swappable core, not three parallel stacks. Three parallel stacks would triple the work and hide the architectural judgment; one system with a swappable core puts that judgment on display.</p>
+</section>
+
+<!-- ============================ 03 ============================ -->
+<section>
+  <div class="eyebrow">SECTION 03</div>
+  <h2>System shape and language map</h2>
+  <p>The shape is a modular payments core with a small number of services split out for a specific reason: risk (different runtime and release cadence), router and webhook ingester (hot path, burst traffic), the payout gateway (different providers, different failure modes, its own reconciliation cycle), and the PCI connector and vault zone (compliance boundary). Everything else lives in the core.</p>
+
+  <figure class="keep">
+    <svg viewBox="0 0 720 400" xmlns="http://www.w3.org/2000/svg" font-size="10">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1e3a6e"/></marker></defs>
+      <!-- clients -->
+      <rect x="20" y="20" width="150" height="46" rx="4" fill="#eef2f9"/><text x="95" y="39" text-anchor="middle" font-weight="600" fill="#1c2738">Tenant systems</text><text x="95" y="54" text-anchor="middle" fill="#6b7789">generated SDKs · webhooks</text>
+      <rect x="20" y="86" width="150" height="46" rx="4" fill="#eef2f9"/><text x="95" y="105" text-anchor="middle" font-weight="600" fill="#1c2738">Admin dashboard</text><text x="95" y="120" text-anchor="middle" fill="#6b7789">Next.js 16 · shadcn · TS</text>
+      <!-- core -->
+      <rect x="230" y="20" width="250" height="150" rx="4" fill="#fff" stroke-dasharray="4 3"/>
+      <text x="355" y="38" text-anchor="middle" font-weight="600" fill="#1e3a6e">PAYMENTS CORE · swappable</text>
+      <rect x="245" y="50" width="220" height="30" rx="3" fill="#eef2f9"/><text x="355" y="69" text-anchor="middle" fill="#1c2738">API · orchestrator · state machine</text>
+      <rect x="245" y="88" width="220" height="30" rx="3" fill="#eef2f9"/><text x="355" y="107" text-anchor="middle" fill="#1c2738">ledger · invoicing · subscriptions</text>
+      <rect x="245" y="126" width="68" height="30" rx="3" fill="#1e3a6e"/><text x="279" y="145" text-anchor="middle" fill="#fff" font-weight="600">Kotlin</text>
+      <rect x="321" y="126" width="68" height="30" rx="3" fill="#2f5ea8"/><text x="355" y="145" text-anchor="middle" fill="#fff" font-weight="600">Go</text>
+      <rect x="397" y="126" width="68" height="30" rx="3" fill="#6b7789"/><text x="431" y="145" text-anchor="middle" fill="#fff" font-weight="600">TypeScript</text>
+      <!-- temporal -->
+      <rect x="230" y="190" width="250" height="34" rx="4" fill="#fff"/><text x="355" y="206" text-anchor="middle" fill="#1c2738">Temporal</text><text x="355" y="218" text-anchor="middle" fill="#6b7789" font-size="8.5">payment · billing · reconciliation · payout workflows</text>
+      <!-- side services -->
+      <rect x="540" y="20" width="160" height="40" rx="4" fill="#fff"/><text x="620" y="36" text-anchor="middle" font-weight="600" fill="#1c2738">Router</text><text x="620" y="51" text-anchor="middle" fill="#6b7789">Go · Redis hot state</text>
+      <rect x="540" y="72" width="160" height="40" rx="4" fill="#fff"/><text x="620" y="88" text-anchor="middle" font-weight="600" fill="#1c2738">Risk scoring</text><text x="620" y="103" text-anchor="middle" fill="#6b7789">Python · FastAPI · LightGBM</text>
+      <rect x="540" y="124" width="160" height="40" rx="4" fill="#fff"/><text x="620" y="140" text-anchor="middle" font-weight="600" fill="#1c2738">Webhook ingester</text><text x="620" y="155" text-anchor="middle" fill="#6b7789">Go</text>
+      <rect x="540" y="176" width="160" height="40" rx="4" fill="#fff"/><text x="620" y="192" text-anchor="middle" font-weight="600" fill="#1c2738">Payout gateway</text><text x="620" y="207" text-anchor="middle" fill="#6b7789">Kotlin · coroutines</text>
+      <!-- pci zone -->
+      <rect x="230" y="250" width="470" height="80" rx="4" fill="#f8fafc" stroke-dasharray="6 3"/>
+      <text x="245" y="266" font-weight="600" fill="#2f5ea8" letter-spacing="1.5">PCI ZONE · isolated network · mTLS only</text>
+      <rect x="245" y="276" width="215" height="44" rx="3" fill="#fff"/><text x="352" y="293" text-anchor="middle" font-weight="600" fill="#1c2738">Connector gateway</text><text x="352" y="308" text-anchor="middle" fill="#6b7789">Go · one adapter per processor</text>
+      <rect x="475" y="276" width="215" height="44" rx="3" fill="#fff"/><text x="582" y="293" text-anchor="middle" font-weight="600" fill="#1c2738">Token vault (optional)</text><text x="582" y="308" text-anchor="middle" fill="#6b7789">Rust · Axum · tonic · HSM/KMS</text>
+      <!-- data -->
+      <rect x="20" y="350" width="680" height="34" rx="4" fill="#eef2f9"/><text x="360" y="371" text-anchor="middle" fill="#1c2738">PostgreSQL (ledger, state) · MongoDB (config, rules, documents) · Redis (hot state) · Kafka + Debezium outbox · BigQuery</text>
+      <!-- arrows -->
+      <line x1="170" y1="43" x2="230" y2="60" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar)"/>
+      <line x1="170" y1="109" x2="230" y2="95" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar)"/>
+      <line x1="480" y1="60" x2="540" y2="40" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar)"/>
+      <line x1="480" y1="80" x2="540" y2="92" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar)"/>
+      <line x1="540" y1="144" x2="480" y2="120" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar)"/>
+      <line x1="480" y1="150" x2="540" y2="196" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar)"/>
+      <line x1="355" y1="170" x2="355" y2="190" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar)"/>
+      <line x1="260" y1="170" x2="300" y2="276" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar)"/>
+      <line x1="460" y1="298" x2="475" y2="298" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar)" marker-start="url(#ar)"/>
+      <path d="M230 110 C 215 100, 190 90, 172 56" fill="none" stroke="#7b8798" stroke-width="1" stroke-dasharray="3 3" marker-end="url(#ar)"/>
+      <text x="176" y="84" fill="#7b8798" font-size="7.5">webhooks</text>
+    </svg>
+    <figcaption>Figure 1 · Service map with language assignments. Only the connector gateway and the vault sit inside the PCI zone.</figcaption>
+  </figure>
+
+  <table>
+    <thead><tr><th>Service</th><th>Language and runtime</th><th>Why this language</th><th>Alternate</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Payments core</td><td>Kotlin 2.4 · Spring Boot 4 · Java 25</td><td>Sealed hierarchies make the payment state machine and decline taxonomy exhaustive at compile time; mature decimal arithmetic; the JVM payments ecosystem (Temporal, Kafka, Debezium, Testcontainers); a Kotlin 2.2+ baseline in Spring Framework 7 and Spring Boot 4.</td><td>Go · TypeScript (NestJS)</td></tr>
+      <tr><td class="lab">Connector gateway</td><td>Go 1.27 · connect-go</td><td>I/O-bound fan-out to processors; small static binaries for the PCI zone; one language for the whole edge.</td><td>Kotlin</td></tr>
+      <tr><td class="lab">Router</td><td>Go · Redis</td><td>Hot path; deterministic latency; trivially load tested.</td><td>Kotlin</td></tr>
+      <tr><td class="lab">Webhook ingester</td><td>Go</td><td>Signature verification and deduplication under burst traffic.</td><td></td></tr>
+      <tr><td class="lab">Risk scoring</td><td>Python 3.14 · FastAPI · LightGBM · ONNX</td><td>Where the models and the people who train them live. ONNX export lets another runtime score the same model later.</td><td>Rust (Axum, ort)</td></tr>
+      <tr><td class="lab">Token vault</td><td>Rust · Axum · tonic · RustCrypto</td><td>Memory safety where PANs live. The one place Rust is the obvious answer.</td><td></td></tr>
+      <tr><td class="lab">Payout gateway</td><td>Kotlin · coroutines</td><td>Same adapter pattern as connectors; gives the JVM half of the system depth.</td><td>Go</td></tr>
+      <tr><td class="lab">Admin dashboard</td><td>TypeScript strict · Next.js 16 · React 19 · shadcn/ui · TanStack</td><td>Calls the core's OpenAPI directly; the Next.js server is the only BFF (session, aggregation, no business logic). One build runs against any core.</td><td></td></tr>
+      <tr><td class="lab">SDK and checkout</td><td>TypeScript, generated clients in every language</td><td>Hosted-fields checkout component so card data never touches a tenant page.</td><td></td></tr>
+      <tr><td class="lab">Simulators</td><td>Go</td><td>Processor, ACH and payout simulators with scripted failures, used by every contract-test run.</td><td>Python</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Java 21 with Spring Boot 3 was the original plan. Spring Boot 3.5's open-source support ended in June 2026 and Spring Boot 4 moved the portfolio to a Kotlin 2 baseline, so the JVM core moved to Kotlin on Java 25. Toolchain versions are pinned once, in <span class="mono">.mise.toml</span>.</p>
+</section>
+
+<!-- ============================ 04 ============================ -->
+<section>
+  <div class="eyebrow">SECTION 04</div>
+  <h2>Contracts first</h2>
+  <p>Three contract families live in <span class="mono">contracts/</span> and are the only things a service in one language needs to know about a service in another.</p>
+  <table>
+    <thead><tr><th style="width:18%">Family</th><th style="width:22%">Format</th><th>Governs</th><th style="width:26%">Verified by</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Public API</td><td>OpenAPI 3.1 on an AIP profile</td><td>Payments, customers, payment methods and wallet sessions, plans and subscriptions, invoices, disputes, payees and payouts with batches, banking calendar, merchant accounts, routing, webhooks, alert groups, event feed. 111 operations generated from one resource model.</td><td>Schemathesis against all three cores; Redocly lint; breaking-change diff in CI</td></tr>
+      <tr><td class="lab">Internal services</td><td>Protobuf 3 · Buf</td><td>ProcessorConnector (with wallet sessions), Router, RiskScoring, TokenVault, PayoutConnector (with remittance and batches), BankingCalendar, Notification, and the event envelope.</td><td><span class="mono">buf lint</span>, <span class="mono">buf breaking</span>, gRPC conformance suite</td></tr>
+      <tr><td class="lab">Events</td><td>JSON Schema 2020-12</td><td>65 event bodies across payment, refund, dispute, ACH, settlement, subscription, invoice, payee, payout, wallet, webhook, notification, rule, ledger, routing, tenant and merchant account aggregates.</td><td>Producers validate before the outbox write; consumers validate on read; catalog consistency check</td></tr>
+    </tbody>
+  </table>
+
+  <figure class="keep">
+    <svg viewBox="0 0 720 150" xmlns="http://www.w3.org/2000/svg" font-size="10">
+      <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1e3a6e"/></marker></defs>
+      <rect x="10" y="40" width="150" height="60" rx="4" fill="#eef2f9"/><text x="85" y="60" text-anchor="middle" font-weight="600" fill="#1c2738">contracts/</text><text x="85" y="75" text-anchor="middle" fill="#6b7789" font-size="8.5">OpenAPI · Buf</text><text x="85" y="88" text-anchor="middle" fill="#6b7789" font-size="8.5">JSON Schema</text>
+      <rect x="200" y="20" width="140" height="40" rx="4" fill="#fff"/><text x="270" y="44" text-anchor="middle" fill="#1c2738">buf generate</text>
+      <rect x="200" y="80" width="140" height="40" rx="4" fill="#fff"/><text x="270" y="104" text-anchor="middle" fill="#1c2738">openapi-typescript</text>
+      <rect x="390" y="20" width="140" height="40" rx="4" fill="#fff"/><text x="460" y="37" text-anchor="middle" fill="#1c2738">stubs in Kotlin, Go,</text><text x="460" y="51" text-anchor="middle" fill="#1c2738">Python, Rust, TS</text>
+      <rect x="390" y="80" width="140" height="40" rx="4" fill="#fff"/><text x="460" y="97" text-anchor="middle" fill="#1c2738">SDK · dashboard</text><text x="460" y="111" text-anchor="middle" fill="#1c2738">client</text>
+      <rect x="580" y="40" width="120" height="60" rx="4" fill="#1e3a6e"/><text x="640" y="63" text-anchor="middle" fill="#fff" font-weight="600">Contract tests</text><text x="640" y="80" text-anchor="middle" fill="#dfe6f2">one suite, every core</text>
+      <line x1="160" y1="60" x2="200" y2="40" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar2)"/>
+      <line x1="160" y1="80" x2="200" y2="100" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar2)"/>
+      <line x1="340" y1="40" x2="390" y2="40" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar2)"/>
+      <line x1="340" y1="100" x2="390" y2="100" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar2)"/>
+      <line x1="530" y1="40" x2="580" y2="60" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar2)"/>
+      <line x1="530" y1="100" x2="580" y2="80" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar2)"/>
+      <path d="M640 100 C640 135 85 135 85 100" fill="none" stroke="#7b8798" stroke-width="1" stroke-dasharray="3 3" marker-end="url(#ar2)"/>
+      <text x="360" y="140" text-anchor="middle" fill="#7b8798" font-size="8.5">a failing contract test blocks the merge; the contract changes first, then the code</text>
+    </svg>
+    <figcaption>Figure 2 · Contract pipeline. Code is generated from contracts; the same test suite runs against every implementation.</figcaption>
+  </figure>
+
+  <h3>Rules every contract enforces</h3>
+  <ul>
+    <li>Money is an integer in minor units plus an ISO 4217 code. No floating point anywhere.</li>
+    <li>Every mutating call carries an idempotency key. The same key with the same body replays the original result; a different body is rejected.</li>
+    <li>A processor timeout or ambiguous answer is <span class="mono">UNKNOWN</span>, never a decline.</li>
+    <li>A raw card number appears in exactly one contract, the vault's, and that contract is reachable only inside the PCI zone. Bank account numbers never enter the platform at all; they arrive as hosted-field or verification-provider references.</li>
+    <li>Decline codes are normalized to one taxonomy before leaving a connector; the raw code travels alongside for audit and tuning.</li>
+    <li>Refunds, voids and rebills stay on the merchant account that approved the original payment.</li>
+  </ul>
+
+  <h3 style="break-before: page">The public API profile</h3>
+  <p>The public API follows Google's API Improvement Proposals as a profile, with every deviation recorded on the element it affects. The reason is not fashion: a published, well-argued style means a tenant's engineer already knows how list, filter, paging, partial update and custom actions behave before reading a single endpoint, and the generated SDKs read the same in every language.</p>
+  <table>
+    <thead><tr><th style="width:22%">Convention</th><th>Behavior</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Resources</td><td>Plural camelCase collections: <span class="mono">/payments</span>, <span class="mono">/paymentMethods</span>, <span class="mono">/merchantAccounts</span>. Standard methods list, get, create, update (PATCH with <span class="mono">updateMask</span> and <span class="mono">If-Match</span>), delete only where declared.</td></tr>
+      <tr><td class="lab">Custom methods</td><td>Colon suffix: <span class="mono">POST /payments/{id}:capture</span>, <span class="mono">:void</span>, <span class="mono">:refund</span>; <span class="mono">GET /{collection}:describe</span> reports the fields and operations this caller may use; <span class="mono">:fieldValues</span> returns distinct values for filters; <span class="mono">POST :search</span> carries free text in the body, never in a URL.</td></tr>
+      <tr><td class="lab">List</td><td><span class="mono">filter</span> is an RFC 7644 (SCIM) subset compiled to an AST against per-field allow lists; <span class="mono">orderBy</span>, <span class="mono">fields</span>, <span class="mono">pageSize</span>; page tokens are opaque, AES-GCM encrypted, expire after 24 hours and are bound to the other parameters and the caller's scope. The envelope key is the plural noun with <span class="mono">nextPageToken</span> and <span class="mono">totalSize</span>.</td></tr>
+      <tr><td class="lab">Idempotency</td><td>A <span class="mono">requestId</span> (UUID4) on every state-changing method, required on create and on custom methods without <span class="mono">If-Match</span>. Same id with a different request is 422; a concurrent duplicate is 409; a replay re-reads the resource and sets <span class="mono">Idempotency-Replayed</span>. Receipts live 24 hours in the same transaction as the write.</td></tr>
+      <tr><td class="lab">Errors and audit</td><td>RFC 9457 problem details with stable <span class="mono">urn:payorch:problem:</span> types; unknown and hidden fields produce the same 400 so field existence cannot be probed; one audit record per request carrying subject, scope, outcome, policy version and field names, never values.</td></tr>
+      <tr><td class="lab">Field policy</td><td>What a caller may read, filter, sort, search and write is declarative policy per role, compiled in CI and reported by <span class="mono">:describe</span>; the dashboard requests the intersection of its columns and the caller's released set. Permission codes govern actions; field policy governs shape.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============================ 05 ============================ -->
+<section>
+  <div class="eyebrow">SECTION 05</div>
+  <h2>The payments core</h2>
+  <p>The core owns the public API, the payment orchestrator, the state machine, the ledger, subscriptions and invoicing. It is the one service built three times. Each implementation is a thin shell around the same design: the contract defines the surface, Temporal owns the long-running flows, PostgreSQL owns the truth.</p>
+
+  <h3>Payment state machine</h3>
+  <figure class="keep">
+    <svg viewBox="0 0 720 250" xmlns="http://www.w3.org/2000/svg" font-size="9.5">
+      <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1e3a6e"/></marker></defs>
+      <g font-weight="600" fill="#1c2738" text-anchor="middle">
+        <rect x="10" y="100" width="76" height="30" rx="15" fill="#eef2f9"/><text x="48" y="119">created</text>
+        <rect x="112" y="100" width="90" height="30" rx="15" fill="#eef2f9"/><text x="157" y="119">risk_review</text>
+        <rect x="228" y="100" width="90" height="30" rx="15" fill="#eef2f9"/><text x="273" y="119">authorizing</text>
+        <rect x="344" y="100" width="90" height="30" rx="15" fill="#eef2f9"/><text x="389" y="119">authorized</text>
+        <rect x="460" y="100" width="84" height="30" rx="15" fill="#1e3a6e"/><text x="502" y="119" fill="#fff">captured</text>
+        <rect x="570" y="100" width="140" height="30" rx="15" fill="#eef2f9"/><text x="640" y="119">partially_refunded</text>
+        <rect x="570" y="40" width="140" height="30" rx="15" fill="#eef2f9"/><text x="640" y="59">refunded</text>
+        <rect x="218" y="20" width="110" height="30" rx="15" fill="#fff"/><text x="273" y="39">requires_action</text>
+        <rect x="344" y="20" width="90" height="30" rx="15" fill="#fff"/><text x="389" y="39">pending</text>
+        <rect x="344" y="190" width="90" height="30" rx="15" fill="#fff"/><text x="389" y="209">voided</text>
+        <rect x="112" y="190" width="90" height="30" rx="15" fill="#fff"/><text x="157" y="209">declined</text>
+        <rect x="10" y="190" width="76" height="30" rx="15" fill="#fff"/><text x="48" y="209">failed</text>
+        <rect x="228" y="190" width="90" height="30" rx="15" fill="#fff" class="em"/><text x="273" y="209">UNKNOWN</text>
+      </g>
+      <g stroke="#1e3a6e" stroke-width="1.2" fill="none" marker-end="url(#ar3)">
+        <line x1="86" y1="115" x2="112" y2="115"/><line x1="202" y1="115" x2="228" y2="115"/><line x1="318" y1="115" x2="344" y2="115"/><line x1="434" y1="115" x2="460" y2="115"/>
+        <line x1="544" y1="115" x2="570" y2="115"/>
+        <line x1="530" y1="100" x2="580" y2="70"/>
+        <line x1="640" y1="100" x2="640" y2="70"/>
+        <line x1="273" y1="100" x2="273" y2="50"/><line x1="328" y1="35" x2="344" y2="35"/>
+        <line x1="389" y1="50" x2="389" y2="100"/>
+        <line x1="318" y1="100" x2="360" y2="50"/>
+        <line x1="420" y1="50" x2="480" y2="100"/>
+        <line x1="389" y1="130" x2="389" y2="190"/>
+        <line x1="250" y1="130" x2="190" y2="190"/>
+        <line x1="157" y1="130" x2="157" y2="190"/>
+        <line x1="48" y1="130" x2="48" y2="190"/>
+        <line x1="273" y1="130" x2="273" y2="190"/>
+      </g>
+      <g stroke="#7b8798" stroke-width="1" fill="none" stroke-dasharray="3 3" marker-end="url(#ar3)">
+        <line x1="228" y1="205" x2="202" y2="205"/>
+        <path d="M318 205 C 420 240, 500 200, 502 130"/>
+      </g>
+      <text x="56" y="160" fill="#7b8798" font-size="8" text-anchor="start">router blocked,</text><text x="56" y="170" fill="#7b8798" font-size="8" text-anchor="start">no eligible account</text>
+      <text x="165" y="165" fill="#7b8798" font-size="8" text-anchor="start">risk decline</text>
+      <text x="470" y="30" fill="#7b8798" font-size="8" text-anchor="start">async methods (ACH, local)</text><text x="470" y="40" fill="#7b8798" font-size="8" text-anchor="start">settle later</text>
+      <text x="400" y="243" fill="#7b8798" font-size="8.5" text-anchor="middle">dashed: the reconciler resolves UNKNOWN to declined or captured from processor status or a settlement file; nothing re-authorizes</text>
+    </svg>
+    <figcaption>Figure 3 · Payment states. Transitions are enforced inside the aggregate; an illegal transition is an error, not a silent correction.</figcaption>
+  </figure>
+
+  <p><b>UNKNOWN is a first-class state.</b> When a processor call times out or returns an ambiguous answer, the payment moves to <span class="mono">UNKNOWN</span> and the reconciler owns it. The platform never re-authorizes from <span class="mono">UNKNOWN</span>; the only exits are the processor's status API, a settlement file, a verified webhook or an operator decision. Retrying an ambiguous call is one of the most common sources of double charges in payment systems, and it is designed out rather than handled. <span class="mono">failed</span> is the terminal state for a payment that never reached a processor: a router block, no eligible merchant account, or a validation failure after creation.</p>
+
+  <h3>Idempotency end to end</h3>
+  <p>Every state-changing API call carries a <span class="mono">requestId</span> (Section 04). The fast path is a Redis <span class="mono">SET NX</span> keyed on principal, method, target and request id; the durable path is a receipt row written in the same transaction as the resource, unique on the scoped key, with a fingerprint of the semantic inputs. A replay with the same fingerprint re-reads the resource and returns it with <span class="mono">Idempotency-Replayed: true</span>; a different fingerprint is 422; a concurrent duplicate is 409. Each processor attempt carries its own key derived from the payment id and attempt number, sent as the processor's merchant reference, so a retried attempt is a retry at the processor too, not a second charge, and a cascade hop never collides with the hop before it.</p>
+
+  <h3>Processor calls outside transactions</h3>
+  <p>No database transaction is open while a processor is being called. The orchestrator writes "authorizing" and commits, calls the connector with a timeout, then writes the outcome in a second transaction. If the process dies between the two, the payment is in <span class="mono">authorizing</span> with a known key, and the Temporal workflow resumes by asking the processor what happened.</p>
+
+  <h3>Double-entry ledger and outbox</h3>
+  <p>Every money movement posts a balanced journal entry: processor receivable, tenant clearing, fees, reserves, refunds, disputes, payouts. Lines sum to zero in every currency. The entry and its <span class="mono">ledger.entry_posted</span> event are written in the same transaction to an outbox table; Debezium publishes the outbox to Kafka, so an event exists if and only if the state change committed.</p>
+
+  <h3>Durable workflows</h3>
+  <p>Payment orchestration, subscription billing, dunning, ACH lifecycle, reconciliation and payouts are Temporal workflows from day one. Temporal has SDKs for Java (used from Kotlin), Go, Python, TypeScript and, since September 2026, Rust, which is what makes a swappable core credible: the workflow definition and its activities are implemented per language, the history and semantics are the same. Workflows carry no business state of their own; they drive the aggregate through the state machine above and the aggregate stays the truth. The reconciler is itself a workflow: it polls processor status for every <span class="mono">UNKNOWN</span> and <span class="mono">pending</span> payment, ingests settlement files, and parks anything it cannot resolve in an exceptions queue for an operator.</p>
+
+  <h3>Settlement is a first-class concept</h3>
+  <p>Every money movement, card or bank, carries <span class="mono">expectedSettlementAt</span>, <span class="mono">settledAt</span> and, for ACH debits, <span class="mono">clearedAt</span>. The dates come from one place, the banking calendar service: bank holidays per country, cutoffs per rail and per provider, and return windows per SEC code. Nothing else in the platform computes a settlement date. The calendar is what lets an invoice say "funds expected Thursday" instead of "processing", lets a payout quote show a cutoff time, and gives the reconciler a date to reconcile against. When the expected date passes without confirmation the platform raises <span class="mono">settlement.delayed</span> and the tenant's alert groups hear about it before the tenant's customer does.</p>
+</section>
+
+<!-- ============================ 06 ============================ -->
+<section>
+  <div class="eyebrow">SECTION 06</div>
+  <h2>The connector layer as a product</h2>
+  <p>The connector gateway hosts one adapter per processor behind a single Protobuf contract: <span class="mono">Describe, Authorize, Capture, Void, Refund, GetStatus, Tokenize, VerifyWebhook</span>. The core never speaks a processor's native API. A processor is onboarded or retired by configuration plus an adapter, with no change to the core.</p>
+  <ul>
+    <li><b>Capability flags</b> (auth and capture, partial refunds, network tokens, 3DS2, Level 2/3, account updater, surcharging) let the router pick eligible accounts and let the core refuse operations an account cannot perform before calling it.</li>
+    <li><b>Normalized decline taxonomy</b> with category (soft, hard, technical), code, retry advice and the raw processor response. Cascades, salvage ladders and reports all key off the normalized code.</li>
+    <li><b>Contract tests against sandboxes and simulators.</b> Every adapter passes the same conformance suite. Simulators script timeouts, partial failures, duplicate webhooks and out-of-order status to prove the UNKNOWN path works.</li>
+    <li><b>Payment methods beyond cards</b> behind the same contract: ACH/eCheck, PayPal, Apple Pay and Google Pay tokens, and local methods such as boleto, iDEAL and bank redirects.</li>
+    <li><b>Webhook verification</b> is an adapter responsibility: signature, timestamp tolerance, processor event id for deduplication, then a normalized event kind. The Go ingester calls it and never trusts a payload the adapter has not verified.</li>
+  </ul>
+</section>
+
+<!-- ============================ 07 ============================ -->
+<section>
+  <div class="eyebrow">SECTION 07</div>
+  <h2>Routing: the multi-merchant load balancer</h2>
+  <p>A tenant (and each brand or company under it) holds a pool of merchant accounts across processors. The router picks one per attempt and returns the cascade to use if that attempt soft-declines. It is a modernized version of a load balancer the author built and ran in production; the data model and rules are the same, the implementation is new.</p>
+
+  <figure class="keep">
+    <svg viewBox="0 0 720 175" xmlns="http://www.w3.org/2000/svg" font-size="9.5">
+      <defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1e3a6e"/></marker></defs>
+      <g text-anchor="middle" fill="#1c2738">
+        <rect x="10" y="30" width="105" height="56" rx="4" fill="#eef2f9"/><text x="62" y="52" font-weight="600">1 · Risk checks</text><text x="62" y="67" fill="#6b7789" font-size="8.5">dup · blacklists ·</text><text x="62" y="79" fill="#6b7789" font-size="8.5">velocity · limits</text>
+        <rect x="135" y="30" width="105" height="56" rx="4" fill="#eef2f9"/><text x="187" y="52" font-weight="600">2 · Pick config</text><text x="187" y="67" fill="#6b7789" font-size="8.5">forced · rules ·</text><text x="187" y="79" fill="#6b7789" font-size="8.5">default</text>
+        <rect x="260" y="30" width="105" height="56" rx="4" fill="#eef2f9"/><text x="312" y="52" font-weight="600">3 · Eligibility</text><text x="312" y="67" fill="#6b7789" font-size="8.5">caps · brand · currency ·</text><text x="312" y="79" fill="#6b7789" font-size="8.5">circuit · capability</text>
+        <rect x="385" y="30" width="105" height="56" rx="4" fill="#eef2f9"/><text x="437" y="52" font-weight="600">4 · Weighting</text><text x="437" y="67" fill="#6b7789" font-size="8.5">weight · cost ·</text><text x="437" y="79" fill="#6b7789" font-size="8.5">approval rate</text>
+        <rect x="510" y="30" width="105" height="56" rx="4" fill="#eef2f9"/><text x="562" y="52" font-weight="600">5 · Select</text><text x="562" y="67" fill="#6b7789" font-size="8.5">sticky · avoid last</text><text x="562" y="79" fill="#6b7789" font-size="8.5">decline · original MID</text>
+        <rect x="635" y="30" width="75" height="56" rx="4" fill="#1e3a6e"/><text x="672" y="52" font-weight="600" fill="#fff">6 · Snapshot</text><text x="672" y="67" fill="#dfe6f2" font-size="8.5">config +</text><text x="672" y="79" fill="#dfe6f2" font-size="8.5">cascade</text>
+      </g>
+      <g stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar4)"><line x1="115" y1="58" x2="135" y2="58"/><line x1="240" y1="58" x2="260" y2="58"/><line x1="365" y1="58" x2="385" y2="58"/><line x1="490" y1="58" x2="510" y2="58"/><line x1="615" y1="58" x2="635" y2="58"/></g>
+      <rect x="135" y="112" width="480" height="40" rx="4" fill="#fff" stroke-dasharray="4 3"/>
+      <text x="375" y="129" text-anchor="middle" fill="#1c2738" font-weight="600">Soft decline cascade</text>
+      <text x="375" y="144" text-anchor="middle" fill="#6b7789" font-size="8.5">next candidate · skip same acquirer · max hops · hard decline stops · named failover pool · outcome fed back to step 4</text>
+      <path d="M672 86 C672 105 400 100 375 112" fill="none" stroke="#7b8798" stroke-width="1" stroke-dasharray="3 3" marker-end="url(#ar4)"/>
+      <path d="M375 112 C 375 100, 437 100, 437 86" fill="none" stroke="#7b8798" stroke-width="1" stroke-dasharray="3 3" marker-end="url(#ar4)"/>
+    </svg>
+    <figcaption>Figure 4 · Routing decision. Every decision is stored with the config snapshot it was made under.</figcaption>
+  </figure>
+
+  <table>
+    <thead><tr><th style="width:24%">Capability</th><th>Behavior</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Tenant hierarchy</td><td>Tenant, then brands or companies, each with its own pool of merchant accounts (MIDs) across processors.</td></tr>
+      <tr><td class="lab">Named configs</td><td>Weights per MID, priority order, data-driven rule switching (no code evaluated), forced config by name, immutable versions. The config as evaluated is cloned onto every transaction.</td></tr>
+      <tr><td class="lab">Per-MID caps</td><td>Min and max charge; daily, monthly, trial daily, rebill daily and monthly, reattempt daily; international percentage; card-brand enable and disable. Volume counts approved transactions; alerts at 50, 70, 80 and 90 percent.</td></tr>
+      <tr><td class="lab">Selection</td><td>Weighted pick across eligible MIDs; sticky sessions (same customer, card and amount in a window reuse the MID); avoid the MID that last declined this card; cost- and approval-rate-aware weights; platform-wide processor health and circuit breakers.</td></tr>
+      <tr><td class="lab">Cascade</td><td>Soft declines cascade to the next candidate or a named failover pool with a max hop count, skipping the same acquirer or ISO. Hard declines stop the cascade. Technical failures go to UNKNOWN and reconcile before any retry.</td></tr>
+      <tr><td class="lab">Continuity</td><td>Rebills carry a continuity level and stay on the original MID unless it fails. Salvage ladders (step-down discounts, reschedule rules) are configured per tenant; an optional decline-recovery provider sits behind the same connector contract.</td></tr>
+      <tr><td class="lab">Guardrails</td><td>Routing only across the tenant's own accounts. Chargeback ratios monitored per tenant across all its accounts. Redundancy is legitimate; splitting volume to hide ratios is prohibited by design and by policy.</td></tr>
+      <tr><td class="lab">Reporting</td><td>Decision history, MID management, approval and decline reports by config, MID and attempt. All derived from the event stream, not from the hot path.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============================ 08 ============================ -->
+<section>
+  <div class="eyebrow">SECTION 08</div>
+  <h2>Risk scoring</h2>
+  <p>The risk service runs before routing and answers inside 100 ms: rules first, then a versioned gradient-boosted model, then a decision of approve, review, step-up or decline with the rules that fired and the top feature contributions logged. The core may override the advice by tenant policy; the service never blocks money on its own.</p>
+  <ul>
+    <li>Features are hashed emails, card fingerprints, BIN, IP, device fingerprint, velocity over rolling windows, and tenant-supplied signals. No PAN ever reaches the model.</li>
+    <li>Every model is versioned and every score records the version. A kill switch drops to rules only; the response says so.</li>
+    <li>Labels flow back from chargebacks, fraud reports and suspicious refunds through <span class="mono">ReportLabel</span>, so training data is a by-product of operation.</li>
+    <li>Python is the right home for this service because it is where the models and the people who train them live. ONNX export means a Rust or Go scorer can run the same model at the edge later without a rewrite.</li>
+  </ul>
+</section>
+
+<!-- ============================ 09 ============================ -->
+<section>
+  <div class="eyebrow">SECTION 09</div>
+  <h2>Billing, ACH and payouts</h2>
+  <h3>Subscriptions and invoices</h3>
+  <p>Subscriptions, invoices, card-on-file autopay with account updater, compliant surcharging (card-brand rules and state law checked by the core), Level 2/3 data where networks still reward it, decline-aware dunning and time-zone-aware schedules. Billing runs as Temporal workflows: a scheduler tick starts a rebill workflow, the workflow drives the invoice through collection and dunning, and a salvage ladder is just a sequence of timers and activities the tenant configured.</p>
+
+  <h3>ACH is its own lifecycle</h3>
+  <figure class="keep">
+    <svg viewBox="0 0 720 150" xmlns="http://www.w3.org/2000/svg" font-size="9.5">
+      <defs><marker id="ar5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1e3a6e"/></marker></defs>
+      <g text-anchor="middle" font-weight="600" fill="#1c2738">
+        <rect x="10" y="40" width="100" height="30" rx="15" fill="#eef2f9"/><text x="60" y="59">PENDING</text>
+        <rect x="150" y="40" width="100" height="30" rx="15" fill="#eef2f9"/><text x="200" y="59">SUBMITTED</text>
+        <rect x="290" y="40" width="100" height="30" rx="15" fill="#eef2f9"/><text x="340" y="59">SETTLED</text>
+        <rect x="430" y="40" width="100" height="30" rx="15" fill="#1e3a6e"/><text x="480" y="59" fill="#fff">CLEARED</text>
+        <rect x="290" y="100" width="100" height="30" rx="15" fill="#fff"/><text x="340" y="119">RETURNED</text>
+        <rect x="580" y="40" width="130" height="30" rx="4" fill="#fff"/><text x="645" y="59">invoice: paid</text>
+      </g>
+      <g stroke="#1e3a6e" stroke-width="1.2" fill="none" marker-end="url(#ar5)">
+        <line x1="110" y1="55" x2="150" y2="55"/><line x1="250" y1="55" x2="290" y2="55"/><line x1="390" y1="55" x2="430" y2="55"/><line x1="530" y1="55" x2="580" y2="55"/>
+        <line x1="340" y1="70" x2="340" y2="100"/>
+        <line x1="250" y1="65" x2="300" y2="102"/>
+      </g>
+      <g stroke="#7b8798" stroke-width="1" fill="none" stroke-dasharray="3 3" marker-end="url(#ar5)">
+        <path d="M480 70 C 480 125, 400 128, 390 118"/>
+        <path d="M290 115 C 150 128, 60 110, 60 70"/>
+      </g>
+      <text x="130" y="30" text-anchor="middle" fill="#7b8798" font-size="8.5">batch · T+1 / T+2</text>
+      <text x="410" y="30" text-anchor="middle" fill="#7b8798" font-size="8.5">2 banking days, no return</text>
+      <text x="520" y="124" text-anchor="start" fill="#7b8798" font-size="8.5">consumer unauthorized return,</text><text x="520" y="135" text-anchor="start" fill="#7b8798" font-size="8.5">up to 60 days (reverses the invoice)</text>
+      <text x="130" y="142" text-anchor="middle" fill="#7b8798" font-size="8.5">R01 / R09 only: reinitiate, at most twice in 180 days</text>
+    </svg>
+    <figcaption>Figure 5 · ACH collection lifecycle. CLEARED means the two-day return window passed; a late consumer unauthorized return still reverses the entry.</figcaption>
+  </figure>
+  <p>Most returns arrive within two banking days; consumer entries (PPD, WEB) can come back as unauthorized for up to 60 days, and a corporate (CCD) receiver has two banking days before the dispute moves to its own bank. The platform auto-reinitiates only R01 and R09, at most twice within 180 days; any other return waits for a corrected authorization. All three network return-rate thresholds are monitored per tenant (0.5 percent unauthorized, 3 percent administrative, 15 percent overall). Notifications of change are applied before the next debit, bank accounts are verified before the first debit, and the SEC code (CCD, PPD or WEB) travels on every entry.</p>
+
+  <h3>Payouts</h3>
+  <p>Payouts cover both people and companies. A <b>payee</b> is an individual or a business with one or more tokenized destinations (bank account, card, wallet); business payees carry a tax identifier reference for 1099 and KYB and a remittance address. Payouts are instant when the rail allows and multi-provider behind a <span class="mono">PayoutConnector</span> contract (describe, quote, create, status, cancel, create recipient, verify webhook). Speed tiers (standard, same-day ACH, instant over RTP, FedNow or push-to-card) are quoted with fee, cutoff time and expected arrival from the banking calendar; the faster-payout fee can be borne by the tenant or the payee. Providers are a configuration choice; the platform is neutral among them.</p>
+  <p><b>Paying other companies</b> is its own path. Business payouts carry remittance detail (invoice numbers, dates, discounts, adjustments) as CCD+ or CTX addenda on ACH and as emailed remittance advice, so the receiving company's accounts receivable can auto-match the deposit. Payouts can be scheduled for a banking day (non-banking days roll forward), grouped into a <b>payout batch</b> released at a cutoff, and a batch settles as a unit with per-payout returns. The trace number comes back on every ACH credit. Idempotency, webhooks and reconciliation follow the same patterns as collections, and every payout carries the same settlement block as every charge.</p>
+  <p><b>Wallets</b> (Apple Pay, Google Pay, Amazon Pay, PayPal) are first-class payment methods behind one wallet-session flow. The session performs the handshake each wallet needs (an Apple Pay merchant session, a Google Pay payment data request, an Amazon Pay or PayPal checkout session) and hands the web SDK an opaque payload. What comes back differs. Apple Pay and Google Pay return an encrypted payment token: under the processor-token PCI option it is passed through to the processor untouched; under the vault options the connector gateway decrypts it inside the PCI zone into a device PAN and cryptogram, which become a network or processor token. Amazon Pay and PayPal return an order or charge-permission reference, and the connector completes the order with the wallet; there is nothing to decrypt. In every case the core sees a token and card facts, never a payload.</p>
+  <p><b>Not in v1: on-chain settlement.</b> Stablecoin payouts are a real rail, and a <span class="mono">RAIL_CRYPTO_RESERVED</span> value holds the door open in the contract. It is left out because it brings custody, travel-rule and money-transmission licensing questions that would dominate the compliance story of a reference platform without changing the architecture. If it comes in, it comes in as one more payout connector.</p>
+</section>
+
+<!-- ============================ 10 ============================ -->
+<section>
+  <div class="eyebrow">SECTION 10</div>
+  <h2>PCI scope and the vault</h2>
+  <p>PCI scope is a business decision as much as a technical one, and it shapes everything downstream. The platform supports three options per tenant and makes the trade-offs explicit.</p>
+  <table>
+    <thead><tr><th style="width:24%">Option</th><th>Scope</th><th>Trade-off</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Processor tokens with hosted fields</td><td>Smallest. Card data never touches platform or tenant servers.</td><td>Stored cards stay tied to the processor that issued the token; routing across processors needs network tokens or re-entry.</td></tr>
+      <tr><td class="lab">Neutral third-party vault</td><td>Small. Vault forwards the PAN to any processor.</td><td>Portability at a per-transaction vendor fee.</td></tr>
+      <tr><td class="lab">Custom in-house vault</td><td>Full assessment of the vault zone and connected systems.</td><td>Full control and portability with no vendor fee; owns key management, HSM or KMS, segmentation, scanning, and the assessment.</td></tr>
+    </tbody>
+  </table>
+
+  <figure class="keep">
+    <svg viewBox="0 0 720 150" xmlns="http://www.w3.org/2000/svg" font-size="9.5">
+      <defs><marker id="ar6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1e3a6e"/></marker></defs>
+      <rect x="10" y="15" width="300" height="120" rx="4" fill="#eef2f9"/><text x="25" y="33" font-weight="600" fill="#2f5ea8" letter-spacing="1.5">OUT OF CDE SCOPE</text>
+      <rect x="25" y="45" width="125" height="34" rx="3" fill="#fff"/><text x="87" y="66" text-anchor="middle" fill="#1c2738">payments core</text>
+      <rect x="165" y="45" width="130" height="34" rx="3" fill="#fff"/><text x="230" y="66" text-anchor="middle" fill="#1c2738">router · risk · dashboard</text>
+      <text x="160" y="110" text-anchor="middle" fill="#6b7789" font-size="8.5">tokens and card facts only (brand, BIN, last4)</text>
+      <rect x="400" y="15" width="310" height="120" rx="4" fill="#f8fafc" stroke-dasharray="6 3"/><text x="415" y="33" font-weight="600" fill="#2f5ea8" letter-spacing="1.5">PCI ZONE · SEGMENTED</text>
+      <rect x="415" y="45" width="130" height="34" rx="3" fill="#fff"/><text x="480" y="66" text-anchor="middle" fill="#1c2738">connector gateway</text>
+      <rect x="565" y="45" width="130" height="34" rx="3" fill="#fff" stroke-width="2"/><text x="630" y="66" text-anchor="middle" fill="#1c2738">vault · Rust</text>
+      <text x="555" y="110" text-anchor="middle" fill="#6b7789" font-size="8.5">mTLS · allow-listed egress · HSM/KMS keys · full audit</text>
+      <line x1="310" y1="62" x2="400" y2="62" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar6)"/><text x="355" y="55" text-anchor="middle" fill="#7b8798" font-size="8.5">token + mTLS</text>
+      <line x1="545" y1="62" x2="565" y2="62" stroke="#1e3a6e" stroke-width="1.2" marker-end="url(#ar6)"/>
+    </svg>
+    <figcaption>Figure 6 · Scope boundary. Only the connector gateway and the vault can hold a PAN, and only inside the segmented zone.</figcaption>
+  </figure>
+
+  <p>The vault is Rust because memory safety is the property that matters most where PANs live. It prefers <span class="mono">Forward</span> (substitute the PAN into an outbound processor request inside the zone) over <span class="mono">Detokenize</span>, so the PAN leaves the vault process only inside a TLS session to an allow-listed processor host. Every detokenize call is audited with a reason.</p>
+  <div class="callout warn keep">
+    <span class="t">Service provider obligations</span>
+    <p>Under every option the platform is a PCI DSS service provider, assessed against PCI DSS v4.0.1: quarterly ASV scans, annual penetration tests, segmentation testing every six months, scope confirmation every six months, and a Service Provider Attestation of Compliance. The platform never claims SAQ A for itself; that is a merchant form, and this is not a merchant.</p>
+  </div>
+</section>
+
+<!-- ============================ 11 ============================ -->
+<section>
+  <div class="eyebrow">SECTION 11</div>
+  <h2>Data and events</h2>
+  <p>Each data shape lives in the store that fits it. One rule holds the design together: PostgreSQL is the only store that holds a balance or a state transition. Every other store holds documents that describe how to process, caches that can be rebuilt, or copies derived from the event stream.</p>
+  <table>
+    <thead><tr><th style="width:22%">Store</th><th>Holds</th><th style="width:34%">Why</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">PostgreSQL (Aurora)</td><td>Payments, attempts, ledger, invoices, subscriptions, routing decisions, idempotency keys, outbox.</td><td>Transactions, constraints and the outbox in one place. The system of record; one schema, three cores.</td></tr>
+      <tr><td class="lab">MongoDB (Atlas)</td><td>Tenant and brand configuration, rule and routing-config documents, merchant-account profiles, processor capability catalogs, normalized webhook payloads, dispute evidence packages, risk feature snapshots.</td><td>Document-shaped data whose schema evolves per tenant. Atlas runs one cluster across both clouds, which makes it the configuration store the edge services read wherever they run.</td></tr>
+      <tr><td class="lab">Redis (Valkey)</td><td>Idempotency fast path, cap counters, sticky sessions, last-declined card, circuit state.</td><td>Hot-path reads and atomic counters; everything here is rebuildable from PostgreSQL.</td></tr>
+      <tr><td class="lab">Kafka + Debezium</td><td>Every domain event, published from the outbox table, partitioned by aggregate id.</td><td>At least once from the outbox; consumers deduplicate on event id.</td></tr>
+      <tr><td class="lab">BigQuery</td><td>Approval and decline reports, routing history, chargeback ratios, reconciliation exceptions.</td><td>Reports are built from events, never from the transactional tables.</td></tr>
+      <tr><td class="lab">Object storage with retention lock</td><td>Settlement files, dispute evidence, model artifacts, audit archive.</td><td>Immutable, versioned, cheap.</td></tr>
+    </tbody>
+  </table>
+  <p>Events carry a typed envelope (event id, type, schema version, tenant, aggregate type and id, sequence, producer, trace parent) and a JSON body validated against <span class="mono">contracts/events</span>. The tenant-facing event feed and webhooks deliver the same events with the same schemas, so a tenant can build on exactly what the platform builds on.</p>
+  <h3>Webhooks and notifications</h3>
+  <p>Tenant webhooks are signed deliveries of those events: <span class="mono">Webhook-Id</span>, <span class="mono">Webhook-Timestamp</span> and an HMAC-SHA256 <span class="mono">Webhook-Signature</span> over id, timestamp and body, with a five-minute tolerance and dual secrets during rotation. Retries back off for 72 hours, a delivery log and a redeliver action are in the API, and an endpoint that fails for seven days is disabled and the tenant's operators are told. Ordering is per aggregate; <span class="mono">aggregateSequence</span> exposes gaps.</p>
+  <p>Notifications sit above webhooks. Tenant operators subscribe <b>alert groups</b> (email, SMS, chat webhook, pager) to event types with optional rule filters; customers and payees carry notification preferences for receipts, ACH debit notices (the advance notice for variable-amount debits goes out at least ten days ahead), settlement, returns and payout arrival. Every notice is itself an event (<span class="mono">notification.sent</span>, <span class="mono">notification.suppressed</span>), so the audit trail includes what the platform told people and what it chose not to.</p>
+</section>
+
+<!-- ============================ 12 ============================ -->
+<section>
+  <div class="eyebrow">SECTION 12</div>
+  <h2>Platform, delivery and the swappable core</h2>
+  <p>Two clouds, each with a job. AWS is the money-movement home: the region pair, the ledger, the PCI zone and the processor connectivity. GCP runs a second live copy of the Go edge and the risk service, which proves the Terraform modules and the contracts are portable and keeps webhooks flowing through an AWS regional event. The ledger is written in one cloud only; there are no cross-cloud writes to the system of record.</p>
+  <table>
+    <thead><tr><th style="width:18%">Layer</th><th style="width:34%">AWS (primary)</th><th style="width:28%">GCP (edge, risk, analytics)</th><th>Azure (mapped, not deployed)</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Kubernetes</td><td>EKS with Karpenter</td><td>GKE Autopilot</td><td>AKS</td></tr>
+      <tr><td class="lab">Ledger and state</td><td>Aurora PostgreSQL, cross-region replica</td><td>none (read replicas only if ever needed)</td><td>Flexible Server</td></tr>
+      <tr><td class="lab">Documents</td><td colspan="2">MongoDB Atlas, one multi-cloud cluster</td><td>Atlas on Azure</td></tr>
+      <tr><td class="lab">Hot state</td><td>ElastiCache (Valkey)</td><td>Memorystore</td><td>Azure Cache</td></tr>
+      <tr><td class="lab">Events</td><td>MSK, Debezium on MSK Connect</td><td>consumer only (mirrored topics)</td><td>Event Hubs</td></tr>
+      <tr><td class="lab">Workflows</td><td colspan="2">Temporal Cloud (self-hosted on EKS is the same code)</td><td>Temporal Cloud</td></tr>
+      <tr><td class="lab">Keys and secrets</td><td>KMS, Secrets Manager; CloudHSM in the vault zone</td><td>Cloud KMS, Secret Manager</td><td>Key Vault, Managed HSM</td></tr>
+      <tr><td class="lab">Network</td><td>Separate VPC for the PCI zone, PrivateLink to processors, mTLS mesh</td><td>Separate VPC, Private Service Connect</td><td>VNet, Private Link</td></tr>
+      <tr><td class="lab">Analytics</td><td>events exported</td><td>BigQuery</td><td>Synapse</td></tr>
+      <tr><td class="lab">Immutable storage</td><td>S3 with Object Lock</td><td>GCS with retention lock</td><td>Blob immutability</td></tr>
+      <tr><td class="lab">Observability</td><td colspan="3">OpenTelemetry to one Grafana stack (Tempo, Loki, Mimir); vendor neutral by design</td></tr>
+      <tr><td class="lab">Delivery</td><td colspan="3">Terraform modules per cloud behind one interface, Helm charts, Argo CD with per-cloud overlays, GitHub Actions matrix per language</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><b>Regions.</b> us-east and us-west active-passive on AWS from the Growth tier; an EU region for tenants with residency requirements at Enterprise.</li>
+    <li><b>Observability in every language.</b> OpenTelemetry traces, metrics and logs with the same attribute conventions; one trace crosses Kotlin, Go, Python, Rust and TypeScript, and both clouds.</li>
+    <li><b>Testing.</b> Unit tests per service; Testcontainers for PostgreSQL, MongoDB, Redis and Kafka; Schemathesis against the public API; gRPC conformance against every adapter; simulator-driven end-to-end runs with scripted failures.</li>
+    <li><b>Local development without Docker Desktop.</b> Native runtimes pinned in <span class="mono">.mise.toml</span>, or a cloud development environment. Testcontainers runs against any container runtime.</li>
+    <li><b>Later experiment.</b> GraalVM polyglot: the JVM core calling Python risk rules in process, measured against the gRPC path.</li>
+  </ul>
+  <h3>The CI matrix</h3>
+  <table>
+    <thead><tr><th>Suite</th><th class="c">Kotlin core</th><th class="c">Go core</th><th class="c">TypeScript core</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">OpenAPI contract (Schemathesis)</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
+      <tr><td class="lab">State machine property tests</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
+      <tr><td class="lab">Ledger balance invariants</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
+      <tr><td class="lab">Simulator end-to-end (charge, cascade, UNKNOWN, ACH return, payout)</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
+      <tr><td class="lab">Dashboard e2e (Playwright) against this core</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
+    </tbody>
+  </table>
+  <p>One deploy setting selects the core. The dashboard, SDK, router, connectors and every other service are unchanged whichever core is running. The README shows the matrix on every commit; a core that falls behind the contract fails the build, which is the point.</p>
+
+  <h3>Compliance footprint: one control set, four frameworks</h3>
+  <p>The platform is a payments service provider and is designed to be assessed as one. The same controls, with evidence produced by the repository itself, satisfy four frameworks; there is one control matrix, not four programs. PP-06 holds the matrix.</p>
+  <table>
+    <thead><tr><th style="width:22%">Framework</th><th>Scope here</th><th style="width:36%">Where the evidence comes from</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">PCI DSS v4.0.1</td><td>Service-provider assessment and AOC; three tenant scope options (Section 10); quarterly ASV scans, annual penetration test, segmentation testing and scope confirmation every six months.</td><td>Network policy as code, vault audit log, segmentation test reports, the PCI zone's own Terraform module.</td></tr>
+      <tr><td class="lab">SOC 2 Type II</td><td>Security, Availability, Confidentiality and Processing Integrity. Processing Integrity is natural for a ledger: balanced entries, idempotency, reconciliation.</td><td>Pull-request and CI gates (change management), RBAC reviews (access), audit event stream (monitoring), ledger invariants (processing integrity).</td></tr>
+      <tr><td class="lab">ISO 27001:2022</td><td>The ISMS wrapper: risk register, supplier management for processors, payout providers and vaults, management review cadence; controls mapped to Annex A.</td><td>The same control matrix with Annex A references; the supplier register is the integrations catalog.</td></tr>
+      <tr><td class="lab">HIPAA</td><td>Per tenant, when a tenant is a covered entity or business associate and payment records are PHI. BAA-eligible services only, PHI fields tagged and encrypted with tenant-scoped keys, no PHI in events or logs, HIPAA tenants pinned to a dedicated namespace. The platform describes itself as HIPAA-aligned and offers a BAA; it never claims certification.</td><td>Field-level tagging in the contracts, key policy per tenant, access logs, the BAA-eligible service list in the cloud mapping.</td></tr>
+      <tr><td class="lab">GDPR</td><td>Data residency per tenant, erasure through the vault and customer deletion paths, a data processing agreement, EU local payment methods.</td><td>Region pinning in tenant configuration, deletion events, the EU region at Enterprise.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+
+<!-- ============================ 14 ============================ -->
+<section>
+  <div class="eyebrow">SECTION 13</div>
+  <h2>Growth tiers</h2>
+  <p>The whole architecture is designed; not all of it is switched on at once. Each tier is triggered by a measurable condition, not by ambition.</p>
+  <table>
+    <thead><tr><th style="width:14%">Tier</th><th>What is on</th><th style="width:34%">Trigger to move up</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Launch</td><td>One core on AWS, two processors, hosted-fields tokens, routing with caps and failover, card and ACH, Temporal workflows for payments, billing and reconciliation, rules-only risk.</td><td>Volume, or a second processor's cost materially below the first, or a processor outage that hurt.</td></tr>
+      <tr><td class="lab">Growth</td><td>Second region, GCP edge, cascade and salvage ladders, ML risk scoring, payouts, settlement-file reconciliation, approval and decline reports, SOC 2 Type II observation period starts.</td><td>Approval-rate or dispute-rate pain; billing backlog; team size.</td></tr>
+      <tr><td class="lab">Scale</td><td>Cost-aware and approval-aware routing, network tokens, third-party or in-house vault, anomaly detection, dedicated risk ops.</td><td>Processor cost vs margin; portability need; chargeback monitoring load.</td></tr>
+      <tr><td class="lab">Enterprise</td><td>EU region and per-tenant data residency, custom vault with HSM, HIPAA tenants with BAA, ISO 27001 certification, full AI layer, SLA-backed processor health.</td><td>Contractual requirements; regulatory footprint.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============================ 14 ============================ -->
+<section>
+  <div class="eyebrow">SECTION 14</div>
+  <h2>Delivery plan</h2>
+  <p>The core program is about 90 days with AI-assisted development. Processor onboarding, ACH return cycles and PCI assessments run on external timelines in parallel.</p>
+  <table>
+    <thead><tr><th style="width:16%">Weeks</th><th>Outcome</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">1 to 2</td><td>Contracts published and linted; simulators; CI matrix skeleton; golden path per language.</td></tr>
+      <tr><td class="lab">3 to 6</td><td>Kotlin core: state machine, idempotency, ledger, outbox, Temporal payment workflow, two connectors, router with caps and failover, dashboard against it. Schemathesis green. AWS foundation in Terraform.</td></tr>
+      <tr><td class="lab">7 to 9</td><td>Go core passing the same suite; billing, dunning and reconciliation workflows; ACH lifecycle; risk service with rules and a first model; GCP edge deployment from the same modules.</td></tr>
+      <tr><td class="lab">10 to 12</td><td>TypeScript core passing the same suite; payouts; vault; reconciliation against settlement files; controls matrix with evidence links; PP-02 to PP-06 complete.</td></tr>
+      <tr><td class="lab">Parallel</td><td>Processor sandbox approvals, ODFI onboarding for ACH, ASV scans and the assessment plan for the chosen PCI option, SOC 2 readiness and auditor selection.</td></tr>
+    </tbody>
+  </table>
+  <p>Companion documents: PP-02 Reference Architecture and Diagrams, PP-03 Architecture Decision Records, PP-04 Enterprise Standard (polyglot engineering standards, contract-first, golden paths), PP-05 PCI and Vault Research, PP-06 Compliance Controls Matrix.</p>
+</section>
+
+<!-- ============================ 15 ============================ -->
+<section>
+  <div class="eyebrow">SECTION 15</div>
+  <h2>AI in the platform, and in how it is built</h2>
+  <p>AI appears in two places, and the distinction matters.</p>
+  <h3>In the platform</h3>
+  <table>
+    <thead><tr><th style="width:26%">Use</th><th>What the model does</th><th style="width:30%">What it never does</th></tr></thead>
+    <tbody>
+      <tr><td class="lab">Risk scoring</td><td>Scores an attempt; recommends approve, review, step-up or decline.</td><td>Decline on its own; policy decides.</td></tr>
+      <tr><td class="lab">Routing weights</td><td>Adjusts weights from approval rate, cost and latency per BIN range and time of day.</td><td>Route outside the tenant's own accounts.</td></tr>
+      <tr><td class="lab">Retry timing</td><td>Picks the dunning retry time most likely to succeed within network reattempt limits.</td><td>Exceed network or tenant limits.</td></tr>
+      <tr><td class="lab">Anomaly detection</td><td>Flags approval-rate drops, latency spikes and volume shifts per processor and MID.</td><td>Open or close a circuit; it raises, operators or thresholds act.</td></tr>
+      <tr><td class="lab">Dispute evidence</td><td>Drafts a response from order, delivery and customer data.</td><td>Submit it; a person reviews and files.</td></tr>
+      <tr><td class="lab">Reconciliation triage</td><td>Groups exceptions, proposes a likely cause and the next check.</td><td>Move a payment out of UNKNOWN.</td></tr>
+    </tbody>
+  </table>
+  <p>Every model is versioned, every inference records its version and inputs, every use has a kill switch that drops to deterministic rules, and none of them can move money. This is the governance posture a payments operator can defend to an assessor and to a customer.</p>
+  <h3>In how it is built</h3>
+  <p>The platform is built with an AI-assisted workflow that is the same in every language: contracts first, generated stubs, a golden path per language, an agent that drafts the implementation against the contract tests, and a separate review pass that has not seen the draft. The contract tests are the thing that makes this safe; an assistant can produce a thousand lines of Go in a minute, and the only question that matters is whether they pass the same suite the Kotlin core passes. That is also why the swappable core is in scope: it demonstrates the workflow, not just the architecture.</p>
+  <p>The scarce skill is no longer fluency in one framework. It is knowing what correct looks like, writing it down as a contract and a test, and being able to judge an implementation in any language against it.</p>
+</section>
+
+</body>
+</html>

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payment/payment.routed.v1.json",
+  "title": "payment.routed",
+  "description": "The router selected a merchant account for an attempt.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_id",
+    "attempt_number",
+    "decision_id",
+    "merchant_account_id",
+    "processor_id"
+  ],
+  "properties": {
+    "payment_id": {
+      "type": "string"
+    },
+    "attempt_number": {
+      "type": "integer"
+    },
+    "cascade_hop": {
+      "type": "integer"
+    },
+    "decision_id": {
+      "type": "string"
+    },
+    "merchant_account_id": {
+      "type": "string"
+    },
+    "processor_id": {
+      "type": "string"
+    },
+    "config_name": {
+      "type": "string"
+    },
+    "config_version": {
+      "type": "integer"
+    },
+    "selected_by_rule": {
+      "type": "string"
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

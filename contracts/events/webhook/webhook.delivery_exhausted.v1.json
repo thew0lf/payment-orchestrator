@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/webhook/webhook.delivery_exhausted.v1.json",
+  "title": "webhook.delivery_exhausted",
+  "description": "All retries for a delivery failed over 72 hours.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "endpoint_id",
+    "delivery_id",
+    "event_id",
+    "event_type",
+    "attempts"
+  ],
+  "properties": {
+    "endpoint_id": {
+      "type": "string"
+    },
+    "delivery_id": {
+      "type": "string"
+    },
+    "event_id": {
+      "type": "string"
+    },
+    "event_type": {
+      "type": "string"
+    },
+    "attempts": {
+      "type": "integer"
+    }
+  }
+}

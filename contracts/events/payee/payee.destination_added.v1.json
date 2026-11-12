@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payee/payee.destination_added.v1.json",
+  "title": "payee.destination_added",
+  "description": "A payout destination was tokenized and attached to a payee.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payee_id",
+    "destination_id",
+    "kind",
+    "currency"
+  ],
+  "properties": {
+    "payee_id": {
+      "type": "string"
+    },
+    "destination_id": {
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "bank_account",
+        "card",
+        "wallet"
+      ]
+    },
+    "currency": {
+      "type": "string"
+    },
+    "verified": {
+      "type": "boolean"
+    }
+  }
+}

@@ -1,0 +1,375 @@
+syntax = "proto3";
+
+package payorch.payout.v1;
+
+import "google/protobuf/timestamp.proto";
+import "payorch/common/v1/common.proto";
+
+// PayoutConnector is the one contract every payout provider adapter implements.
+// Same rules as ProcessorConnector: idempotent on the key, UNKNOWN on ambiguity,
+// no bank account numbers outside the provider token.
+service PayoutConnectorService {
+  // Describe returns supported rails, currencies and countries.
+  rpc Describe(DescribeRequest) returns (DescribeResponse);
+  // Quote returns fee and expected arrival for each available speed tier.
+  rpc Quote(QuoteRequest) returns (QuoteResponse);
+  // Create submits a payout.
+  rpc Create(CreateRequest) returns (CreateResponse);
+  // GetStatus returns the provider's current state.
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+  // Cancel attempts to cancel a payout that has not been released.
+  rpc Cancel(CancelRequest) returns (CancelResponse);
+  // CreateDestination registers a destination (bank account, card or wallet) at the provider
+  // from a one-time credential reference and returns the provider's destination token.
+  rpc CreateDestination(CreateDestinationRequest) returns (CreateDestinationResponse);
+  // VerifyWebhook checks a raw provider webhook's signature and normalizes it.
+  rpc VerifyWebhook(VerifyWebhookRequest) returns (VerifyWebhookResponse);
+}
+
+// SpeedTier is what the tenant chooses; the adapter maps it to a rail.
+enum SpeedTier {
+  SPEED_TIER_UNSPECIFIED = 0;
+  SPEED_TIER_STANDARD = 1;
+  SPEED_TIER_SAME_DAY = 2;
+  SPEED_TIER_INSTANT = 3;
+}
+
+// PayoutState is the provider-side payout lifecycle. The core adds SCHEDULED and BATCHED before
+// submission; those never reach a provider.
+enum PayoutState {
+  PAYOUT_STATE_UNSPECIFIED = 0;
+  PAYOUT_STATE_CREATED = 1;
+  PAYOUT_STATE_SUBMITTED = 2;
+  PAYOUT_STATE_IN_TRANSIT = 3;
+  PAYOUT_STATE_PAID = 4;
+  PAYOUT_STATE_FAILED = 5;
+  PAYOUT_STATE_RETURNED = 6;
+  PAYOUT_STATE_CANCELED = 7;
+  PAYOUT_STATE_UNKNOWN = 8;
+}
+
+// ProviderAccountRef identifies the tenant's account at a payout provider.
+message ProviderAccountRef {
+  // Platform id of the provider account.
+  string provider_account_id = 1;
+  // Provider id, for example "payout_acme".
+  string provider_id = 2;
+  // Secret reference, never the secret.
+  string credential_ref = 3;
+}
+
+// RecipientRef points to a payee's stored destination at the provider.
+message RecipientRef {
+  // Platform payee id.
+  string payee_id = 1;
+  // Platform destination id.
+  string destination_id = 4;
+  // Individual or business; drives SEC code (PPD vs CCD) and remittance format.
+  PayeeKind payee_kind = 5;
+  // Provider's token for the destination (bank account, card, wallet).
+  string destination_token = 2;
+  // ISO 3166-1 alpha-2 country.
+  string country = 3;
+}
+
+// PayeeKind distinguishes consumer and business payees.
+enum PayeeKind {
+  PAYEE_KIND_UNSPECIFIED = 0;
+  PAYEE_KIND_INDIVIDUAL = 1;
+  PAYEE_KIND_BUSINESS = 2;
+}
+
+// Remittance is the detail carried with a business payout: addenda on ACH, memo on other rails,
+// and the body of the emailed remittance advice. CCD+ holds one 80-character addenda record, so the
+// adapter emits CCD+ only for a single invoice line whose note fits; more than one line requires CTX.
+message Remittance {
+  // Invoice lines being paid.
+  repeated InvoiceLine invoices = 1;
+  // Free text memo, 140 characters.
+  string memo = 2;
+  // Addenda format the adapter should emit for ACH.
+  AddendaFormat addenda_format = 3;
+
+  // InvoiceLine is one invoice reference.
+  message InvoiceLine {
+    // Payee's invoice number.
+    string invoice_number = 1;
+    // Invoice date, RFC 3339 date.
+    string invoice_date = 2;
+    // Gross amount.
+    payorch.common.v1.Money amount = 3;
+    // Discount taken.
+    payorch.common.v1.Money discount = 4;
+    // Adjustment applied.
+    payorch.common.v1.Money adjustment = 5;
+    // Short note, 80 characters.
+    string note = 6;
+  }
+
+  // AddendaFormat selects the ACH addenda record style.
+  enum AddendaFormat {
+    ADDENDA_FORMAT_UNSPECIFIED = 0;
+    // No addenda (PPD or plain CCD).
+    ADDENDA_FORMAT_NONE = 1;
+    // One addenda record with RMR segments (CCD+).
+    ADDENDA_FORMAT_CCD_PLUS = 2;
+    // Up to 9,999 addenda records carrying an EDI 820 (CTX).
+    ADDENDA_FORMAT_CTX = 3;
+  }
+}
+
+// DescribeRequest asks for adapter metadata.
+message DescribeRequest {
+  // Provider id.
+  string provider_id = 1;
+}
+
+// DescribeResponse returns adapter metadata.
+message DescribeResponse {
+  // Provider id.
+  string provider_id = 1;
+  // Adapter version.
+  string adapter_version = 2;
+  // Supported rails.
+  repeated payorch.common.v1.Rail rails = 3;
+  // Supported currencies.
+  repeated string currencies = 4;
+  // Supported destination countries.
+  repeated string countries = 5;
+  // Supports cancel before release.
+  bool cancelable = 6;
+  // Supported addenda formats for ACH.
+  repeated Remittance.AddendaFormat addenda_formats = 7;
+  // Supports batching many payouts into one submission.
+  bool batching = 8;
+  // Provider's cutoff times per rail, as the calendar service consumes them.
+  repeated Cutoff cutoffs = 9;
+}
+
+// Cutoff is a provider's submission deadline for a rail.
+message Cutoff {
+  // Rail.
+  payorch.common.v1.Rail rail = 1;
+  // Local time of day, HH:MM.
+  string time_of_day = 2;
+  // IANA time zone of the cutoff.
+  string time_zone = 3;
+  // Business days from submission to settlement when the cutoff is met.
+  int32 settlement_days = 4;
+}
+
+// QuoteRequest asks for fee and timing.
+message QuoteRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Provider account.
+  ProviderAccountRef provider_account = 2;
+  // Recipient.
+  RecipientRef recipient = 3;
+  // Amount.
+  payorch.common.v1.Money amount = 4;
+}
+
+// QuoteResponse lists one option per available tier.
+message QuoteResponse {
+  // Options.
+  repeated QuoteOption options = 1;
+  // Quote expiry.
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+// QuoteOption is one speed tier's price and timing.
+message QuoteOption {
+  // Speed tier.
+  SpeedTier tier = 1;
+  // Rail the adapter would use.
+  payorch.common.v1.Rail rail = 2;
+  // Provider fee.
+  payorch.common.v1.Money fee = 3;
+  // Expected arrival.
+  google.protobuf.Timestamp expected_arrival = 4;
+  // Opaque quote id to pass to Create.
+  string quote_id = 5;
+}
+
+// CreateRequest submits a payout.
+message CreateRequest {
+  // Request context including the idempotency key.
+  payorch.common.v1.RequestContext context = 1;
+  // Provider account.
+  ProviderAccountRef provider_account = 2;
+  // Recipient.
+  RecipientRef recipient = 3;
+  // Amount to deliver.
+  payorch.common.v1.Money amount = 4;
+  // Speed tier.
+  SpeedTier tier = 5;
+  // Quote id from Quote, when the provider requires it.
+  string quote_id = 6;
+  // Platform payout id, sent as the provider reference.
+  string payout_id = 7;
+  // Statement descriptor or memo.
+  string memo = 8;
+  // Who pays the faster-payout fee.
+  FeeBearer fee_bearer = 9;
+  // Remittance detail for business payees.
+  Remittance remittance = 10;
+  // Batch id when released as part of a batch; the adapter may group entries into one file.
+  string batch_id = 11;
+  // Effective entry date requested, RFC 3339 date, from the banking calendar.
+  string effective_date = 12;
+
+  // FeeBearer says who absorbs the fee.
+  enum FeeBearer {
+    FEE_BEARER_UNSPECIFIED = 0;
+    FEE_BEARER_TENANT = 1;
+    FEE_BEARER_RECIPIENT = 2;
+  }
+}
+
+// CreateResponse is the normalized submission result.
+message CreateResponse {
+  // State after submission.
+  PayoutState state = 1;
+  // Provider's payout reference.
+  string provider_payout_id = 2;
+  // Fee charged.
+  payorch.common.v1.Money fee = 3;
+  // Expected arrival.
+  google.protobuf.Timestamp expected_arrival = 4;
+  // Failure details when state is FAILED.
+  Failure failure = 5;
+  // ACH trace number once assigned.
+  string trace_number = 6;
+}
+
+// Failure describes a payout failure or return.
+message Failure {
+  // Normalized code.
+  Code code = 1;
+  // Raw provider code.
+  string raw_code = 2;
+  // Raw provider message.
+  string raw_message = 3;
+
+  // Code is the normalized payout failure taxonomy.
+  enum Code {
+    CODE_UNSPECIFIED = 0;
+    CODE_INVALID_ACCOUNT = 1;
+    CODE_ACCOUNT_CLOSED = 2;
+    CODE_INSUFFICIENT_FUNDS = 3;
+    CODE_RAIL_UNAVAILABLE = 4;
+    CODE_LIMIT_EXCEEDED = 5;
+    CODE_COMPLIANCE_HOLD = 6;
+    CODE_RECIPIENT_UNREACHABLE = 7;
+    CODE_RETURNED = 8;
+    CODE_OTHER = 99;
+  }
+}
+
+// GetStatusRequest asks for the provider's view.
+message GetStatusRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Provider account.
+  ProviderAccountRef provider_account = 2;
+  // Provider payout reference, when known.
+  string provider_payout_id = 3;
+  // Platform payout id.
+  string payout_id = 4;
+}
+
+// GetStatusResponse is the provider's current state.
+message GetStatusResponse {
+  // Found at the provider.
+  bool found = 1;
+  // Current state.
+  PayoutState state = 2;
+  // Provider reference.
+  string provider_payout_id = 3;
+  // Failure details when failed or returned.
+  Failure failure = 4;
+  // Last update.
+  google.protobuf.Timestamp updated_at = 5;
+}
+
+// CancelRequest attempts a cancel.
+message CancelRequest {
+  // Request context including the idempotency key.
+  payorch.common.v1.RequestContext context = 1;
+  // Provider account.
+  ProviderAccountRef provider_account = 2;
+  // Provider payout reference.
+  string provider_payout_id = 3;
+}
+
+// CancelResponse reports the state after the cancel attempt.
+message CancelResponse {
+  // State after the attempt; CANCELED on success.
+  PayoutState state = 1;
+}
+
+// CreateDestinationRequest registers a destination at the provider.
+message CreateDestinationRequest {
+  // Request context including the idempotency key.
+  payorch.common.v1.RequestContext context = 1;
+  // Provider account.
+  ProviderAccountRef provider_account = 2;
+  // Platform payee id.
+  string payee_id = 3;
+  // One-time credential reference from hosted fields or a bank verification provider.
+  // Never a raw account number.
+  string credential_ref = 4;
+  // Destination kind.
+  DestinationKind kind = 5;
+  // ISO 3166-1 alpha-2 country.
+  string country = 6;
+  // Currency the destination receives.
+  string currency = 7;
+
+  // DestinationKind is the destination type.
+  enum DestinationKind {
+    DESTINATION_KIND_UNSPECIFIED = 0;
+    DESTINATION_KIND_BANK_ACCOUNT = 1;
+    DESTINATION_KIND_CARD = 2;
+    DESTINATION_KIND_WALLET = 3;
+  }
+}
+
+// CreateDestinationResponse returns the provider token.
+message CreateDestinationResponse {
+  // Recipient reference with the provider's destination token.
+  RecipientRef recipient = 1;
+  // Rails the provider supports for this destination.
+  repeated payorch.common.v1.Rail rails = 2;
+  // Failure details when the provider refused.
+  Failure failure = 3;
+}
+
+// VerifyWebhookRequest carries a raw inbound provider webhook.
+message VerifyWebhookRequest {
+  // Provider the webhook claims to come from.
+  string provider_id = 1;
+  // Raw HTTP headers.
+  map<string, string> headers = 2;
+  // Raw body bytes.
+  bytes body = 3;
+  // Reference to the signing secret.
+  string credential_ref = 4;
+}
+
+// VerifyWebhookResponse is the normalized payout webhook.
+message VerifyWebhookResponse {
+  // Signature verified and timestamp within tolerance.
+  bool valid = 1;
+  // Provider's own event id, used for deduplication.
+  string provider_event_id = 2;
+  // Provider payout reference the event is about.
+  string provider_payout_id = 3;
+  // State after the event.
+  PayoutState state = 4;
+  // Failure details when failed or returned.
+  Failure failure = 5;
+  // Event time at the provider.
+  google.protobuf.Timestamp occurred_at = 6;
+}

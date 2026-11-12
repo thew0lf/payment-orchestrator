@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/dispute/dispute.updated.v1.json",
+  "title": "dispute.updated",
+  "description": "Dispute status changed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "dispute_id",
+    "payment_id",
+    "status"
+  ],
+  "properties": {
+    "dispute_id": {
+      "type": "string"
+    },
+    "payment_id": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "needs_response",
+        "under_review",
+        "won",
+        "lost",
+        "accepted"
+      ]
+    }
+  }
+}

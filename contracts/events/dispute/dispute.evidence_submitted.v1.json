@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/dispute/dispute.evidence_submitted.v1.json",
+  "title": "dispute.evidence_submitted",
+  "description": "A person submitted dispute evidence; the platform only drafted it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "dispute_id",
+    "payment_id",
+    "submitted_by"
+  ],
+  "properties": {
+    "dispute_id": {
+      "type": "string"
+    },
+    "payment_id": {
+      "type": "string"
+    },
+    "submitted_by": {
+      "type": "string"
+    },
+    "used_draft": {
+      "type": "boolean"
+    }
+  }
+}

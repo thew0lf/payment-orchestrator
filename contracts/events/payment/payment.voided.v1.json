@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/payment/payment.voided.v1.json",
+  "title": "payment.voided",
+  "description": "An authorization was voided.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_id",
+    "merchant_account_id"
+  ],
+  "properties": {
+    "payment_id": {
+      "type": "string"
+    },
+    "merchant_account_id": {
+      "type": "string"
+    },
+    "processor_transaction_id": {
+      "type": "string"
+    }
+  }
+}
