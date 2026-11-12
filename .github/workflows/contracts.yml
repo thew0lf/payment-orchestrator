@@ -7,11 +7,15 @@ on:
     branches: [main]
     paths: ["contracts/**", "scripts/validate-events.py", "redocly.yaml"]
 
+permissions:
+  contents: read
+  pull-requests: write
+
 jobs:
   protobuf:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
       - uses: bufbuild/buf-action@v1
         with:
@@ -25,10 +29,10 @@ jobs:
   openapi:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22 }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.14" }
       - run: pip install pyyaml
       - name: OpenAPI is generated, not hand edited
@@ -38,8 +42,8 @@ jobs:
   events:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.14" }
       - run: pip install jsonschema referencing
       - run: python3 scripts/validate-events.py

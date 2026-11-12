@@ -372,12 +372,6 @@ schemas["Event"] = {"type": "object", "required": ["id", "type", "schemaVersion"
     "schemaVersion": {"type": "integer"}, "aggregateType": ID, "aggregateId": ID, "aggregateSequence": {"type": "integer"}, "occurredAt": TS,
     "data": {"type": "object", "description": "Body validated against contracts/events/<aggregate>/<type>.v<schemaVersion>.json"}}}
 
-# Patch schemas: the Input shape with no required fields (AIP-134; updateMask names what changes).
-for _name in list(schemas):
-    if _name.endswith("Input"):
-        _src = schemas[_name]
-        schemas[_name[:-5] + "Patch"] = {k: v for k, v in _src.items() if k != "required"} | {"description": f"Fields of {_name[:-5]} that may appear in an update; `updateMask` names which ones apply."}
-
 # ------------------------------------------------------------------ resources
 
 # Each resource: collection (plural camelCase), schema, input schema, methods, custom methods, filterable fields.
@@ -448,6 +442,13 @@ Deliveries are HTTPS `POST` whose body is the `Event` schema (`id`, `type`, `sch
 
 Any 2xx within 10 seconds is success. Otherwise the delivery is retried with backoff and jitter (1m, 5m, 30m, 2h, 6h, then every 12h) for 72 hours, after which it is `exhausted` and can be re-sent with `:redeliver`. An endpoint that fails every delivery for 7 days is disabled and `webhook_endpoint.disabled` is raised to the tenant's alert groups. Endpoints pin an event schema version. Ordering is per aggregate, not global; use `aggregateSequence` to detect gaps.
 """
+
+# Patch schemas: the Input shape with no required fields (AIP-134; updateMask names what changes).
+# Only for resources that offer update, so no unused components are emitted.
+for _res in RESOURCES:
+    if "update" in _res["methods"] and _res.get("input"):
+        _name = _res["input"]
+        schemas[_name[:-5] + "Patch"] = {k: v for k, v in schemas[_name].items() if k != "required"} | {"description": f"Fields of {_name[:-5]} that may appear in an update; `updateMask` names which ones apply."}
 
 # ------------------------------------------------------------------ builders
 

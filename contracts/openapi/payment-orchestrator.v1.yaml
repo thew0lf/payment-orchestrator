@@ -6158,94 +6158,6 @@ components:
               enum:
               - individual
               - business
-    PaymentMethodPatch:
-      type: object
-      properties:
-        customerId:
-          type: string
-        type:
-          type: string
-          enum:
-          - card
-          - ach_debit
-          - paypal
-          - apple_pay
-          - google_pay
-          - amazon_pay
-          - boleto
-          - ideal
-          - bank_redirect
-        credentialRef:
-          type: string
-          description: One-time reference from hosted fields, a vault, a wallet session or a bank verification provider. Never
-            a PAN or account number.
-        credentialSource:
-          type: string
-          enum:
-          - processor_hosted_fields
-          - third_party_vault
-          - platform_vault
-          - wallet_session
-          - bank_verification
-        setDefault:
-          type: boolean
-          default: false
-        ach:
-          type: object
-          properties:
-            secCode:
-              type: string
-              enum:
-              - PPD
-              - CCD
-              - WEB
-            accountHolderType:
-              type: string
-              enum:
-              - individual
-              - business
-      description: Fields of PaymentMethod that may appear in an update; `updateMask` names which ones apply.
-    PaymentPatch:
-      type: object
-      properties:
-        amount:
-          $ref: '#/components/schemas/Money'
-        customerId:
-          type: string
-        paymentMethodId:
-          type: string
-        capture:
-          type: string
-          enum:
-          - automatic
-          - manual
-          default: automatic
-        descriptor:
-          type: string
-          maxLength: 22
-        reference:
-          type: string
-          description: Tenant's own order or invoice reference.
-        routing:
-          type: object
-          properties:
-            forcedConfigName:
-              type: string
-            merchantAccountId:
-              type: string
-              description: Pin to one merchant account; skips routing.
-        surcharge:
-          allOf:
-          - $ref: '#/components/schemas/Money'
-          description: Applied only where card brand rules and local law permit; the core validates.
-        level2Level3:
-          $ref: '#/components/schemas/Level2Level3'
-        metadata:
-          type: object
-          additionalProperties:
-            type: string
-          maxProperties: 50
-      description: Fields of Payment that may appear in an update; `updateMask` names which ones apply.
     PaymentState:
       type: string
       description: Explicit state machine. `unknown` is owned by the reconciler; nothing re-charges from it.
@@ -6385,21 +6297,6 @@ components:
           enum:
           - standard
           - same_day
-    PayoutBatchPatch:
-      type: object
-      properties:
-        name:
-          type: string
-        releaseAt:
-          type: string
-          format: date-time
-          description: Rolled to the next banking-day cutoff if it falls outside one.
-        speed:
-          type: string
-          enum:
-          - standard
-          - same_day
-      description: Fields of PayoutBatch that may appear in an update; `updateMask` names which ones apply.
     PayoutDestination:
       type: object
       required:
@@ -6473,27 +6370,6 @@ components:
         setDefault:
           type: boolean
           default: false
-    PayoutDestinationPatch:
-      type: object
-      properties:
-        kind:
-          type: string
-          enum:
-          - bank_account
-          - card
-          - wallet
-        credentialRef:
-          type: string
-          description: One-time reference from hosted fields or a bank verification provider. Never an account number.
-        currency:
-          type: string
-          pattern: ^[A-Z]{3}$
-        displayName:
-          type: string
-        setDefault:
-          type: boolean
-          default: false
-      description: Fields of PayoutDestination that may appear in an update; `updateMask` names which ones apply.
     PayoutInput:
       type: object
       required:
@@ -6534,43 +6410,6 @@ components:
           type: string
           format: date
           description: Release on this banking day; the calendar rolls non-banking days forward.
-    PayoutPatch:
-      type: object
-      properties:
-        payeeId:
-          type: string
-        destinationId:
-          type: string
-          description: Defaults to the payee's default destination.
-        amount:
-          $ref: '#/components/schemas/Money'
-        speed:
-          type: string
-          enum:
-          - standard
-          - same_day
-          - instant
-        quoteId:
-          type: string
-        feeBearer:
-          type: string
-          enum:
-          - tenant
-          - payee
-          default: tenant
-        remittance:
-          $ref: '#/components/schemas/Remittance'
-        reference:
-          type: string
-        batchId:
-          type: string
-          description: Join an open payout batch instead of releasing immediately. The batch's speed applies; `instant` with
-            a batch is 400 `speed-not-allowed-in-batch`.
-        scheduledFor:
-          type: string
-          format: date
-          description: Release on this banking day; the calendar rolls non-banking days forward.
-      description: Fields of Payout that may appear in an update; `updateMask` names which ones apply.
     PayoutQuoteOption:
       type: object
       required:
@@ -6945,71 +6784,6 @@ components:
                 $ref: '#/components/schemas/RuleFilter'
               useConfig:
                 type: string
-    RoutingConfigPatch:
-      type: object
-      properties:
-        name:
-          type: string
-        description:
-          type: string
-        members:
-          type: array
-          minItems: 1
-          items:
-            type: object
-            required:
-            - merchantAccountId
-            - weight
-            properties:
-              merchantAccountId:
-                type: string
-              weight:
-                type: integer
-                minimum: 0
-                maximum: 1000
-              priority:
-                type: integer
-                minimum: 0
-                default: 0
-        stickyWindowSeconds:
-          type: integer
-          minimum: 0
-          default: 86400
-        avoidLastDeclined:
-          type: boolean
-          default: true
-        costAware:
-          type: boolean
-          default: true
-        approvalRateAware:
-          type: boolean
-          default: true
-        cascade:
-          type: object
-          properties:
-            maxHops:
-              type: integer
-              minimum: 0
-              maximum: 5
-              default: 2
-            skipSameAcquirer:
-              type: boolean
-              default: true
-            failoverPool:
-              type: string
-        rules:
-          type: array
-          items:
-            type: object
-            required:
-            - when
-            - useConfig
-            properties:
-              when:
-                $ref: '#/components/schemas/RuleFilter'
-              useConfig:
-                type: string
-      description: Fields of RoutingConfig that may appear in an update; `updateMask` names which ones apply.
     RoutingDecision:
       type: object
       required:
@@ -7325,28 +7099,6 @@ components:
           type: string
           format: uri
           description: For redirect wallets such as Amazon Pay and PayPal.
-    WalletSessionPatch:
-      type: object
-      properties:
-        provider:
-          type: string
-          enum:
-          - apple_pay
-          - google_pay
-          - amazon_pay
-          - paypal
-        amount:
-          $ref: '#/components/schemas/Money'
-        customerId:
-          type: string
-        domain:
-          type: string
-          description: Validated merchant domain for Apple Pay merchant validation.
-        returnUrl:
-          type: string
-          format: uri
-          description: For redirect wallets such as Amazon Pay and PayPal.
-      description: Fields of WalletSession that may appear in an update; `updateMask` names which ones apply.
     WebhookDelivery:
       type: object
       required:
