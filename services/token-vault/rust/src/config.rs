@@ -1,0 +1,94 @@
+//! Configuration from the environment.
+//!
+//! | Variable | Meaning |
+//! |---|---|
+//! | `VAULT_ADDR` | Listen address, default `0.0.0.0:50061` |
+//! | `VAULT_KEK` | Comma list of `version:base64key` (32-byte keys). Last is current. Local only; production uses KMS or HSM. |
+//! | `VAULT_FINGERPRINT_KEY` | Base64 key for card fingerprints |
+//! | `VAULT_TOKENIZE_CALLERS`, `VAULT_FORWARD_CALLERS`, `VAULT_DETOKENIZE_CALLERS`, `VAULT_MANAGE_CALLERS` | Comma lists of caller ids |
+//! | `VAULT_FORWARD_HOSTS` | `processor=host1|host2;processor2=host` |
+
+use std::collections::{HashMap, HashSet};
+
+use base64::Engine;
+
+use crate::service::AccessPolicy;
+
+pub struct Config {
+    pub addr: String,
+    pub kek: Vec<(String, [u8; 32])>,
+    pub fingerprint_key: Vec<u8>,
+    pub policy: AccessPolicy,
+}
+
+fn set(var: &str, default: &str) -> HashSet<String> {
+    std::env::var(var)
+        .unwrap_or_else(|_| default.into())
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+pub fn parse_kek(spec: &str) -> Result<Vec<(String, [u8; 32])>, String> {
+    spec.split(',')
+        .filter(|s| !s.trim().is_empty())
+        .map(|entry| {
+            let (version, b64) = entry
+                .trim()
+                .split_once(':')
+                .ok_or("expected version:base64key")?;
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(b64)
+                .map_err(|e| e.to_string())?;
+            let key: [u8; 32] = bytes.try_into().map_err(|_| "key must be 32 bytes")?;
+            Ok((version.to_string(), key))
+        })
+        .collect()
+}
+
+pub fn parse_hosts(spec: &str) -> HashMap<String, Vec<String>> {
+    spec.split(';')
+        .filter_map(|e| e.split_once('='))
+        .map(|(p, hosts)| {
+            (
+                p.trim().to_string(),
+                hosts
+                    .split('|')
+                    .map(|h| h.trim().to_ascii_lowercase())
+                    .filter(|h| !h.is_empty())
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+impl Config {
+    pub fn from_env() -> Result<Self, String> {
+        let kek = parse_kek(&std::env::var("VAULT_KEK").map_err(|_| "VAULT_KEK is required")?)?;
+        if kek.is_empty() {
+            return Err("VAULT_KEK has no keys".into());
+        }
+        let fingerprint_key = base64::engine::general_purpose::STANDARD
+            .decode(
+                std::env::var("VAULT_FINGERPRINT_KEY")
+                    .map_err(|_| "VAULT_FINGERPRINT_KEY is required")?,
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            addr: std::env::var("VAULT_ADDR").unwrap_or_else(|_| "0.0.0.0:50061".into()),
+            kek,
+            fingerprint_key,
+            policy: AccessPolicy {
+                tokenize: set("VAULT_TOKENIZE_CALLERS", "hosted-fields,connector-gateway"),
+                forward: set("VAULT_FORWARD_CALLERS", "connector-gateway"),
+                detokenize: set("VAULT_DETOKENIZE_CALLERS", ""),
+                manage: set("VAULT_MANAGE_CALLERS", "connector-gateway"),
+                forward_hosts: parse_hosts(
+                    &std::env::var("VAULT_FORWARD_HOSTS").unwrap_or_default(),
+                ),
+            },
+        })
+    }
+}
