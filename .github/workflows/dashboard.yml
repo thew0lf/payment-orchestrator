@@ -1,0 +1,36 @@
+name: dashboard
+
+on:
+  pull_request:
+    paths: ["apps/admin-dashboard/**", "contracts/openapi/**", ".github/workflows/dashboard.yml"]
+  push:
+    branches: [main]
+    paths: ["apps/admin-dashboard/**", "contracts/openapi/**", ".github/workflows/dashboard.yml"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/admin-dashboard
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm, cache-dependency-path: apps/admin-dashboard/package-lock.json }
+      - run: npm ci
+      - name: generated API types match the contract
+        run: npm run gen:api && git diff --exit-code src/lib/api/schema.d.ts
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+        env: { SESSION_SECRET: ci-build-secret-0000000000000000000000 }
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+        env: { CI: "true" }
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with: { name: playwright-report, path: apps/admin-dashboard/playwright-report }

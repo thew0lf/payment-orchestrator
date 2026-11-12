@@ -1,0 +1,85 @@
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { handle, resetDemo, store } from "@/lib/server/demo";
+
+const H = (h: Record<string, string> = {}) => new Headers(h);
+const Q = (q: Record<string, string> = {}) => new URLSearchParams(q);
+const rid = () => crypto.randomUUID();
+const get = (path: string, q: Record<string, string> = {}) => handle("GET", path, Q(q), null, "usr_ops", H());
+const post = (path: string, requestId: string, body: Record<string, unknown> = {}, h: Record<string, string> = {}, who = "usr_ops") =>
+  handle("POST", path, Q({ requestId }), body, who, H(h));
+const first = (state: string) => store().payments.find((p) => p.state === state)!;
+
+describe("demo backend", () => {
+  beforeEach(() => resetDemo());
+
+  it("is deterministic", () => {
+    const a = JSON.stringify(store().payments.slice(0, 5));
+    resetDemo();
+    expect(JSON.stringify(store().payments.slice(0, 5))).toBe(a);
+  });
+
+  it("pages with tokens bound to the query", () => {
+    const one = get("payments", { pageSize: "10" }) as { body: { payments: unknown[]; nextPageToken: string } };
+    expect(one.body.payments).toHaveLength(10);
+    const two = get("payments", { pageSize: "10", pageToken: one.body.nextPageToken });
+    expect(two.status).toBe(200);
+    const swapped = get("payments", { pageSize: "10", pageToken: one.body.nextPageToken, filter: 'state eq "captured"' });
+    expect(swapped.status).toBe(400);
+  });
+
+  it("rejects a bad filter as a problem", () => {
+    expect(get("payments", { filter: 'customerSecret eq "x"' }).status).toBe(400);
+  });
+
+  it("captures once and replays the same requestId", () => {
+    const p = first("authorized");
+    const id = rid();
+    const a = post(`payments/${p.id}:capture`, id);
+    expect(a.status).toBe(200);
+    expect(store().payments.find((x) => x.id === p.id)!.state).toBe("captured");
+    const b = post(`payments/${p.id}:capture`, id);
+    expect(b.status).toBe(200);
+    expect(b.headers?.["idempotency-replayed"]).toBe("true");
+  });
+
+  it("returns 422 when a requestId is reused with a different body", () => {
+    const p = first("captured");
+    const id = rid();
+    expect(post(`payments/${p.id}:refund`, id, { amount: { amountMinor: 100, currency: "USD" } }).status).toBe(201);
+    expect(post(`payments/${p.id}:refund`, id, { amount: { amountMinor: 200, currency: "USD" } }).status).toBe(422);
+  });
+
+  it("scopes receipts to the caller", () => {
+    const p = first("authorized");
+    const id = rid();
+    expect(post(`payments/${p.id}:capture`, id).status).toBe(200);
+    expect(post(`payments/${p.id}:capture`, id, {}, {}, "usr_other").status).toBe(409);
+  });
+
+  it("enforces state transitions with 409 and lists allowed states", () => {
+    const p = first("declined");
+    const res = post(`payments/${p.id}:capture`, rid()) as { status: number; body: { state: { allowed: string[] } } };
+    expect(res.status).toBe(409);
+    expect(res.body.state.allowed).toEqual(["authorized"]);
+  });
+
+  it("enforces If-Match with 412", () => {
+    const p = first("authorized");
+    expect(post(`payments/${p.id}:void`, rid(), {}, { "if-match": '"v999"' }).status).toBe(412);
+    expect(post(`payments/${p.id}:void`, rid(), {}, { "if-match": p.etag ?? '"v1"' }).status).toBe(200);
+  });
+
+  it("requires a v4 UUID requestId", () => {
+    const p = first("authorized");
+    expect(handle("POST", `payments/${p.id}:capture`, Q(), {}, "usr_ops", H()).status).toBe(400);
+    expect(post(`payments/${p.id}:capture`, "not-a-uuid").status).toBe(400);
+  });
+
+  it("caps refunds at the refundable amount", () => {
+    const p = first("captured");
+    expect(post(`payments/${p.id}:refund`, rid(), { amount: { amountMinor: p.amount.amountMinor + 1, currency: "USD" } }).status).toBe(422);
+    expect(post(`payments/${p.id}:refund`, rid()).status).toBe(201);
+    expect(store().payments.find((x) => x.id === p.id)!.state).toBe("refunded");
+  });
+});
