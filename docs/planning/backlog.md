@@ -100,7 +100,7 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | ID | Ticket | Status | Acceptance criteria |
 |---|---|---|---|
 | H1 | PP-01 Technical Architecture | DONE | Reviewed independently |
-| H2 | ADRs | DONE | Twelve decisions with context and consequences |
+| H2 | ADRs | DONE | Fourteen decisions with context and consequences |
 | H3 | PP-02 to PP-06 and the portfolio PDF | IN PROGRESS | Rendered from the house style; PP-06 generated from the matrix |
 | H4 | README, getting started, configuration | IN PROGRESS | A new engineer runs the stack from the README alone |
 
@@ -111,3 +111,41 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | I1 | Go core | TODO | Passes the core suite; selected by one deploy setting |
 | I2 | TypeScript core | TODO | Same |
 | I3 | Matrix on the README | TODO | Suite results per core on every commit |
+
+## Epic J: Fraud monitoring
+
+See `../design/fraud-and-ai.md` and ADR 14.
+
+| ID | Ticket | Status | Acceptance criteria |
+|---|---|---|---|
+| J1 | Real-time velocity features | TODO | Redis counters per fingerprint, email hash, device, IP and BIN over 1 minute, 1 hour, 24 hours; within the 30 ms p99 budget |
+| J2 | Network signals as features | TODO | 3DS, AVS, CVV, network token and wallet signals reach the model |
+| J3 | Score explanations | TODO | Top contributions returned with every score and shown on the payment |
+| J4 | Streaming detectors | TODO | Card testing, enumeration, account takeover, refund abuse and payout fraud as shadow-first rules on the event stream |
+| J5 | Dispute and fraud ratio monitoring | TODO | Ratios per tenant and merchant account against network program thresholds; alerts and routing weight shifts |
+| J6 | Case management | TODO | Reviews and alerts become cases; analyst decisions become labels |
+| J7 | Champion and challenger models | TODO | Challenger scores in shadow on live traffic; two-person promotion; drift alerts |
+
+## Epic K: AI assistant on Bedrock
+
+See ADR 13.
+
+| ID | Ticket | Status | Acceptance criteria |
+|---|---|---|---|
+| K1 | Assistant service and tool layer | TODO | Python on Bedrock; tools are the public API called with the user's permissions; write tools return proposals |
+| K2 | Data boundary | TODO | Card-like data removed in the tool layer and by Bedrock Guardrails; a test proves a card number never reaches a prompt |
+| K3 | Hybrid retrieval | TODO | Keyword and vector search with reranking over playbooks, rule summaries, decline references, ADRs and cases; tenant filtered; cited |
+| K4 | Fraud case assistant | TODO | Summary, score explanation, related activity, dispute evidence drafts |
+| K5 | Operations copilot | TODO | Answers approval, cap and routing-change questions from live data; proposals become config versions for approval |
+| K6 | Prompt versions and evaluations | TODO | Prompts as versioned data with golden cases; retrieval and answer evals in CI fail on regression |
+| K7 | Terraform for Bedrock | TODO | Model access, Guardrails, invocation logging to the audit archive, knowledge base or pgvector, control tags |
+
+## Epic L: Data jobs (PySpark)
+
+| ID | Ticket | Status | Acceptance criteria |
+|---|---|---|---|
+| L1 | Point-in-time training sets | TODO | Features as of decision time only; a leakage test fails on future data |
+| L2 | Settlement reconciliation | TODO | Processor files matched to the ledger; mismatches reported and adjustments proposed |
+| L3 | Ratio and feature backfills | TODO | Dispute and fraud ratios and historical velocity features from the archive |
+| L4 | EMR Serverless or Glue in Terraform | TODO | Jobs, roles and buckets with control tags; run from CI on a sample archive |
+

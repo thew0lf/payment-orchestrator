@@ -34,14 +34,14 @@
 </div>
 <div class="pagetitle">
   <h1>Payment Orchestrator: Architecture Decision Records</h1>
-  <div class="meta">12 decisions · generated from docs/adr</div>
+  <div class="meta">14 decisions · generated from docs/adr</div>
 </div>
 <section class="first">
   <div class="eyebrow">INDEX</div>
   <h2>Decisions on record</h2>
   <p class="lede">Every choice that would take more than a sprint to reverse, or that changes a contract, the PCI scope or the store of record, is written down with its context and consequences. This document is generated from <code>docs/adr</code>; the markdown files are the source.</p>
   <table><thead><tr><th class="c">#</th><th>Decision</th><th>Status</th><th>Source</th></tr></thead><tbody>
-  <tr><td class='c'>1</td><td>Polyglot by bounded context, with a swappable payments core</td><td>Accepted</td><td class='mono'>docs/adr/0001-polyglot-with-a-swappable-core.md</td></tr><tr><td class='c'>2</td><td>Contracts first: OpenAPI generated, Protobuf between services, schemas for events</td><td>Accepted</td><td class='mono'>docs/adr/0002-contracts-first.md</td></tr><tr><td class='c'>3</td><td>Permission model: codes, a scope tree, DENY precedence and a ceiling rule</td><td>Accepted</td><td class='mono'>docs/adr/0003-permission-model.md</td></tr><tr><td class='c'>4</td><td>Session model: the Next.js server holds the session; the browser holds no token</td><td>Accepted</td><td class='mono'>docs/adr/0004-session-model.md</td></tr><tr><td class='c'>5</td><td>Rules evaluation stays in process, one evaluator per language</td><td>Accepted</td><td class='mono'>docs/adr/0005-rules-evaluator-placement.md</td></tr><tr><td class='c'>6</td><td>AWS primary, GCP live for the edge and analytics, Azure mapped</td><td>Accepted</td><td class='mono'>docs/adr/0006-cloud.md</td></tr><tr><td class='c'>7</td><td>PostgreSQL holds every balance and state transition; other stores are rebuildable</td><td>Accepted</td><td class='mono'>docs/adr/0007-data-stores.md</td></tr><tr><td class='c'>8</td><td>UNKNOWN is a payment state, owned by the reconciler</td><td>Accepted</td><td class='mono'>docs/adr/0008-unknown-is-a-state.md</td></tr><tr><td class='c'>9</td><td>A Rust token vault with envelope encryption; Forward over Detokenize</td><td>Accepted</td><td class='mono'>docs/adr/0009-token-vault.md</td></tr><tr><td class='c'>10</td><td>Compliance as code: one control matrix, four frameworks</td><td>Accepted</td><td class='mono'>docs/adr/0010-compliance-as-code.md</td></tr><tr><td class='c'>11</td><td>Temporal for payment, payout and reconciliation workflows from day one</td><td>Accepted</td><td class='mono'>docs/adr/0011-temporal-from-day-one.md</td></tr><tr><td class='c'>12</td><td>No blockchain or stablecoin settlement in v1</td><td>Accepted</td><td class='mono'>docs/adr/0012-no-blockchain-settlement-in-v1.md</td></tr>
+  <tr><td class='c'>1</td><td>Polyglot by bounded context, with a swappable payments core</td><td>Accepted</td><td class='mono'>docs/adr/0001-polyglot-with-a-swappable-core.md</td></tr><tr><td class='c'>2</td><td>Contracts first: OpenAPI generated, Protobuf between services, schemas for events</td><td>Accepted</td><td class='mono'>docs/adr/0002-contracts-first.md</td></tr><tr><td class='c'>3</td><td>Permission model: codes, a scope tree, DENY precedence and a ceiling rule</td><td>Accepted</td><td class='mono'>docs/adr/0003-permission-model.md</td></tr><tr><td class='c'>4</td><td>Session model: the Next.js server holds the session; the browser holds no token</td><td>Accepted</td><td class='mono'>docs/adr/0004-session-model.md</td></tr><tr><td class='c'>5</td><td>Rules evaluation stays in process, one evaluator per language</td><td>Accepted</td><td class='mono'>docs/adr/0005-rules-evaluator-placement.md</td></tr><tr><td class='c'>6</td><td>AWS primary, GCP live for the edge and analytics, Azure mapped</td><td>Accepted</td><td class='mono'>docs/adr/0006-cloud.md</td></tr><tr><td class='c'>7</td><td>PostgreSQL holds every balance and state transition; other stores are rebuildable</td><td>Accepted</td><td class='mono'>docs/adr/0007-data-stores.md</td></tr><tr><td class='c'>8</td><td>UNKNOWN is a payment state, owned by the reconciler</td><td>Accepted</td><td class='mono'>docs/adr/0008-unknown-is-a-state.md</td></tr><tr><td class='c'>9</td><td>A Rust token vault with envelope encryption; Forward over Detokenize</td><td>Accepted</td><td class='mono'>docs/adr/0009-token-vault.md</td></tr><tr><td class='c'>10</td><td>Compliance as code: one control matrix, four frameworks</td><td>Accepted</td><td class='mono'>docs/adr/0010-compliance-as-code.md</td></tr><tr><td class='c'>11</td><td>Temporal for payment, payout and reconciliation workflows from day one</td><td>Accepted</td><td class='mono'>docs/adr/0011-temporal-from-day-one.md</td></tr><tr><td class='c'>12</td><td>No blockchain or stablecoin settlement in v1</td><td>Accepted</td><td class='mono'>docs/adr/0012-no-blockchain-settlement-in-v1.md</td></tr><tr><td class='c'>13</td><td>An AI assistant that investigates and proposes, and never decides</td><td>Accepted</td><td class='mono'>docs/adr/0013-ai-assistant-boundaries.md</td></tr><tr><td class='c'>14</td><td>Fraud monitoring in four layers: decide, watch, investigate, learn</td><td>Accepted</td><td class='mono'>docs/adr/0014-layered-fraud-monitoring.md</td></tr>
   </tbody></table>
   <p class="small">A decision is superseded by a new ADR that links back to it; the old one stays. Disagreement is recorded in the consequences rather than lost in a thread.</p>
 </section><section class="pb">
@@ -396,6 +396,63 @@ breaking change, and the payout gateway's provider contract is general enough to
 <h3>Consequences</h3>
 <p>The v1 surface stays focused on cards, wallets (Apple Pay, Google Pay, Amazon Pay, PayPal), ACH and
 instant payouts. Revisiting this is a product and licensing decision first, an engineering one second.</p>
+</section>
+<section class="pb">
+  <div class="eyebrow">ADR 13</div>
+  <h2>An AI assistant that investigates and proposes, and never decides</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>Language models are good at reading many records, explaining them in plain words, retrieving the
+right playbook and drafting documents. In payments they are also a new path for data to leave the
+platform and for an action to happen without a person. Operators and fraud analysts would gain the
+most from an assistant; the platform's controls must not lose anything to it.</p>
+<h3>Decision</h3>
+<ul>
+<li>A Python <code>assistant</code> service on Amazon Bedrock, in the platform's AWS account and region, with
+  model invocation logging into the audit archive.</li>
+<li>Its tools are the platform's public API, called with the signed-in user's permission codes and
+  scope. It never sees more than the user.</li>
+<li>Read tools run freely. Anything that changes state (a rule, a weight, a block, a refund) returns a
+  proposal that a person approves through the normal two-person change where one applies.</li>
+<li>It never approves or declines a payment and never moves money.</li>
+<li>No card number, CVV or bank account number reaches a prompt: the tool layer removes them and
+  Bedrock Guardrails check again.</li>
+<li>Retrieval is hybrid search with reranking over playbooks, network rule summaries, decline code
+  references, ADRs and resolved cases, filtered by tenant, with citations.</li>
+<li>Prompts are versioned data with golden cases; retrieval and answer evaluations run in CI.</li>
+</ul>
+<h3>Consequences</h3>
+<p>The assistant inherits the platform's authorization, audit and change control instead of needing
+its own. Its value is speed of understanding, not autonomy. The cost is an evaluation suite to
+maintain and a model dependency in the operator path, which degrades to the console's normal
+screens when Bedrock is unavailable.</p>
+</section>
+<section class="pb">
+  <div class="eyebrow">ADR 14</div>
+  <h2>Fraud monitoring in four layers: decide, watch, investigate, learn</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>A per-payment score catches some fraud and misses patterns that only show across many payments:
+card testing, enumeration, refund abuse, payout fraud and merchant accounts drifting toward card
+network monitoring thresholds. Tenants also need to see why a payment was declined.</p>
+<h3>Decision</h3>
+<ul>
+<li><strong>Decide</strong>: the risk service scores every payment before routing with rules, real-time velocity
+  features and a versioned model, and returns a decision with reasons.</li>
+<li><strong>Watch</strong>: streaming detectors on the event stream, written in the shared rule shape, emit
+  <code>rule.fired</code> to alert groups and effects. They start in shadow.</li>
+<li><strong>Investigate</strong>: reviews and alerts become cases in the console, worked with the assistant
+  (ADR 13). Analysts decide; their decisions become labels.</li>
+<li><strong>Learn</strong>: PySpark builds point-in-time training sets from the event archive; new models run as
+  challengers in shadow and are promoted by two people.</li>
+<li>Card data never enters any of these layers; features use fingerprints and card facts.</li>
+</ul>
+<h3>Consequences</h3>
+<p>Each layer works at its own speed and fails on its own: the payment path depends only on the risk
+service, which degrades to rules. The cost is a stream processing component and a labelled data
+pipeline, both of which also serve reconciliation and reporting.</p>
 </section>
 </body>
 </html>

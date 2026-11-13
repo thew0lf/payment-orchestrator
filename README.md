@@ -141,6 +141,7 @@ covers the simulator's scenarios, calling services by hand, and every test suite
 | Terraform: AWS primary, GCP edge | HCL | Built; four frameworks encoded as control tags |
 | Helm chart and images | YAML, Dockerfile | Built; rendered and checked in CI |
 | Payments core and payout gateway | Kotlin | Next; contracts, ADRs and the smoke path it will drive are in place |
+| Fraud monitoring layers, Bedrock assistant, PySpark jobs | Python, PySpark | Designed ([fraud and AI](docs/design/fraud-and-ai.md), ADRs 13 and 14); backlog Epics J, K, L |
 | Go and TypeScript cores | Go, TypeScript | Planned (backlog Epic I) |
 
 The [backlog](docs/planning/backlog.md) has every ticket with its acceptance criteria and status.
@@ -164,13 +165,13 @@ The [backlog](docs/planning/backlog.md) has every ticket with its acceptance cri
 |---|---|
 | [PP-01 Technical Architecture](docs/pdf/PP-01-Technical-Architecture.pdf) | The whole design, section by section |
 | [PP-02 Reference Architecture and Diagrams](docs/pdf/PP-02-Reference-Architecture.pdf) | Context, sequences, deployment across two clouds, authorization scope |
-| [PP-03 Architecture Decision Records](docs/pdf/PP-03-Architecture-Decision-Records.pdf) | The twelve ADRs in [`docs/adr`](docs/adr) |
+| [PP-03 Architecture Decision Records](docs/pdf/PP-03-Architecture-Decision-Records.pdf) | The fourteen ADRs in [`docs/adr`](docs/adr) |
 | [PP-04 Enterprise Standard](docs/pdf/PP-04-Enterprise-Standard.pdf) | Conventions every language follows |
 | [PP-05 PCI and Vault Research](docs/pdf/PP-05-PCI-and-Vault-Research.pdf) | Scope, the vault, tenant scope options |
 | [PP-06 Compliance Controls Matrix](docs/pdf/PP-06-Compliance-Controls-Matrix.pdf) | Generated from `infra/terraform/controls/matrix.yaml` |
 | [Architecture portfolio](docs/pdf/Payment-Orchestrator-Architecture-Portfolio.pdf) | PP-01 to PP-06 in one PDF |
 | [Getting started](docs/getting-started.md) · [Configuration and security](docs/configuration.md) | Running, testing, every setting |
-| [Process](docs/architecture/process.md) · [Wireframes](docs/design/wireframes.md) · [Backlog](docs/planning/backlog.md) | How the work is done and what is next |
+| [Fraud monitoring and AI](docs/design/fraud-and-ai.md) · [Process](docs/architecture/process.md) · [Wireframes](docs/design/wireframes.md) · [Backlog](docs/planning/backlog.md) | How the work is done and what is next |
 
 ## Repository layout
 
