@@ -171,7 +171,7 @@ The [backlog](docs/planning/backlog.md) has every ticket with its acceptance cri
 | [PP-06 Compliance Controls Matrix](docs/pdf/PP-06-Compliance-Controls-Matrix.pdf) | Generated from `infra/terraform/controls/matrix.yaml` |
 | [Architecture portfolio](docs/pdf/Payment-Orchestrator-Architecture-Portfolio.pdf) | PP-01 to PP-06 in one PDF |
 | [Getting started](docs/getting-started.md) · [Configuration and security](docs/configuration.md) | Running, testing, every setting |
-| [Fraud monitoring and AI](docs/design/fraud-and-ai.md) · [Process](docs/architecture/process.md) · [Wireframes](docs/design/wireframes.md) · [Backlog](docs/planning/backlog.md) | How the work is done and what is next |
+| [Fraud monitoring and AI](docs/design/fraud-and-ai.md) · [Logging and SIEM](docs/design/logging-and-siem.md) · [Process](docs/architecture/process.md) · [Wireframes](docs/design/wireframes.md) · [Backlog](docs/planning/backlog.md) | How the work is done and what is next |
 
 ## Repository layout
 

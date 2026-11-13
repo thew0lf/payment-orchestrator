@@ -149,3 +149,16 @@ See ADR 13.
 | L3 | Ratio and feature backfills | TODO | Dispute and fraud ratios and historical velocity features from the archive |
 | L4 | EMR Serverless or Glue in Terraform | TODO | Jobs, roles and buckets with control tags; run from CI on a sample archive |
 
+## Epic M: Logging and SIEM
+
+See `../design/logging-and-siem.md`.
+
+| ID | Ticket | Status | Acceptance criteria |
+|---|---|---|---|
+| M0 | Security control failure detection | DONE | EventBridge alerts the security topic when CloudTrail, Config, GuardDuty, Security Hub, flow logs or firewall logging are stopped, deleted or changed (PCI 10.7.2) |
+| M1 | Service logs shipped from every pod | TODO | Fluent Bit DaemonSet to CloudWatch Logs with the JSON fields of PP-04; node and namespace metadata |
+| M2 | Redaction at the edge | TODO | Fluent Bit drops card-like values; a test feeds a card number and proves it never arrives |
+| M3 | Security Lake and SIEM | TODO | Security Lake (OCSF) for AWS sources and service audit records; OpenSearch Security Analytics; detections as code, each with a replay test |
+| M4 | Platform audit records in the SIEM | TODO | Core, console and vault audit records cover PCI 10.2.1.1 to 10.2.1.7 and are searchable by user, tenant and object |
+| M5 | Review and incident records | TODO | Daily review recorded; incidents linked to findings, actions and evidence for SOC 2 and ISO audits |
+

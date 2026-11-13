@@ -441,6 +441,33 @@ resource "aws_cloudwatch_event_target" "high_findings" {
   arn  = aws_sns_topic.security.arn
 }
 
+# PCI DSS 10.7.2 (service providers): a stopped or weakened security control is itself an
+# incident. Any API call that turns off logging, detection or recording alerts the security topic.
+resource "aws_cloudwatch_event_rule" "control_failure" {
+  name        = "${var.name}-security-control-failure"
+  description = "CloudTrail, Config, GuardDuty, Security Hub, flow logs or firewall logging stopped, deleted or changed."
+  event_pattern = jsonencode({
+    "detail-type" = ["AWS API Call via CloudTrail"]
+    detail = {
+      eventSource = ["cloudtrail.amazonaws.com", "config.amazonaws.com", "guardduty.amazonaws.com", "securityhub.amazonaws.com", "ec2.amazonaws.com", "network-firewall.amazonaws.com"]
+      eventName = [
+        "StopLogging", "DeleteTrail", "UpdateTrail", "PutEventSelectors",
+        "StopConfigurationRecorder", "DeleteConfigurationRecorder", "DeleteDeliveryChannel",
+        "DeleteDetector", "UpdateDetector", "DisassociateFromMasterAccount",
+        "DisableSecurityHub", "BatchDisableStandards",
+        "DeleteFlowLogs",
+        "UpdateLoggingConfiguration",
+      ]
+    }
+  })
+  tags = merge(var.tags, var.ctrl.security_control_failure, var.ctrl.incident_response)
+}
+
+resource "aws_cloudwatch_event_target" "control_failure" {
+  rule = aws_cloudwatch_event_rule.control_failure.name
+  arn  = aws_sns_topic.security.arn
+}
+
 data "aws_iam_policy_document" "security_topic" {
   statement {
     actions   = ["sns:Publish"]
