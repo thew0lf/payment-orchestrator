@@ -1,9 +1,9 @@
-// Package conformance is the suite every processor adapter passes, simulator profiles and real
-// adapters alike. An adapter supplies a Harness: its service, two merchant accounts on the same
+// Package conformance is the suite a processor adapter runs to check the connector contract; the
+// simulator profiles pass it. An adapter supplies a Harness: its service, two merchant accounts on the same
 // processor, the inputs its sandbox maps to each outcome (as test cards do), a way to sign a
 // webhook as the processor would, and a way to make its calls slow. The suite then checks the
 // contract the core relies on: the payment lifecycle, idempotency, canonical declines, lost
-// answers and timeouts resolved by GetStatus without a second charge, account isolation, and
+// answers and timeouts resolved by GetStatus without a second transaction, account isolation, and
 // webhooks that are signed, fresh, repeatable and safe to receive out of order.
 package conformance
 
@@ -44,7 +44,8 @@ type Harness struct {
 	Sign func(w Webhook, credentialRef string, at time.Time) (map[string]string, []byte)
 	// Now is the adapter's clock, used for webhook freshness.
 	Now func() time.Time
-	// Slow makes every call take at least the given time; Slow(0) restores normal speed.
+	// Slow makes each Authorize, Capture, Void and Refund call take at least the given time;
+	// Slow(0) restores normal speed.
 	Slow func(time.Duration)
 }
 
