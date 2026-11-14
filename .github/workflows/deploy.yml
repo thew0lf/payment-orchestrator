@@ -48,10 +48,22 @@ jobs:
           - { name: token-vault, file: deploy/docker/token-vault.Dockerfile, args: "" }
           - { name: risk-scoring, file: deploy/docker/risk-scoring.Dockerfile, args: "" }
           - { name: admin-dashboard, file: deploy/docker/admin-dashboard.Dockerfile, args: "" }
-          - { name: payments-core, file: deploy/docker/payments-core.Dockerfile, args: "" }
+          - { name: payments-core, file: deploy/docker/payments-core.Dockerfile, args: "", jar: true }
           - { name: assistant, file: deploy/docker/assistant.Dockerfile, args: "" }
     steps:
       - uses: actions/checkout@v5
+      # The Kotlin jar is built with Gradle's dependency cache, then copied into the image.
+      - if: matrix.jar
+        uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "25" }
+      - if: matrix.jar
+        uses: gradle/actions/setup-gradle@v5
+      - if: matrix.jar
+        working-directory: services/payments-core/kotlin
+        run: |
+          ./gradlew --no-daemon bootJar -x test
+          mkdir -p ../../../deploy/docker/dist
+          cp build/libs/payments-core-*[!n].jar ../../../deploy/docker/dist/payments-core.jar
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
