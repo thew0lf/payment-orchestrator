@@ -61,6 +61,25 @@ class PaymentsTest {
                 "${sha256(KEY_ALL)}:TENANT:payments:read payments:write payments:refund payment_methods:write," +
                     "${sha256(KEY_READ)}:TENANT:payments:read"
             }
+            r.add("payorch.operator-issuers[0].issuer") { "payorch-console" }
+            r.add("payorch.operator-issuers[0].public-key") { OPERATOR_PUBLIC_PEM }
+        }
+
+        val OPERATOR_KEY: com.nimbusds.jose.jwk.ECKey = com.nimbusds.jose.jwk.gen.ECKeyGenerator(com.nimbusds.jose.jwk.Curve.P_256).generate()
+        val OTHER_KEY: com.nimbusds.jose.jwk.ECKey = com.nimbusds.jose.jwk.gen.ECKeyGenerator(com.nimbusds.jose.jwk.Curve.P_256).generate()
+        val OPERATOR_PUBLIC_PEM: String = java.util.Base64.getEncoder().encodeToString(
+            ("-----BEGIN PUBLIC KEY-----\n" + java.util.Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(OPERATOR_KEY.toECPublicKey().encoded) + "\n-----END PUBLIC KEY-----\n").toByteArray(),
+        )
+
+        fun operatorToken(
+            role: String = "viewer", tenant: String = "TENANT", aud: String = "payorch-core", iss: String = "payorch-console",
+            lifetimeSeconds: Long = 120, ageSeconds: Long = 0, key: com.nimbusds.jose.jwk.ECKey = OPERATOR_KEY,
+        ): String {
+            val now = java.time.Instant.now().minusSeconds(ageSeconds)
+            val claims = com.nimbusds.jwt.JWTClaimsSet.Builder().issuer(iss).audience(aud).subject("usr_ops").claim("tenant_id", tenant).claim("role", role)
+                .issueTime(java.util.Date.from(now)).expirationTime(java.util.Date.from(now.plusSeconds(lifetimeSeconds))).jwtID(java.util.UUID.randomUUID().toString()).build()
+            val header = com.nimbusds.jose.JWSHeader.Builder(com.nimbusds.jose.JWSAlgorithm.ES256).type(com.nimbusds.jose.JOSEObjectType.JWT).build()
+            return com.nimbusds.jwt.SignedJWT(header, claims).apply { sign(com.nimbusds.jose.crypto.ECDSASigner(key)) }.serialize()
         }
 
         @JvmStatic
@@ -336,6 +355,33 @@ class PaymentsTest {
         assertEquals("anonymous", reqs[2]["actor"])
         val text = reqs.toString()
         assertFalse(text.contains(KEY_ALL) || text.contains("wrong-key") || text.contains("cus_1"), text)
+    }
+
+    @Test
+    fun `operator tokens act with the role's permissions and nothing else`() {
+        val id = json(charge(2500))["id"] as String
+        fun read(token: String): Int = mvc.perform(get("/v1/payments/$id").header("Authorization", "Bearer $token")).andReturn().response.status
+        assertEquals(200, read(operatorToken()))
+        // viewer reads but cannot refund; ops can
+        val refund = { token: String ->
+            mvc.perform(post("/v1/payments/$id:refund?requestId=${rid()}").header("Authorization", "Bearer $token").contentType(MediaType.APPLICATION_JSON).content("""{"amount":{"amountMinor":100,"currency":"USD"}}""")).andReturn().response.status
+        }
+        assertEquals(403, refund(operatorToken("viewer")))
+        assertEquals(201, refund(operatorToken("ops")))
+        // another tenant's operator sees nothing of this tenant
+        assertEquals(404, read(operatorToken(tenant = "OTHER")))
+        // every way a token can be wrong is a 401
+        assertEquals(401, read(operatorToken(aud = "someone-else")))
+        assertEquals(401, read(operatorToken(iss = "elsewhere")))
+        assertEquals(401, read(operatorToken(key = OTHER_KEY)))
+        assertEquals(401, read(operatorToken(ageSeconds = 600)))
+        assertEquals(401, read(operatorToken(lifetimeSeconds = 3600)))
+        assertEquals(401, read(operatorToken(role = "admin")))
+        assertEquals(401, read(operatorToken().dropLast(3) + "AAA"))
+        audit.records.clear()
+        read(operatorToken())
+        assertEquals("operator", audit.records.last()["actor_type"])
+        assertEquals("usr_ops", audit.records.last()["actor"])
     }
 
     @Test

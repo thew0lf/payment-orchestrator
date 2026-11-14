@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, sign as cryptoSign, timingSafeEqual } from "node:crypto";
 
 /**
  * Session handling for the BFF. The browser holds only an httpOnly, SameSite=strict cookie; the
@@ -81,10 +81,26 @@ export const oidcConfigured = () => !!process.env.OIDC_ISSUER;
 export const personaLoginAllowed = () => demoAllowed() && !oidcConfigured();
 
 /**
- * The core's bearer token for a session. Tokens never go into the cookie (ADR 4): with single
- * sign-on (backlog F4) they live server side, keyed by the session subject. Until then there is
- * no token to send, so a configured core sees an unauthenticated call and refuses it.
+ * The core's bearer token for a session: a two-minute ES256 JWT signed by this BFF, naming the
+ * operator, tenant and role. The core verifies it against the BFF's public key and decides the
+ * permissions from its own role table. Minted per call and never stored in the cookie (ADR 4).
+ * With single sign-on the core verifies the identity provider's tokens the same way.
  */
-export function bearerFor(_session: Session): string | undefined {
-  return undefined;
+export function bearerFor(session: Session, now = Date.now()): string | undefined {
+  const key = process.env.CONSOLE_TOKEN_KEY;
+  if (!key) return undefined;
+  const iat = Math.floor(now / 1000);
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const input = `${b64({ alg: "ES256", typ: "JWT" })}.${b64({
+    iss: process.env.CONSOLE_TOKEN_ISSUER ?? "payorch-console",
+    aud: "payorch-core",
+    sub: session.sub,
+    tenant_id: session.tenantId,
+    role: session.role,
+    iat,
+    exp: iat + 120,
+    jti: randomUUID(),
+  })}`;
+  const sig = cryptoSign("sha256", Buffer.from(input), { key: Buffer.from(key, "base64").toString(), dsaEncoding: "ieee-p1363" });
+  return `${input}.${sig.toString("base64url")}`;
 }

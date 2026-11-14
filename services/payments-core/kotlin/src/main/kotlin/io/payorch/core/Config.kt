@@ -22,6 +22,10 @@ data class CoreProperties(
     val apiKeys: String = "",
     /** A CREATED or AUTHORIZING payment untouched this long was left by a process that died; the reconciler takes it. */
     val stuckAfter: Duration = Duration.ofMinutes(2),
+    /** Trusted issuers of operator bearer tokens (the console, an identity provider). */
+    val operatorIssuers: List<OperatorIssuer> = emptyList(),
+    /** Operator role to space-separated permission codes. */
+    val operatorRoles: Map<String, String> = emptyMap(),
 )
 
 /** The three services the core calls on every charge. TLS terminates at the mesh (backlog G8). */

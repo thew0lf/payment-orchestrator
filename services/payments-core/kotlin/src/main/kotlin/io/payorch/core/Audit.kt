@@ -33,7 +33,7 @@ class Audit(private val sink: AuditSink) {
         sink.record(
             linkedMapOf(
                 "event" to "core.audit", "time" to Instant.now().toString(),
-                "actor" to (principal?.keyId ?: "anonymous"), "actor_type" to "api_key", "tenant_id" to principal?.tenantId,
+                "actor" to (principal?.keyId ?: "anonymous"), "actor_type" to (principal?.type ?: "unknown"), "tenant_id" to principal?.tenantId,
                 "action" to "$method $route", "resource" to resource, "request_id" to requestId,
                 "outcome" to when { status < 400 -> "success"; status == 401 || status == 403 -> "denied"; else -> "failure" },
                 "status" to status, "source" to source,

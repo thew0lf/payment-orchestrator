@@ -12,5 +12,7 @@ import org.springframework.scheduling.annotation.EnableScheduling
 class PaymentsCoreApplication
 
 fun main(args: Array<String>) {
+    // Every timestamp in logs and audit records is UTC (PCI DSS 10.6).
+    java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"))
     runApplication<PaymentsCoreApplication>(*args)
 }

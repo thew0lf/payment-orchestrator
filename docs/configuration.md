@@ -67,6 +67,8 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 |---|---|---|
 | `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` | local PostgreSQL | The ledger, payments, receipts and outbox |
 | `API_KEYS` | empty | Comma-separated entries of `sha256hex:tenant:scope scope`, matched against the `X-API-Key` header |
+| `OPERATOR_TOKEN_PUBLIC_KEY` | empty | Base64 of the console's P-256 public key (PEM); operator tokens are refused when empty |
+| `OPERATOR_TOKEN_ISSUER` | `payorch-console` | Expected `iss` of operator tokens |
 | `ROUTER_TARGET`, `CONNECTOR_TARGET`, `RISK_TARGET` | `localhost:50062`, `localhost:50063`, `localhost:50071` | gRPC targets |
 
 ### Assistant (Python)
@@ -84,6 +86,8 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | Variable | Default | Meaning |
 |---|---|---|
 | `CORE_BASE_URL` | empty | The core's API base; empty runs the built-in demo backend |
+| `CONSOLE_TOKEN_KEY` | empty | Base64 of a P-256 private key (PKCS 8 PEM) that signs two-minute operator tokens for the core |
+| `CONSOLE_TOKEN_ISSUER` | `payorch-console` | `iss` of those tokens |
 | `SESSION_SECRET` | required in production | At least 32 characters; signs the session cookie |
 | `OIDC_ISSUER` | empty | Reserved for single sign-on. Setting it disables persona sign-in |
 | `DEMO` | empty | `true` allows persona sign-in and the demo backend in production; they are refused otherwise |

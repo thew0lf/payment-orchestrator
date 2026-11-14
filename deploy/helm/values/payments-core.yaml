@@ -9,7 +9,8 @@ env:
   ROUTER_TARGET: router:50062
   CONNECTOR_TARGET: connector-gateway:50063
   RISK_TARGET: risk-scoring:50071
-# DATABASE_URL, DATABASE_USER, DATABASE_PASSWORD and API_KEYS (sha256:tenant:scopes entries).
+# DATABASE_URL, DATABASE_USER, DATABASE_PASSWORD, API_KEYS (sha256:tenant:scopes entries) and
+# OPERATOR_TOKEN_PUBLIC_KEY (the console signing key's public half).
 secretEnvFrom: [payments-core-config]
 resources:
   requests: { cpu: "1", memory: 1Gi }

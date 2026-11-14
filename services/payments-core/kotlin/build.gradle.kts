@@ -43,6 +43,7 @@ dependencies {
     implementation("tools.jackson.module:jackson-module-kotlin")
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
+    implementation("com.nimbusds:nimbus-jose-jwt:10.10")
     runtimeOnly("org.postgresql:postgresql")
 
     implementation("io.grpc:grpc-protobuf")

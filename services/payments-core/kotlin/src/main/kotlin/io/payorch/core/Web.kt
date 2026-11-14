@@ -16,7 +16,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 
 /** Who is calling: one tenant and the permission codes its key carries. */
-data class Principal(val keyId: String, val tenantId: String, val permissions: Set<String>) {
+data class Principal(val keyId: String, val tenantId: String, val permissions: Set<String>, val type: String = "api_key") {
     fun require(code: String) {
         if (code !in permissions) throw ProblemException(403, "forbidden", "Permission $code is required")
     }
@@ -57,12 +57,13 @@ private const val ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
 fun newId(prefix: String): String = prefix + "_" + (1..20).map { ALPHABET[random.nextInt(ALPHABET.length)] }.joinToString("")
 
 /**
- * API keys: the X-API-Key header, matched by SHA-256 against API_KEYS entries of the form
+ * Authentication: an API key in X-API-Key, or an operator bearer token (OperatorTokens). API keys
+ * are matched by SHA-256 against API_KEYS entries of the form
  * "sha256hex:tenant:scope scope". A key is bound to one tenant and a closed scope list, never a
  * wildcard.
  */
 @Component
-class ApiKeyFilter(props: CoreProperties, private val audit: Audit) : OncePerRequestFilter() {
+class ApiKeyFilter(props: CoreProperties, private val audit: Audit, private val operators: OperatorTokens) : OncePerRequestFilter() {
     private val keys: Map<String, Principal> = props.apiKeys.split(",").map { it.trim() }.filter { it.isNotEmpty() }.associate { entry ->
         val (hash, tenant, scopes) = entry.split(":", limit = 3).also { require(it.size == 3) { "API key entries look like sha256:tenant:scope scope" } }
         require(scopes.split(" ").none { it.contains("*") }) { "API keys never carry wildcard scopes" }
@@ -73,12 +74,13 @@ class ApiKeyFilter(props: CoreProperties, private val audit: Audit) : OncePerReq
 
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
         val key = request.getHeader("X-API-Key")
-        val principal = key?.let { keys[sha256(it)] }
+        val bearer = request.getHeader("Authorization")?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }?.substring(7)?.trim()
+        val principal = key?.let { keys[sha256(it)] } ?: bearer?.let { operators.verify(it) }
         try {
             if (principal == null) {
                 response.status = HttpStatus.UNAUTHORIZED.value()
                 response.contentType = MediaType.APPLICATION_PROBLEM_JSON_VALUE
-                response.writer.write("""{"type":"urn:payorch:problem:unauthenticated","title":"A valid API key is required","status":401}""")
+                response.writer.write("""{"type":"urn:payorch:problem:unauthenticated","title":"A valid API key or operator token is required","status":401}""")
                 return
             }
             request.setAttribute(Principal::class.java.name, principal)

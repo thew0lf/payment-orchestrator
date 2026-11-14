@@ -102,5 +102,6 @@ processes:
     working_dir: ${ROOT}/apps/admin-dashboard
     command: sh -c 'test -d node_modules || npm ci; exec npm run dev'
     env_file: ${ROOT}/deploy/local/.env
-    # Demo data. The console signs operators in with bearer tokens, which the core does not verify yet (backlog C7).
+    # Demo data by default. For live data: CORE_BASE_URL=http://127.0.0.1:8080/v1; the console then
+    # signs operator tokens with CONSOLE_TOKEN_KEY from .env and the core verifies them.
     availability: { restart: on_failure }
