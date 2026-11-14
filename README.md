@@ -138,11 +138,11 @@ covers the simulator's scenarios, calling services by hand, and every test suite
 | Router | Go | Built; PP-01 Section 07 end to end on Redis |
 | Webhook ingester | Go | Built |
 | Token vault | Rust | Built; envelope encryption, Forward, caller allow lists |
-| Risk scoring | Python | Built; rules with shadow mode, LightGBM model with per-feature contributions, kill switch, velocity windows shared across replicas in Redis, card-testing and BIN-enumeration rules, streaming detectors for card testing, enumeration, refund abuse, payouts to new destinations and dispute ratios |
+| Risk scoring | Python | Built; rules with shadow mode, LightGBM model with per-feature contributions, kill switch, velocity windows shared across replicas in Redis, card-testing and BIN-enumeration rules, streaming detectors for card testing, enumeration, refund abuse, payouts to new destinations and dispute ratios; merchant account ratio monitor with routing weight proposals |
 | Operator console | TypeScript | Built; runs live against the core with signed two-minute operator tokens, or on a demo backend that honours the API profile |
 | Assistant | Python, Amazon Bedrock | Built; fraud-case and operations modes, tool calls with the caller's permissions, proposals instead of actions, hybrid retrieval with citations, card data removed before the model, retrieval evals in CI; guardrail and logging in Terraform |
 | Payout gateway | Kotlin | Built: the banking calendar (`calendar.v1`), remittance checks with CCD+ and CTX addenda, payees and payouts on PostgreSQL behind the core's API, batches released at each cutoff to `payout.v1` providers, ACH returns and notifications of change |
-| Data jobs | PySpark | Built; point-in-time training sets, monthly dispute and fraud ratios, settlement reconciliation; EMR Serverless in Terraform |
+| Data jobs | PySpark | Built; point-in-time training sets, monthly dispute and fraud ratios, velocity feature backfills, settlement reconciliation; EMR Serverless in Terraform |
 | Terraform: AWS primary, GCP edge | HCL | Built; four frameworks encoded as control tags |
 | Helm chart and images | YAML, Dockerfile | Built; rendered and checked in CI |
 | Payments core | Kotlin | Built; state machine, `requestId` receipts, double-entry ledger, outbox, cascade, a reconciler that also recovers charges a dead process left behind; drives `smoke.sh` through its public API |
@@ -189,7 +189,7 @@ services/
   risk-scoring/python    rules and model
   payments-core/kotlin   payments core: state machine, ledger, outbox, reconciler
   payout-gateway/kotlin  banking calendar and payouts
-  data-jobs/pyspark      training sets, ratios, settlement reconciliation
+  data-jobs/pyspark      training sets, ratios, velocity backfills, settlement reconciliation
   assistant/python       Bedrock assistant: tools, retrieval, guardrails
 apps/admin-dashboard  operator console
 infra/terraform       AWS and GCP, control matrix, policy tests

@@ -5,6 +5,7 @@ import ast
 import json
 import math
 import pathlib
+import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -143,6 +144,50 @@ def test_settlement_statuses_and_proposed_adjustments(spark):
     assert all(r.amount_minor > 0 for r in adj.collect())
 
 
+def test_velocity_backfill_matches_online_windows(spark, tmp_path):
+    from payorch_jobs import velocity
+
+    m = timedelta(minutes=1)
+    items = [
+        created("p1", T0, "fp_a", "h_1", ip_hash="ip_1", device="d_1", bin="411111"),
+        created("p2", T0 + 30 * timedelta(seconds=1), "fp_a", "h_1", ip_hash="ip_1", device="d_1", bin="411111"),
+        created("p3", T0 + 2 * m, "fp_b", "h_1", ip_hash="ip_1", device="d_1", bin="411111"),
+        created("p4", T0 + 61 * m, "fp_c", "h_1", ip_hash="ip_1", device="d_1", bin="411111"),
+        created("p5", T0 + 2 * m, "fp_z", "h_9", tenant="ten_2", ip_hash="ip_1", bin="411111"),
+        created("p6", T0 + timedelta(days=2), "fp_a", "h_1"),
+    ]
+    rows = {r["payment_id"]: r.asDict() for r in velocity.build(archive(spark, tmp_path, items)).collect()}
+    assert rows["p2"]["velocity_card_1m"] == 2 and rows["p2"]["velocity_card_1h"] == 2
+    assert rows["p3"]["velocity_card_1m"] == 1 and rows["p3"]["velocity_bin_1m"] == 1
+    assert rows["p3"]["distinct_cards_ip_1h"] == 2 and rows["p3"]["velocity_ip_1h"] == 3
+    # p4 is 61 minutes after p1: the hour window drops p1 and p2, the day window keeps them.
+    assert rows["p4"]["velocity_ip_1h"] == 2 and rows["p4"]["distinct_cards_ip_1h"] == 2
+    assert rows["p4"]["velocity_email_24h"] == 4 and rows["p4"]["distinct_cards_email_24h"] == 3
+    assert rows["p4"]["distinct_cards_device_24h"] == 3
+    # Another tenant shares nothing; a missing key is 0.
+    assert rows["p5"]["velocity_ip_1h"] == 1 and rows["p5"]["distinct_cards_device_24h"] == 0
+    assert rows["p6"]["velocity_ip_1h"] == 0 and rows["p6"]["velocity_card_1h"] == 1
+    assert str(rows["p6"]["date"]) == "2026-03-03"
+
+
+def test_velocity_backfill_date_range_keeps_full_windows(spark, tmp_path):
+    from payorch_jobs import velocity
+
+    late = datetime(2026, 3, 1, 23, 30, tzinfo=timezone.utc)
+    items = [created("p1", late, "fp_a", "h_1"), created("p2", late + timedelta(hours=1), "fp_b", "h_1"),
+             created("p3", late + timedelta(days=2), "fp_c", "h_1")]
+    rows = velocity.build(archive(spark, tmp_path, items), "2026-03-02", "2026-03-02").collect()
+    assert [r["payment_id"] for r in rows] == ["p2"]
+    assert rows[0]["velocity_email_24h"] == 2  # p1, the day before the range, still counts
+
+
+def test_velocity_feature_names_match_the_online_service():
+    from payorch_jobs import velocity
+
+    src = (REPO / "services" / "risk-scoring" / "python" / "src" / "risk_scoring" / "features.py").read_text()
+    online = re.findall(r'"(\w+)": (?:cnt|dist)\(', src)
+    assert [f[0] for f in velocity.FEATURES] == online
+
 def test_cli_writes_parquet(spark, tmp_path):
     from payorch_jobs.cli import main
 
@@ -154,3 +199,4 @@ def test_cli_writes_parquet(spark, tmp_path):
     main(["training-set", "--events", str(ev), "--labels", str(lab), "--cutoff", "2026-11-01", "--out", str(tmp_path / "out"), "--master", "local[1]"])
     out = session("payorch-tests", "local[2]").read.parquet(str(tmp_path / "out")).collect()
     assert [(r.payment_id, r.label) for r in out] == [("p1", 1)]
+

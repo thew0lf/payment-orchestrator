@@ -71,7 +71,7 @@ locals {
   account = data.aws_caller_identity.this.account_id
   # Prefixes in the lake: inputs the jobs read, outputs each job owns.
   read_prefixes  = ["events/", "labels/", "ledger/", "artifacts/"]
-  write_prefixes = ["training/", "ratios/", "settlement-recon/"]
+  write_prefixes = ["training/", "ratios/", "velocity/", "settlement-recon/"]
 }
 
 # --------------------------------------------------------------------------- lake bucket
