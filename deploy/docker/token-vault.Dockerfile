@@ -1,4 +1,4 @@
-FROM rust:1.91 AS build
+FROM rust:1.97 AS build
 WORKDIR /src
 COPY contracts/proto contracts/proto
 COPY services/token-vault/rust services/token-vault/rust
