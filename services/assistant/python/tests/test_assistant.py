@@ -133,3 +133,26 @@ def test_the_loop_stops_and_the_audit_record_has_no_content(index, caplog):
 ])
 def test_redaction(s, clean):
     assert redact_text(s) == clean
+
+
+def test_http_api_forwards_the_operator_token_and_permissions(index):
+    from fastapi.testclient import TestClient
+
+    import assistant.app as app_module
+
+    seen: list[httpx.Request] = []
+
+    def core(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(200, json={"id": "pay_1", "state": "captured"})
+
+    box = Toolbox("http://core/v1", index, httpx.Client(transport=httpx.MockTransport(core)))
+    app_module._assistant = Assistant(ScriptedModel([use("get_payment", payment_id="pay_1"), say("Captured.")]), box, PROMPTS)
+    client = TestClient(app_module.app)
+    headers = {"x-tenant-id": "ten_demo", "x-principal-id": "usr_ops", "x-permissions": "payments:read", "authorization": "Bearer tok.en.sig"}
+    r = client.post("/v1/assistant:ask", json={"mode": "fraud-case", "question": "pay_1?"}, headers=headers)
+    assert r.status_code == 200 and r.json()["text"] == "Captured."
+    assert [q.headers["authorization"] for q in seen] == ["Bearer tok.en.sig"]
+    no_credential = {k: v for k, v in headers.items() if k != "authorization"}
+    assert client.post("/v1/assistant:ask", json={"mode": "fraud-case", "question": "x"}, headers=no_credential).status_code == 401
+    app_module._assistant = None

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRef, useState } from "react";
 
+import { AssistantPanel } from "@/components/assistant-panel";
 import { PageHeader } from "@/components/page-header";
 import { StateBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import type { Attempt, Decision, Page, Payment, Refund } from "@/lib/client/type
 
 type Verb = "capture" | "void" | "refund";
 
-export function PaymentDetail({ id, permissions }: { id: string; permissions: string[] }) {
+export function PaymentDetail({ id, permissions, assistant = false }: { id: string; permissions: string[]; assistant?: boolean }) {
   const qc = useQueryClient();
   const payment = useQuery({ queryKey: ["payment", id], queryFn: () => api<Payment>(`payments/${id}`) });
   const attempts = useQuery({ queryKey: ["payment", id, "attempts"], queryFn: () => api<Page<"attempts", Attempt>>(`payments/${id}/attempts`) });
@@ -182,6 +183,11 @@ export function PaymentDetail({ id, permissions }: { id: string; permissions: st
           </ul>
         </Card>
       </div>
+      {assistant ? (
+        <div className="mt-4">
+          <AssistantPanel mode="fraud-case" initialQuestion={`Summarize payment ${id}, explain its risk score and list related activity.`} />
+        </div>
+      ) : null}
       <p className="mt-6 text-sm"><Link href="/payments" className="text-blue hover:underline">Back to payments</Link></p>
     </>
   );

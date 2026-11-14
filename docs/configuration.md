@@ -88,6 +88,7 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `CORE_BASE_URL` | empty | The core's API base; empty runs the built-in demo backend |
 | `CONSOLE_TOKEN_KEY` | empty | Base64 of a P-256 private key (PKCS 8 PEM) that signs two-minute operator tokens for the core |
 | `CONSOLE_TOKEN_ISSUER` | `payorch-console` | `iss` of those tokens |
+| `ASSISTANT_URL` | empty | The assistant service; with a live core it adds the assistant panels to the overview and payment pages |
 | `SESSION_SECRET` | required in production | At least 32 characters; signs the session cookie |
 | `OIDC_ISSUER` | empty | Reserved for single sign-on. Setting it disables persona sign-in |
 | `DEMO` | empty | `true` allows persona sign-in and the demo backend in production; they are refused otherwise |

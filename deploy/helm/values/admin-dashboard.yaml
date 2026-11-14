@@ -12,6 +12,6 @@ secretEnvFrom: [admin-dashboard-config]
 autoscaling: { enabled: true, min: 2, max: 6, cpuPercent: 65 }
 networkPolicy:
   ingressFrom: [{ app: ingress-nginx, namespace: ingress-nginx, labels: { app.kubernetes.io/name: ingress-nginx } }]
-  egressTo: [{ app: payments-core, port: 8080 }]
+  egressTo: [{ app: payments-core, port: 8080 }, { app: assistant, port: 8090 }]
   # The identity provider's OIDC endpoints, through the egress allow list.
   egressInternet: true

@@ -138,8 +138,8 @@ See ADR 13.
 | K1 | Assistant service and tool layer | DONE | `services/assistant`: Python on the Bedrock Converse API; read tools call the core with the caller's credential; tools filtered by the caller's permission codes; actions are proposals |
 | K2 | Data boundary | DONE | Card numbers (Luhn), CVV and bank account data removed from questions and tool results; Bedrock Guardrail blocks them again; a test proves a card number never reaches the model |
 | K3 | Hybrid retrieval | DONE | BM25 and vector search fused by reciprocal rank, optional reranker, tenant filtered, cited by document id; playbooks, decline code reference and ADRs |
-| K4 | Fraud case assistant | IN PROGRESS | Summary, score explanation, related activity, dispute evidence drafts. Done: fraud-case prompt and tools. Left: console panel, which needs C7 |
-| K5 | Operations copilot | IN PROGRESS | Answers approval, cap and routing-change questions from live data; proposals become config versions for approval. Done: operations prompt and tools. Left: console panel, which needs C7 |
+| K4 | Fraud case assistant | DONE | Panel on the payment page: summary, score explanation from the drivers, related activity and evidence drafts through the fraud-case prompt and tools; proposals shown for approval |
+| K5 | Operations copilot | DONE | Panel on the overview: approval, cap and routing questions answered from live records through the operations prompt; changes come back as proposals |
 | K6 | Prompt versions and evaluations | IN PROGRESS | Prompts as versioned data with golden cases; retrieval and answer evals in CI fail on regression. Done: prompts versioned as data; retrieval evals in CI with a recall@4 and MRR floor. Left: answer evals against a live model |
 | K7 | Terraform for Bedrock | DONE | `aws-bedrock`: guardrail and version, invocation logging to an encrypted log group, a pod role that may converse only through the guardrail, Pod Identity, a bedrock-runtime VPC endpoint |
 
