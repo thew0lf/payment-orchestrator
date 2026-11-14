@@ -27,6 +27,7 @@ MATRIX = yaml.safe_load((ROOT / "controls" / "matrix.yaml").read_text())["contro
 UNTAGGED_OK = {
     "aws_kms_alias", "aws_route_table_association", "aws_iam_role_policy", "aws_iam_role_policy_attachment",
     "aws_bedrock_guardrail_version", "aws_bedrock_model_invocation_logging_configuration", "aws_securitylake_aws_log_source",
+    "aws_cloudwatch_log_resource_policy", "aws_opensearch_domain_policy",
     "aws_s3_bucket_versioning", "aws_s3_bucket_object_lock_configuration", "aws_s3_bucket_server_side_encryption_configuration",
     "aws_s3_bucket_public_access_block", "aws_s3_bucket_ownership_controls", "aws_s3_bucket_lifecycle_configuration", "aws_s3_bucket_policy",
     "aws_s3_account_public_access_block", "aws_ebs_encryption_by_default", "aws_ebs_default_kms_key", "aws_iam_account_password_policy",

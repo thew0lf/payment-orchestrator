@@ -71,14 +71,13 @@ restores the control, records the gap and its cause, and assesses what went unre
 
 ## The SIEM layer
 
-| Option | For | Against |
-|---|---|---|
-| Amazon Security Lake with OpenSearch Security Analytics | Stays in the account; OCSF normalized; open detection format | Run and tune it ourselves |
-| A commercial SIEM fed from Security Lake | Mature correlation and case tools | Cost per gigabyte; another processor of log data to assess |
-
-Decision: Security Lake as the normalized store in every case, because it decouples collection
-from the tool; OpenSearch Security Analytics as the default SIEM; a commercial SIEM can subscribe
-to Security Lake without changing collection.
+Amazon Security Lake normalizes the AWS sources to OCSF in both regions. An OpenSearch domain
+(`aws-logging/siem.tf`) sits in the data subnets: reachable over HTTPS from the app subnets only,
+encrypted with the logs key, TLS 1.2 or later, fine-grained access mapped to IAM roles, its own audit
+and application logs in KMS-encrypted log groups, three nodes across three zones with three dedicated
+masters. Security Analytics runs the Sigma rules in `infra/detections`; `load.py` installs them,
+updating a rule found by title and creating it otherwise, and creates the `payorch_audit` log type
+for the platform's audit records.
 
 ## Evidence for each framework
 

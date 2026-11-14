@@ -185,6 +185,10 @@ module "logging" {
   name                   = var.name
   cluster_name           = module.eks.cluster_name
   security_lake_kms_keys = { (var.region) = module.kms.key_arns["logs"], (var.dr_region) = module.kms_dr.key_arns["logs"] }
+  vpc_id                 = module.network.vpc_id
+  siem_subnet_ids        = module.network.subnet_ids["data"]
+  siem_client_cidrs      = module.network.app_cidrs
+  siem_admin_role_arn    = var.admin_role_arns[0]
   ctrl                   = local.ctrl
   kms_key_arns           = module.kms.key_arns
 }
