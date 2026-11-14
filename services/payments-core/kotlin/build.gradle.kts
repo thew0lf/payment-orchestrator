@@ -1,3 +1,4 @@
+import java.time.Duration
 import com.google.protobuf.gradle.id
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.springframework.boot.gradle.plugin.SpringBootPlugin
@@ -82,6 +83,6 @@ tasks.test {
     // A test that hangs fails with its thread dump instead of holding the build.
     systemProperty("junit.jupiter.execution.timeout.default", "3m")
     systemProperty("junit.jupiter.execution.timeout.thread.mode.default", "SEPARATE_THREAD")
-    timeout.set(java.time.Duration.ofMinutes(20))
+    timeout.set(Duration.ofMinutes(20))
     testLogging { events("started", "failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
