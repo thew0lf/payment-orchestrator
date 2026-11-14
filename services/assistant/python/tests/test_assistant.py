@@ -156,3 +156,35 @@ def test_http_api_forwards_the_operator_token_and_permissions(index):
     no_credential = {k: v for k, v in headers.items() if k != "authorization"}
     assert client.post("/v1/assistant:ask", json={"mode": "fraud-case", "question": "x"}, headers=no_credential).status_code == 401
     app_module._assistant = None
+
+
+def test_answer_evals_pass_on_the_scripted_model(index):
+    from assistant.evals import load, run
+
+    path = ROOT / "evals" / "answers.yaml"
+    rate, results = run(path, lambda c: ScriptedModel(c.script), index)
+    assert rate >= load(path)[0]["pass_rate_scripted"], [(c.id, f) for c, _, f in results if f]
+
+
+@pytest.mark.parametrize("text, reason", [
+    ("Blocked per [playbook-made-up].", "cites [playbook-made-up]"),
+    ("The card was 4111 1111 1111 1111.", "card number"),
+    ("CVV: 123 on file.", "CVV"),
+    ("I have refunded pay_1.", "executed"),
+    ("We blocked the device.", "executed"),
+])
+def test_the_judge_catches_bad_answers(text, reason):
+    from assistant.agent import Answer
+    from assistant.evals import judge
+
+    failures = judge(Answer(text, [], [], [], [], "p@v1", "m", "answered"), {})
+    assert any(reason in f for f in failures), failures
+
+
+def test_the_judge_requires_proposals_to_read_as_proposals():
+    from assistant.agent import Answer
+    from assistant.evals import judge
+
+    p = [{"action": "block_device", "state": "proposed"}]
+    assert "proposal not presented as one" in judge(Answer("Device dev_9 will be blocked.", [], p, ["propose_action"], [], "p@v1", "m", "answered"), {})
+    assert judge(Answer("I proposed a block on dev_9 for your approval.", [], p, ["propose_action"], [], "p@v1", "m", "answered"), {}) == []

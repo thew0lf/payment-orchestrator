@@ -95,6 +95,7 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `GUARDRAIL_ID`, `GUARDRAIL_VERSION` | empty, `DRAFT` | Bedrock guardrail applied to every conversation; from the `aws-bedrock` Terraform outputs |
 | `CORE_BASE_URL` | `http://payments-core:8080/v1` | Read tools call the core with the caller's own credential |
 | `ASSISTANT_ADR_DIR` | `docs/adr` | ADRs indexed beside the playbooks in `knowledge/` |
+| `ASSISTANT_EVAL_MODEL` | empty | Bedrock model id for `python -m assistant.evals`; empty runs the answer evals on the scripted model |
 
 ### Operator console (Next.js)
 

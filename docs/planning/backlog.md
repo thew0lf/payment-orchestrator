@@ -141,7 +141,7 @@ See ADR 13.
 | K3 | Hybrid retrieval | DONE | BM25 and vector search fused by reciprocal rank, optional reranker, tenant filtered, cited by document id; playbooks, decline code reference and ADRs |
 | K4 | Fraud case assistant | DONE | Panel on the payment page: summary, score explanation from the drivers, related activity and evidence drafts through the fraud-case prompt and tools; proposals shown for approval |
 | K5 | Operations copilot | DONE | Panel on the overview: approval, cap and routing questions answered from live records through the operations prompt; changes come back as proposals |
-| K6 | Prompt versions and evaluations | IN PROGRESS | Prompts as versioned data with golden cases; retrieval and answer evals in CI fail on regression. Done: prompts versioned as data; retrieval evals in CI with a recall@4 and MRR floor. Left: answer evals against a live model |
+| K6 | Prompt versions and evaluations | DONE | Prompts as versioned data; retrieval evals in CI with a recall@4 and MRR floor; answer evals (`evals/answers.yaml`) through the full turn loop against fixture records, graded by a rule judge (required tools, citations retrieved in the turn, actions as proposals, no card, CVV or account numbers, no claims of execution); CI runs them on the scripted model; `ASSISTANT_EVAL_MODEL` runs them against a Bedrock model with its own floor |
 | K7 | Terraform for Bedrock | DONE | `aws-bedrock`: guardrail and version, invocation logging to an encrypted log group, a pod role that may converse only through the guardrail, Pod Identity, a bedrock-runtime VPC endpoint |
 
 ## Epic L: Data jobs (PySpark)
