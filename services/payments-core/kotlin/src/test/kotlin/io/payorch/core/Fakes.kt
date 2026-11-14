@@ -24,7 +24,12 @@ class FakeRisk : RiskScoringServiceGrpc.RiskScoringServiceImplBase() {
             78L -> Risk.RiskDecision.RISK_DECISION_REVIEW
             else -> Risk.RiskDecision.RISK_DECISION_APPROVE
         }
-        out.reply(Risk.ScoreResponse.newBuilder().setDecision(d).setScore(0.12).setModelVersion("test-1").build())
+        val b = Risk.ScoreResponse.newBuilder().setDecision(d).setScore(0.12).setModelVersion("test-1")
+            .addContributions(Risk.Contribution.newBuilder().setFeature("velocity_card_1h").setWeight(0.8))
+            .addContributions(Risk.Contribution.newBuilder().setFeature("log_amount_usd").setWeight(-0.3))
+            .addRuleHits(Risk.RuleHit.newBuilder().setRuleId("card-testing-ip (shadow)").setRuleVersion(1).setReason("Many cards from one IP"))
+        if (d == Risk.RiskDecision.RISK_DECISION_REVIEW) b.addRuleHits(Risk.RuleHit.newBuilder().setRuleId("prepaid-trial").setRuleVersion(1).setReason("Prepaid card on a trial signup"))
+        out.reply(b.build())
     }
 }
 

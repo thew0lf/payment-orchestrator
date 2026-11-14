@@ -175,7 +175,13 @@ schemas["Payment"] = {"type": "object", "required": ["id", "state", "amount", "c
     "merchantAccountId": {"type": "string", "description": "Account that approved the payment; refunds and voids always go here."},
     "processorId": ID, "processorTransactionId": ID, "decline": ref("Decline"), "nextAction": ref("NextAction"),
     "settlement": ref("Settlement"),
-    "risk": {"type": "object", "properties": {"decision": ENUM("approve", "review", "step_up", "decline"), "score": {"type": "number", "minimum": 0, "maximum": 1}, "modelVersion": ID}},
+    "risk": {"type": "object", "description": "Risk advice at authorization. Shadow rules are listed but changed nothing.", "properties": {
+        "decision": ENUM("approve", "review", "step_up", "decline", "unavailable"), "score": {"type": "number", "minimum": 0, "maximum": 1}, "modelVersion": ID,
+        "policy": {**ENUM("fail_open", "fail_closed"), "description": "Set when risk scoring was unavailable."},
+        "reasons": {"type": "array", "items": {"type": "string"}, "description": "Reasons from live rule hits."},
+        "rules": {"type": "array", "items": {"type": "object", "properties": {"id": ID, "version": {"type": "integer"}}}},
+        "shadowRules": {"type": "array", "items": {"type": "object", "properties": {"id": ID, "version": {"type": "integer"}}}},
+        "contributions": {"type": "array", "description": "Largest per-feature contributions to the score, signed, in log-odds.", "items": {"type": "object", "properties": {"feature": ID, "weight": {"type": "number"}}}}}},
     "reference": ID, "metadata": {"type": "object", "additionalProperties": ID}, "createdAt": TS, "updatedAt": TS}}
 
 schemas["PaymentAttempt"] = {"type": "object", "required": ["attemptNumber", "merchantAccountId", "outcome", "createdAt"], "properties": {

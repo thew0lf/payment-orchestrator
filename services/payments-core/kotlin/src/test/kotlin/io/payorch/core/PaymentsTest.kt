@@ -273,7 +273,14 @@ class PaymentsTest {
         val declined = json(charge(1077))
         assertEquals("declined", declined["state"])
         assertTrue(attempts(declined["id"] as String).isEmpty())
-        assertEquals("risk_review", json(charge(1078))["state"])
+        val review = json(charge(1078))
+        assertEquals("risk_review", review["state"])
+        @Suppress("UNCHECKED_CAST")
+        val advice = review["risk"] as Map<String, Any?>
+        // Live hits are reasons; shadow hits are listed apart and changed nothing.
+        assertEquals(listOf("Prepaid card on a trial signup"), advice["reasons"])
+        assertEquals(listOf(mapOf("id" to "card-testing-ip", "version" to 1)), advice["shadowRules"])
+        assertEquals("velocity_card_1h", ((advice["contributions"] as List<*>)[0] as Map<*, *>)["feature"])
 
         risk.down = true
         val small = json(charge(1000))

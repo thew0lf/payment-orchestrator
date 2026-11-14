@@ -110,7 +110,15 @@ class Payments(
                 Risk.ScoreRequest.newBuilder().setContext(context(p.tenantId)).setPaymentId(p.id).setAmount(money(p.amountMinor, p.currency))
                     .setPaymentMethod(pm).setCustomerId(p.customerId).setAttemptKind(Common.AttemptKind.ATTEMPT_KIND_INITIAL).build(),
             )
-            val scored = linkedMapOf<String, Any?>("decision" to wire(r.decision, "RISK_DECISION_"), "score" to r.score, "modelVersion" to r.modelVersion, "reasons" to r.ruleHitsList.map { it.reason })
+            // Shadow rule hits are kept for review but are not reasons: they changed nothing.
+            val (shadow, live) = r.ruleHitsList.partition { it.ruleId.endsWith(" (shadow)") }
+            val scored = linkedMapOf<String, Any?>(
+                "decision" to wire(r.decision, "RISK_DECISION_"), "score" to r.score, "modelVersion" to r.modelVersion,
+                "reasons" to live.map { it.reason },
+                "rules" to live.map { mapOf("id" to it.ruleId, "version" to it.ruleVersion) },
+                "shadowRules" to shadow.map { mapOf("id" to it.ruleId.removeSuffix(" (shadow)"), "version" to it.ruleVersion) },
+                "contributions" to r.contributionsList.map { mapOf("feature" to it.feature, "weight" to it.weight) },
+            )
             val stop = when (r.decision) {
                 Risk.RiskDecision.RISK_DECISION_DECLINE -> PaymentState.DECLINED
                 Risk.RiskDecision.RISK_DECISION_REVIEW -> PaymentState.RISK_REVIEW

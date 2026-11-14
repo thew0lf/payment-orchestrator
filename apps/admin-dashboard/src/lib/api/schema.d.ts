@@ -1990,11 +1990,32 @@ export interface components {
             decline?: components["schemas"]["Decline"];
             nextAction?: components["schemas"]["NextAction"];
             settlement?: components["schemas"]["Settlement"];
+            /** @description Risk advice at authorization. Shadow rules are listed but changed nothing. */
             risk?: {
                 /** @enum {string} */
-                decision?: "approve" | "review" | "step_up" | "decline";
+                decision?: "approve" | "review" | "step_up" | "decline" | "unavailable";
                 score?: number;
                 modelVersion?: string;
+                /**
+                 * @description Set when risk scoring was unavailable.
+                 * @enum {string}
+                 */
+                policy?: "fail_open" | "fail_closed";
+                /** @description Reasons from live rule hits. */
+                reasons?: string[];
+                rules?: {
+                    id?: string;
+                    version?: number;
+                }[];
+                shadowRules?: {
+                    id?: string;
+                    version?: number;
+                }[];
+                /** @description Largest per-feature contributions to the score, signed, in log-odds. */
+                contributions?: {
+                    feature?: string;
+                    weight?: number;
+                }[];
             };
             reference?: string;
             metadata?: {

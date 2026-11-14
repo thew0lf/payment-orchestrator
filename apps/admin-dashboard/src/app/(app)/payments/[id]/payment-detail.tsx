@@ -84,7 +84,21 @@ export function PaymentDetail({ id, permissions }: { id: string; permissions: st
             <Field label="Refunded">{money(p.amountRefunded)}</Field>
             <Field label="Created">{when(p.createdAt)}</Field>
             {p.decline ? <Field label="Decline">{label(p.decline.code)} ({p.decline.category}{p.decline.advice ? `, ${label(p.decline.advice)}` : ""})</Field> : null}
-            {p.risk ? <Field label="Risk"><StateBadge value={p.risk.decision} /> <span className="tabular ml-1 text-xs text-muted">{p.risk.score?.toFixed(2)} · {p.risk.modelVersion}</span></Field> : null}
+            {p.risk ? <Field label="Risk"><StateBadge value={p.risk.decision} /> <span className="tabular ml-1 text-xs text-muted">{p.risk.score?.toFixed(2)} · {p.risk.modelVersion}{p.risk.policy ? ` · ${label(p.risk.policy)}` : ""}</span></Field> : null}
+            {p.risk?.reasons?.length ? <Field label="Risk reasons">{p.risk.reasons.join("; ")}</Field> : null}
+            {p.risk?.contributions?.length ? (
+              <Field label="Score drivers">
+                <ul className="space-y-0.5 text-xs">
+                  {p.risk.contributions.map((c) => (
+                    <li key={c.feature} className="flex justify-between gap-3">
+                      <span className="font-mono">{c.feature}</span>
+                      <span className={`tabular ${(c.weight ?? 0) > 0 ? "text-bad" : "text-ok"}`}>{(c.weight ?? 0) > 0 ? "+" : ""}{(c.weight ?? 0).toFixed(2)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Field>
+            ) : null}
+            {p.risk?.shadowRules?.length ? <Field label="Shadow rules">{p.risk.shadowRules.map((r) => r.id).join(", ")}</Field> : null}
             {p.settlement ? <Field label="Settlement">{label(p.settlement.status)} · expected {when(p.settlement.expectedSettlementAt)}</Field> : null}
           </dl>
           {p.state === "unknown" ? (

@@ -155,7 +155,14 @@ function buildPayments(accounts: MerchantAccount[]) {
       settlement: captured
         ? { rail: method === "ach_debit" ? "ach_standard" : "card", expectedSettlementAt: iso(created + 2 * 86_400_000), settledAt: created + 2 * 86_400_000 < BASE ? iso(created + 2 * 86_400_000 + 3_600_000) : undefined, status: created + 2 * 86_400_000 < BASE ? "settled" : "pending" }
         : undefined,
-      risk: { decision: score > 0.85 ? "decline" : score > 0.55 ? "step_up" : score > 0.35 ? "review" : "approve", score, modelVersion: "risk-2026.11.1" },
+      risk: {
+        decision: score > 0.85 ? "decline" : score > 0.55 ? "step_up" : score > 0.35 ? "review" : "approve", score, modelVersion: "risk-2026.11.1",
+        contributions: [
+          { feature: "log_amount_usd", weight: +(score * 1.4 - 0.3).toFixed(3) },
+          { feature: "velocity_card_1h", weight: +(score * 0.9 - 0.2).toFixed(3) },
+          { feature: "country_mismatch", weight: +(score * 0.6 - 0.15).toFixed(3) },
+        ],
+      },
       reference: `ord-${20000 + n}`,
       createdAt: iso(created),
       updatedAt: iso(created + hops * 1200),

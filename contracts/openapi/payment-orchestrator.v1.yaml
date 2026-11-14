@@ -5888,6 +5888,7 @@ components:
           $ref: '#/components/schemas/Settlement'
         risk:
           type: object
+          description: Risk advice at authorization. Shadow rules are listed but changed nothing.
           properties:
             decision:
               type: string
@@ -5896,12 +5897,52 @@ components:
               - review
               - step_up
               - decline
+              - unavailable
             score:
               type: number
               minimum: 0
               maximum: 1
             modelVersion:
               type: string
+            policy:
+              type: string
+              enum:
+              - fail_open
+              - fail_closed
+              description: Set when risk scoring was unavailable.
+            reasons:
+              type: array
+              items:
+                type: string
+              description: Reasons from live rule hits.
+            rules:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  version:
+                    type: integer
+            shadowRules:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  version:
+                    type: integer
+            contributions:
+              type: array
+              description: Largest per-feature contributions to the score, signed, in log-odds.
+              items:
+                type: object
+                properties:
+                  feature:
+                    type: string
+                  weight:
+                    type: number
         reference:
           type: string
         metadata:
