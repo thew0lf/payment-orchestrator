@@ -35,7 +35,8 @@ class Downstream(
 
 @Configuration
 class DownstreamConfig {
-    private fun channel(target: String): ManagedChannel = ManagedChannelBuilder.forTarget(target).usePlaintext().build()
+    // Connect at startup: a lazy first connection would spend the first request's deadline on the handshake.
+    private fun channel(target: String): ManagedChannel = ManagedChannelBuilder.forTarget(target).usePlaintext().build().also { it.getState(true) }
 
     @Bean
     fun downstream(p: CoreProperties) = Downstream(

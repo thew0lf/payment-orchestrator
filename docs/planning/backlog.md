@@ -44,12 +44,14 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 
 | ID | Ticket | Status | Acceptance criteria |
 |---|---|---|---|
-| C1 | Payment state machine and API | TODO | Every transition in PP-01 Section 05; property tests over random event sequences |
-| C2 | `requestId` receipts | TODO | Replay returns the stored response with `Idempotency-Replayed`; 422 on a different body; 409 while in flight |
-| C3 | Double-entry ledger with outbox | TODO | Lines balance per currency in every transaction; event exists if and only if the commit did |
+| C1 | Payment state machine and API | IN PROGRESS | Every transition in PP-01 Section 05; property tests over random event sequences. Done: states, actions, API, If-Match, ten integration tests. Left: property tests |
+| C2 | `requestId` receipts | DONE | Replay returns the stored response with `Idempotency-Replayed`; 422 on a different body; 409 while in flight |
+| C3 | Double-entry ledger with outbox | DONE | Lines balance per currency in every transaction; event exists if and only if the commit did |
 | C4 | Temporal payment workflow | TODO | Authorize, cascade on advice, capture, expiry; survives a worker kill mid-hop |
-| C5 | Reconciler for `unknown` | TODO | Resolves through GetStatus; never re-charges; ledger entry on resolution |
-| C6 | Core drives the slice | TODO | `smoke.sh` scenarios pass through the core's public API |
+| C5 | Reconciler for `unknown` | DONE | Resolves through GetStatus; never re-charges; ledger entry on resolution |
+| C6 | Core drives the slice | DONE | `smoke.sh` scenarios pass through the core's public API |
+| C7 | Operator tokens in the core | TODO | The core verifies the console's OIDC bearer tokens (issuer, audience, tenant and role claims) beside tenant API keys; the console then runs live against the core |
+| C8 | Card facts for routing | TODO | The core passes brand, BIN country and fingerprint from the vault so the router applies brand filters, international caps and sticky sessions |
 
 ## Epic D: Risk and vault
 
