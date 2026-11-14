@@ -26,7 +26,10 @@ kotlin {
     }
 }
 
-repositories { mavenCentral() }
+repositories {
+    mavenCentral()
+    maven("https://maven-central.storage-download.googleapis.com/maven2/")
+}
 
 val grpcVersion = "1.85.1"
 val protobufVersion = "4.36.2"

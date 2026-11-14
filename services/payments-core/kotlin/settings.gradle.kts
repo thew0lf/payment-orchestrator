@@ -1,6 +1,8 @@
 pluginManagement {
     repositories {
         mavenCentral()
+        // Google's mirror of Maven Central, for when Central answers not found under load.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         gradlePluginPortal()
     }
     // Resolve plugins from their Maven Central modules, so a build needs only Maven Central.
