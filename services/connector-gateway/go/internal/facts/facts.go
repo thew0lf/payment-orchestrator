@@ -27,7 +27,7 @@ type Gateway struct {
 }
 
 // VaultClient speaks gRPC over cleartext HTTP/2 to the vault at baseURL (for example
-// http://token-vault:50061); in the cluster the mesh adds mTLS.
+// http://token-vault:50061); in the cluster NetworkPolicy admits only the connector gateway to the vault.
 func VaultClient(baseURL string) vaultv1connect.TokenVaultServiceClient {
 	var protocols http.Protocols
 	protocols.SetUnencryptedHTTP2(true)

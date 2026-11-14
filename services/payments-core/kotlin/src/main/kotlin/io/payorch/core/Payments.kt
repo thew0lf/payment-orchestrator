@@ -260,7 +260,7 @@ class Payments(
         tx.executeWithoutResult { store.finishAttempt(p.id, n, wire(outcome, "OUTCOME_"), dec, ms) }
 
         if (outcome != Connector.Outcome.OUTCOME_UNKNOWN) {
-            report(p, plan.decisionId, c.merchantAccountId, hop, outcome == Connector.Outcome.OUTCOME_APPROVED, res?.decline)
+            report(p, plan.decisionId, c.merchantAccountId, hop, outcome == Connector.Outcome.OUTCOME_APPROVED, res?.decline, method.fingerprint)
         }
         when (outcome) {
             Connector.Outcome.OUTCOME_APPROVED -> {
@@ -294,12 +294,14 @@ class Payments(
     }
 
     /** Best effort: routing hints must never fail a payment. The router deduplicates repeats. */
-    private fun report(p: PaymentRow, decision: String, ma: String, hop: Int, approved: Boolean, d: Common.Decline?) {
+    private fun report(p: PaymentRow, decision: String, ma: String, hop: Int, approved: Boolean, d: Common.Decline?, fingerprint: String?) {
         try {
             val r = Router.RecordOutcomeRequest.newBuilder().setContext(context(p.tenantId)).setDecisionId(decision).setMerchantAccountId(ma)
                 .setPaymentId(p.id).setApproved(approved).setAmount(money(p.amountMinor, p.currency)).setKind(Common.AttemptKind.ATTEMPT_KIND_INITIAL)
                 .setCustomerId(p.customerId).setCascadeHop(hop)
             if (d != null) r.setDecline(d)
+            // The card fingerprint lets the router keep the card on the account that approved it (sticky sessions).
+            if (fingerprint != null) r.setCardFingerprint(fingerprint)
             down.router().recordOutcome(r.build())
         } catch (e: StatusRuntimeException) {
             log.warn("routing outcome for {} not recorded: {}", p.id, e.status.code)

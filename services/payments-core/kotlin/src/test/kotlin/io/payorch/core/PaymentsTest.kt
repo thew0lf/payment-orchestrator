@@ -205,6 +205,7 @@ class PaymentsTest {
         assertEquals("411111", card.bin)
         assertEquals("fp_vt_gb_card", card.fingerprint)
         assertEquals(Common.CardBrand.CARD_BRAND_VISA, card.brand)
+        assertEquals("fp_vt_gb_card", router.outcomes.last { it.paymentId == id }.cardFingerprint)
     }
 
     @Test
