@@ -93,6 +93,18 @@ class Payments(
         val id = newId("pay")
         tx.executeWithoutResult {
             store.insertPayment(id, principal.tenantId, input.amount.amountMinor, input.amount.currency, input.customerId, method.id, capture, input.reference)
+            // In the catalog shape (payment.created.v1): card facts only, for fraud detectors and velocity.
+            val signals = linkedMapOf<String, Any?>(
+                "fingerprint" to method.fingerprint, "bin" to method.bin, "issuer_country" to method.issuerCountry, "funding" to method.funding, "attempt_kind" to "initial",
+            ).filterValues { it != null }
+            store.emit(
+                principal.tenantId, "payment", id, "payment.created",
+                linkedMapOf<String, Any?>(
+                    "payment_id" to id, "customer_id" to input.customerId, "payment_method_id" to method.id,
+                    "amount" to mapOf("amount_minor" to input.amount.amountMinor, "currency" to input.amount.currency),
+                    "capture" to if (capture) "automatic" else "manual", "reference" to input.reference, "fraud_signals" to signals,
+                ).filterValues { it != null },
+            )
             bind(id)
         }
         val p = store.payment(principal.tenantId, id)!!

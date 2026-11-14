@@ -177,7 +177,7 @@ class PaymentsTest {
         assertEquals("ma_a", p["merchantAccountId"])
         val id = p["id"] as String
         assertEquals(mapOf("processor_receivable:ma_a" to 2500L, "tenant_payable:TENANT" to -2500L), store.balances(id))
-        assertEquals(listOf("payment.captured"), store.events(id))
+        assertEquals(listOf("payment.created", "payment.captured"), store.events(id))
 
         val again = charge(2500, requestId = requestId)
         assertEquals(201, again.response.status)
@@ -206,6 +206,13 @@ class PaymentsTest {
         assertEquals("fp_vt_gb_card", card.fingerprint)
         assertEquals(Common.CardBrand.CARD_BRAND_VISA, card.brand)
         assertEquals("fp_vt_gb_card", router.outcomes.last { it.paymentId == id }.cardFingerprint)
+        // payment.created carries the card facts, in the catalog shape, for detectors and velocity.
+        @Suppress("UNCHECKED_CAST")
+        val event = json.readValue(
+            db.sql("select payload::text from outbox where aggregate_id = ? and event_type = 'payment.created'").param(id).query(String::class.java).single(), Map::class.java,
+        ) as Map<String, Any?>
+        assertEquals(mapOf("amount_minor" to 2200, "currency" to "USD"), event["amount"])
+        assertEquals(mapOf("fingerprint" to "fp_vt_gb_card", "bin" to "411111", "issuer_country" to "GB", "funding" to "debit", "attempt_kind" to "initial"), event["fraud_signals"])
     }
 
     @Test
@@ -316,7 +323,7 @@ class PaymentsTest {
         assertEquals(201, call("POST", "/v1/payments/$id:refund", mapOf<String, Any>()).response.status)
         assertEquals("refunded", json(call("GET", "/v1/payments/$id"))["state"])
         assertEquals(mapOf("processor_receivable:ma_a" to 0L, "tenant_payable:TENANT" to 0L), store.balances(id))
-        assertEquals(listOf("payment.authorized", "payment.captured", "refund.succeeded", "refund.succeeded"), store.events(id))
+        assertEquals(listOf("payment.created", "payment.authorized", "payment.captured", "refund.succeeded", "refund.succeeded"), store.events(id))
     }
 
     /**
@@ -523,8 +530,8 @@ class PaymentsTest {
         val id = json(charge(2500))["id"] as String
         assertTrue(outbox.drain() >= 1)
         val mine = published.filter { it.first == id }.map { json.readValue(it.second, Map::class.java) }
-        assertEquals(listOf("payment.captured"), mine.map { it["eventType"] })
-        val env = mine.single()
+        assertEquals(listOf("payment.created", "payment.captured"), mine.map { it["eventType"] })
+        val env = mine.last()
         assertEquals(mapOf("tenantId" to "TENANT"), env["tenant"])
         assertEquals("payments-core", env["producer"])
         assertEquals(id, (env["body"] as Map<*, *>)["paymentId"])

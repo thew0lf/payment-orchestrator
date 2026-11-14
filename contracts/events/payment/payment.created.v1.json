@@ -50,7 +50,8 @@
           "description": "Device fingerprint from the SDK."
         },
         "ip_hash": {
-          "type": "string"
+          "type": "string",
+          "description": "Hex SHA-256 of the client IP address."
         },
         "email_hash": {
           "type": "string"
