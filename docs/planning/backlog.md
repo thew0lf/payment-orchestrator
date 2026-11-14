@@ -26,7 +26,7 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | A2 | Service Protobufs | DONE | `buf lint` clean; `buf breaking` against main in CI |
 | A3 | Event envelope and schemas | DONE | Every example validates against its schema in CI |
 | A4 | Go bindings committed and checked | DONE | Regeneration in CI produces no diff |
-| A5 | `x-required-permissions` per operation | TODO | Guard and docs read the same codes; a test diffs them |
+| A5 | `x-required-permissions` per operation | DONE | Generated for every operation by `contracts/openapi/build.py`; the core packages the document and its guard enforces those codes for every public route (a route matching no operation is 404); a test checks that every core route is a documented operation, that the guard returns the documented code for refund, capture and payee reads, and that a refund without `payments:refund` is 403 |
 | A6 | `RuleFilter` tree replaces flat routing conditions | TODO | Shared by routing, risk policy and alerts; fixtures in `contracts/` |
 
 ## Epic B: Edge services (Go)
@@ -125,7 +125,7 @@ See `../design/fraud-and-ai.md` and ADR 14.
 | J2 | Network signals as features | TODO | 3DS, AVS, CVV, network token and wallet signals reach the model |
 | J3 | Score explanations | DONE | Top contributions returned with every score and shown on the payment |
 | J4 | Streaming detectors | DONE | Card testing, enumeration, refund abuse and payout to a new destination as shadow-first detectors on the event stream, emitting `rule.fired` (`risk_scoring.detectors`) |
-| J4b | Account takeover detector | DONE | `customer.session_started` and `customer.profile_changed` events in the catalog; a shadow detector fires when a customer with a known device signs in from a new one, changes contact details and creates a charge at or above the configured amount, all within one day |
+| J4b | Account takeover detector | DONE | `customer.session_started` and `customer.profile_changed` events in the catalog; a shadow detector fires when a customer with a known device starts a session from a new one, changes contact details within a day of that session, and within a day of that change creates a payment at or above the configured amount |
 | J5 | Dispute and fraud ratio monitoring | DONE | Monthly dispute count and fraud amount ratios per merchant account against configured early-warning and excessive thresholds (`rules/ratio-thresholds.yaml`); a `merchant_account.chargeback_ratio` event per account; a `routing.weight_proposed` event per breaching account and routing config that weights it; each proposal halves (early warning) or removes (excessive) the account's weight and gives it to healthy accounts in the same config; two approvals required; a breaching account never gains weight |
 | J6 | Case management | TODO | Reviews and alerts become cases; analyst decisions become labels |
 | J7 | Champion and challenger models | TODO | Challenger scores in shadow on live traffic; two-person promotion; drift alerts |

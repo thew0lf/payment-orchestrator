@@ -65,6 +65,11 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+// The OpenAPI document the permission guard reads, packaged into the jar.
+tasks.processResources {
+    from("../../../contracts/openapi") { include("payment-orchestrator.v1.yaml"); into("openapi") }
+}
+
 // Java and gRPC stubs for the platform's service contracts, straight from contracts/proto.
 sourceSets {
     main { proto { srcDir("../../../contracts/proto") } }

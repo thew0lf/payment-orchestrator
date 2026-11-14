@@ -407,6 +407,36 @@ class PaymentsTest {
         assertEquals("risk_unavailable", (large["decline"] as Map<String, Any?>)["code"])
     }
 
+    @Autowired lateinit var guard: PermissionGuard
+
+    @Autowired
+    @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
+    lateinit var mappings: org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
+
+    @Test
+    fun `every public route is a documented operation, and the guard enforces the documented permission`() {
+        val routes: List<Pair<String, String>> = mappings.handlerMethods.keys.flatMap { info ->
+            val methods: List<String> = info.methodsCondition.methods.map { it.name.lowercase() }
+            info.pathPatternsCondition!!.patternValues.flatMap { path -> methods.map { m -> m to path } }
+        }.filter { (_, path) -> path.startsWith("/v1/") && !path.startsWith(PermissionGuard.INTERNAL) }
+        assertTrue(routes.size >= 10, "found only $routes")
+        for ((method, path) in routes) {
+            // A route like /v1/payments/{target} serves the custom methods /payments/{paymentId}:capture and so on.
+            val route = Regex("^" + path.removePrefix("/v1").split(Regex("\\{[^}]+}")).joinToString("[^/]+") { Regex.escape(it) } + "$")
+            val documented = guard.operations.filter { it.method == method && route.matches(it.path.replace(Regex("\\{[^}]+}"), "x")) }
+            assertTrue(documented.isNotEmpty(), "$method $path is not in the OpenAPI document")
+        }
+        assertEquals(listOf("payments:refund"), guard.find("post", "/payments/pay_1:refund")!!.permissions)
+        assertEquals(listOf("payments:write"), guard.find("post", "/payments/pay_1:capture")!!.permissions)
+        assertEquals(listOf("payees:read"), guard.find("get", "/payees/pye_1")!!.permissions)
+
+        val id = json(charge(2100))["id"] as String
+        val refused = call("POST", "/v1/payments/$id:refund", mapOf<String, Any>(), key = KEY_READ)
+        assertEquals(403, refused.response.status)
+        assertEquals("Permission payments:refund is required", json(refused)["title"])
+        assertEquals(404, call("GET", "/v1/payments/$id/nothing").response.status)
+    }
+
     @Test
     fun `keys, permissions and request ids are enforced`() {
         assertEquals(401, call("GET", "/v1/payments", key = "wrong").response.status)

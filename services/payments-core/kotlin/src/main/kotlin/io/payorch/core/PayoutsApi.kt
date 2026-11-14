@@ -32,7 +32,7 @@ class PayoutsApi(private val down: Downstream, private val receipts: Receipts) {
 
     @PostMapping("/payees")
     fun createPayee(req: HttpServletRequest, @RequestParam requestId: String?, @RequestBody body: PayeeInput): ResponseEntity<Any> {
-        val p = req.principal().also { it.require("payees:write") }
+        val p = req.principal()
         val kind = when (body.kind) {
             "individual" -> P.PayeeKind.PAYEE_KIND_INDIVIDUAL
             "business" -> P.PayeeKind.PAYEE_KIND_BUSINESS
@@ -51,7 +51,7 @@ class PayoutsApi(private val down: Downstream, private val receipts: Receipts) {
 
     @GetMapping("/payees/{id}")
     fun getPayee(req: HttpServletRequest, @PathVariable id: String): ResponseEntity<Any> {
-        val p = req.principal().also { it.require("payees:read") }
+        val p = req.principal()
         return ApiResult(200, payee(p, id)).response()
     }
 
@@ -59,7 +59,7 @@ class PayoutsApi(private val down: Downstream, private val receipts: Receipts) {
     fun payeeAction(req: HttpServletRequest, @PathVariable target: String, @RequestParam requestId: String?, @RequestBody body: DestinationInput): ResponseEntity<Any> {
         val (id, verb) = target.split(":", limit = 2).let { it[0] to it.getOrNull(1) }
         if (verb != "addDestination") throw ProblemException(404, "not-found", "No such operation")
-        val p = req.principal().also { it.require("payees:write") }
+        val p = req.principal()
         val kind = when (body.kind) {
             "bank_account" -> Payouts.DestinationKind.DESTINATION_KIND_BANK_ACCOUNT
             "card" -> Payouts.DestinationKind.DESTINATION_KIND_CARD
@@ -78,7 +78,7 @@ class PayoutsApi(private val down: Downstream, private val receipts: Receipts) {
 
     @PostMapping("/payouts")
     fun createPayout(req: HttpServletRequest, @RequestParam requestId: String?, @RequestBody body: PayoutInput): ResponseEntity<Any> {
-        val p = req.principal().also { it.require("payouts:write") }
+        val p = req.principal()
         val speed = when (body.speed) {
             "standard" -> Payouts.Speed.SPEED_STANDARD
             "same_day" -> Payouts.Speed.SPEED_SAME_DAY
@@ -99,7 +99,7 @@ class PayoutsApi(private val down: Downstream, private val receipts: Receipts) {
 
     @GetMapping("/payouts/{id}")
     fun getPayout(req: HttpServletRequest, @PathVariable id: String): ResponseEntity<Any> {
-        val p = req.principal().also { it.require("payouts:read") }
+        val p = req.principal()
         return ApiResult(200, payout(p, id)).response()
     }
 
@@ -107,7 +107,7 @@ class PayoutsApi(private val down: Downstream, private val receipts: Receipts) {
     fun payoutAction(req: HttpServletRequest, @PathVariable target: String, @RequestParam requestId: String?): ResponseEntity<Any> {
         val (id, verb) = target.split(":", limit = 2).let { it[0] to it.getOrNull(1) }
         if (verb != "cancel") throw ProblemException(404, "not-found", "No such operation")
-        val p = req.principal().also { it.require("payouts:write") }
+        val p = req.principal()
         return receipts.run(p, requestId, "payouts.cancel", mapOf("payout" to id), { null }) { _ ->
             ApiResult(200, view(call { down.payouts().cancelPayout(Payouts.CancelPayoutRequest.newBuilder().setContext(ctx(p, requestId!!)).setPayoutId(id).build()).payout }))
         }.response()

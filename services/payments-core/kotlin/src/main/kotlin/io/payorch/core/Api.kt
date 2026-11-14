@@ -37,7 +37,7 @@ class PaymentsApi(private val payments: Payments, private val receipts: Receipts
 
     @PostMapping("/paymentMethods")
     fun createMethod(req: HttpServletRequest, @RequestParam requestId: String?, @RequestBody body: PaymentMethodInput): ResponseEntity<Any> {
-        val p = req.principal().also { it.require("payment_methods:write") }
+        val p = req.principal()
         if (body.type != "card") throw ProblemException(400, "invalid-argument", "Only card payment methods are supported in this build", extra = mapOf("errors" to listOf(mapOf("field" to "type"))))
         if (body.credentialSource !in setOf("vault_token", "network_token", "third_party_vault")) {
             throw ProblemException(400, "invalid-argument", "credentialSource is vault_token, network_token or third_party_vault", extra = mapOf("errors" to listOf(mapOf("field" to "credentialSource"))))
@@ -52,13 +52,13 @@ class PaymentsApi(private val payments: Payments, private val receipts: Receipts
 
     @PostMapping("/payments")
     fun create(req: HttpServletRequest, @RequestParam requestId: String?, @RequestBody body: PaymentInput): ResponseEntity<Any> {
-        val p = req.principal().also { it.require("payments:write") }
+        val p = req.principal()
         return receipts.run(p, requestId, "payments.create", body, current(p.tenantId)) { bind -> payments.create(p, body, bind) }.response()
     }
 
     @GetMapping("/payments")
     fun list(req: HttpServletRequest, @RequestParam filter: String?, @RequestParam pageSize: Int?, @RequestParam pageToken: String?): ResponseEntity<Any> {
-        val p = req.principal().also { it.require("payments:read") }
+        val p = req.principal()
         // This build supports the one filter the console uses; the full SCIM subset is the console's demo backend for now.
         val state = filter?.let {
             Regex("^state eq \"([a-z_]+)\"$").find(it.trim())?.groupValues?.get(1)
@@ -79,21 +79,21 @@ class PaymentsApi(private val payments: Payments, private val receipts: Receipts
 
     @GetMapping("/payments/{id}")
     fun get(req: HttpServletRequest, @PathVariable id: String): ResponseEntity<Any> {
-        val p = req.principal().also { it.require("payments:read") }
+        val p = req.principal()
         val row = store.payment(p.tenantId, id) ?: throw ProblemException(404, "not-found", "Payment not found")
         return ApiResult(200, payments.view(row)).response()
     }
 
     @GetMapping("/payments/{id}/attempts")
     fun attempts(req: HttpServletRequest, @PathVariable id: String): ResponseEntity<Any> {
-        val p = req.principal().also { it.require("payments:read") }
+        val p = req.principal()
         store.payment(p.tenantId, id) ?: throw ProblemException(404, "not-found", "Payment not found")
         return ResponseEntity.ok(mapOf("attempts" to store.attempts(id)))
     }
 
     @GetMapping("/payments/{id}/refunds")
     fun refunds(req: HttpServletRequest, @PathVariable id: String): ResponseEntity<Any> {
-        val p = req.principal().also { it.require("payments:read") }
+        val p = req.principal()
         store.payment(p.tenantId, id) ?: throw ProblemException(404, "not-found", "Payment not found")
         return ResponseEntity.ok(mapOf("refunds" to store.refunds(id)))
     }
@@ -111,9 +111,9 @@ class PaymentsApi(private val payments: Payments, private val receipts: Receipts
         val (id, verb) = target.split(":", limit = 2).takeIf { it.size == 2 } ?: throw ProblemException(404, "not-found", "Unknown method")
         val op = "payments.$verb:$id"
         val result = when (verb) {
-            "capture" -> { p.require("payments:write"); receipts.run(p, requestId, op, body, { null }) { payments.capture(p, id, ifMatch, requestId!!) } }
-            "void" -> { p.require("payments:write"); receipts.run(p, requestId, op, body, { null }) { payments.void(p, id, ifMatch, requestId!!) } }
-            "refund" -> { p.require("payments:refund"); receipts.run(p, requestId, op, body, { null }) { payments.refund(p, id, ifMatch, requestId!!, body?.amount) } }
+            "capture" -> { receipts.run(p, requestId, op, body, { null }) { payments.capture(p, id, ifMatch, requestId!!) } }
+            "void" -> { receipts.run(p, requestId, op, body, { null }) { payments.void(p, id, ifMatch, requestId!!) } }
+            "refund" -> { receipts.run(p, requestId, op, body, { null }) { payments.refund(p, id, ifMatch, requestId!!, body?.amount) } }
             else -> throw ProblemException(404, "not-found", "Unknown method $verb")
         }
         return result.response()

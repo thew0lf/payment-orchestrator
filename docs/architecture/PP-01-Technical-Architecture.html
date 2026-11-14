@@ -154,7 +154,7 @@
   <table>
     <thead><tr><th style="width:18%">Family</th><th style="width:22%">Format</th><th>Governs</th><th style="width:26%">Verified by</th></tr></thead>
     <tbody>
-      <tr><td class="lab">Public API</td><td>OpenAPI 3.1 on an AIP profile</td><td>Payments, customers, payment methods and wallet sessions, plans and subscriptions, invoices, disputes, payees and payouts with batches, banking calendar, merchant accounts, routing, webhooks, alert groups, event feed. 111 operations generated from one resource model.</td><td>Schemathesis against all three cores; Redocly lint; breaking-change diff in CI</td></tr>
+      <tr><td class="lab">Public API</td><td>OpenAPI 3.1 on an AIP profile</td><td>Payments, customers, payment methods and wallet sessions, plans and subscriptions, invoices, disputes, payees and payouts with batches, banking calendar, merchant accounts, routing, webhooks, alert groups, event feed. 111 operations generated from one resource model.</td><td>Redocly lint; the generated document checked for drift in CI; the core's permission guard reads <span class="mono">x-required-permissions</span> from it</td></tr>
       <tr><td class="lab">Internal services</td><td>Protobuf 3 · Buf</td><td>ProcessorConnector (with wallet sessions), Router, RiskScoring, TokenVault, PayoutConnector (with remittance and batches), BankingCalendar, Notification, and the event envelope.</td><td><span class="mono">buf lint</span>, <span class="mono">buf breaking</span>, gRPC conformance suite</td></tr>
       <tr><td class="lab">Events</td><td>JSON Schema 2020-12</td><td>65 event bodies across payment, refund, dispute, ACH, settlement, subscription, invoice, payee, payout, wallet, webhook, notification, rule, ledger, routing, tenant and merchant account aggregates.</td><td>Producers validate before the outbox write; consumers validate on read; catalog consistency check</td></tr>
     </tbody>
@@ -474,8 +474,8 @@
   <ul>
     <li><b>Regions.</b> us-east and us-west active-passive on AWS from the Growth tier; an EU region for tenants with residency requirements at Enterprise.</li>
     <li><b>Observability in every language.</b> OpenTelemetry traces, metrics and logs with the same attribute conventions; one trace crosses Kotlin, Go, Python, Rust and TypeScript, and both clouds.</li>
-    <li><b>Testing.</b> Unit tests per service; Testcontainers for PostgreSQL, MongoDB, Redis and Kafka; Schemathesis against the public API; gRPC conformance against every adapter; simulator-driven end-to-end runs with scripted failures.</li>
-    <li><b>Local development without Docker Desktop.</b> Native runtimes pinned in <span class="mono">.mise.toml</span>, or a cloud development environment. Testcontainers runs against any container runtime.</li>
+    <li><b>Testing.</b> Unit and integration tests per service, the core against an embedded PostgreSQL; property tests for the state machine; a test that every public route is a documented operation and that the guard enforces the documented permission; simulator-driven end-to-end runs with scripted failures.</li>
+    <li><b>Local development without Docker Desktop.</b> Native runtimes pinned in <span class="mono">.mise.toml</span>, or a cloud development environment.</li>
     <li><b>Later experiment.</b> GraalVM polyglot: the JVM core calling Python risk rules in process, measured against the gRPC path.</li>
   </ul>
   <h3>The core test suites</h3>
@@ -530,7 +530,7 @@
     <thead><tr><th style="width:16%">Weeks</th><th>Outcome</th></tr></thead>
     <tbody>
       <tr><td class="lab">1 to 2</td><td>Contracts published and linted; simulators; CI matrix skeleton; golden path per language.</td></tr>
-      <tr><td class="lab">3 to 6</td><td>Kotlin core: state machine, idempotency, ledger, outbox, Temporal payment workflow, two connectors, router with caps and failover, dashboard against it. Schemathesis green. AWS foundation in Terraform.</td></tr>
+      <tr><td class="lab">3 to 6</td><td>Kotlin core: state machine, idempotency, ledger, outbox, Temporal payment workflow, two connectors, router with caps and failover, dashboard against it. AWS foundation in Terraform.</td></tr>
       <tr><td class="lab">7 to 9</td><td>Go core passing the same suite; billing, dunning and reconciliation workflows; ACH lifecycle; risk service with rules and a first model; GCP edge deployment from the same modules.</td></tr>
       <tr><td class="lab">10 to 12</td><td>TypeScript core passing the same suite; payouts; vault; reconciliation against settlement files; controls matrix with evidence links; PP-02 to PP-06 complete.</td></tr>
       <tr><td class="lab">Parallel</td><td>Processor sandbox approvals, ODFI onboarding for ACH, ASV scans and the assessment plan for the chosen PCI option, SOC 2 readiness and auditor selection.</td></tr>

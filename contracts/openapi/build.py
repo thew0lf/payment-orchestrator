@@ -32,7 +32,7 @@ def arr(item):
 
 # ------------------------------------------------------------------ conventions
 
-INFO_DESCRIPTION = """Tenant-facing API of the payments core, implemented identically by the Kotlin, Go and TypeScript cores and verified by one Schemathesis suite.
+INFO_DESCRIPTION = """Tenant-facing API of the payments core. Every operation names the permission it requires in `x-required-permissions`; the core enforces the same field.
 
 ## Profile
 
@@ -601,6 +601,35 @@ paths["/bankingCalendar:holidays"] = {"get": op("bankingCalendarHolidays", "Sett
      {"in": "query", "name": "country", "schema": {"type": "string", "pattern": "^[A-Z]{2}$", "default": "US"}}],
     None, responses(200, {"type": "object", "required": ["holidays"], "properties": {"holidays": arr({"type": "object", "required": ["date", "name"], "properties": {"date": {"type": "string", "format": "date"}, "name": ID}})}}, etag=False))}
 
+# ------------------------------------------------------------------ permissions
+
+# The permission each operation requires, as x-required-permissions. The core's guard reads this
+# field from this document, so the docs and the enforcement cannot disagree.
+SCOPES = ["payments:read", "payments:write", "payments:refund", "customers:read", "customers:write", "payment_methods:read", "payment_methods:write", "wallet_sessions:write", "subscriptions:read", "subscriptions:write", "invoices:read", "invoices:write", "disputes:read", "disputes:write", "payees:read", "payees:write", "payouts:read", "payouts:write", "settlement:read", "merchant_accounts:read", "merchant_accounts:write", "routing:read", "routing:write", "webhooks:read", "webhooks:manage", "alert_groups:read", "alert_groups:write", "events:read"]
+SCOPE_OF = {"refunds": "payments", "paymentMethods": "payment_methods", "walletSessions": "wallet_sessions", "plans": "subscriptions",
+            "payoutBatches": "payouts", "merchantAccounts": "merchant_accounts", "routingConfigs": "routing", "routingDecisions": "routing",
+            "webhookEndpoints": "webhooks", "webhookDeliveries": "webhooks", "alertGroups": "alert_groups", "bankingCalendar": "settlement"}
+READ_POSTS = (":search", ":quote")  # POST for the body, but they read
+
+
+def required(path: str, method: str) -> list[str]:
+    head = path.split("/")[1].split(":")[0]
+    scope = SCOPE_OF.get(head, head)
+    if path.endswith(":refund"):
+        return ["payments:refund"]
+    reads = method == "get" or path.endswith(READ_POSTS)
+    code = f"{scope}:{'read' if reads else ('manage' if scope == 'webhooks' else 'write')}"
+    if code not in SCOPES:  # wallet sessions have one scope for opening and reading
+        code = f"{scope}:write"
+    assert code in SCOPES, (path, method, code)
+    return [code]
+
+
+for _path, _item in paths.items():
+    for _method, _op in _item.items():
+        if _method != "parameters":
+            _op["x-required-permissions"] = required(_path, _method)
+
 # ------------------------------------------------------------------ document
 
 def problem_response(desc):
@@ -611,7 +640,7 @@ doc = {
     "openapi": "3.1.0",
     "info": {
         "title": "Payment Orchestrator API", "version": "0.2.0",
-        "summary": "Public API of the payments core, on an AIP profile. Implemented identically by the Kotlin, Go and TypeScript cores.",
+        "summary": "Public API of the payments core, on an AIP profile.",
         "description": INFO_DESCRIPTION + "\n" + WEBHOOK_DOC,
         "license": {"name": "Apache-2.0", "identifier": "Apache-2.0"},
         "x-aip-deviations": DEVIATIONS,
@@ -639,7 +668,7 @@ doc = {
         "securitySchemes": {
             "bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT", "description": "Tenant-scoped OAuth 2.0 access token."},
             "apiKey": {"type": "apiKey", "in": "header", "name": "X-API-Key", "description": "Scoped server key bound to one tenant and optionally one brand. Scopes map onto permission codes; no wildcard.",
-                        "x-scopes": ["payments:read", "payments:write", "payments:refund", "customers:read", "customers:write", "payment_methods:read", "payment_methods:write", "wallet_sessions:write", "subscriptions:read", "subscriptions:write", "invoices:read", "invoices:write", "disputes:read", "disputes:write", "payees:read", "payees:write", "payouts:read", "payouts:write", "settlement:read", "merchant_accounts:read", "merchant_accounts:write", "routing:read", "routing:write", "webhooks:read", "webhooks:manage", "alert_groups:read", "alert_groups:write", "events:read"]},
+                        "x-scopes": SCOPES},
         },
         "parameters": COMMON_PARAMS,
         "responses": {
