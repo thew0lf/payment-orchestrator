@@ -11,9 +11,11 @@ lint:
 breaking:
   use:
     - WIRE_JSON
-  # One deliberate, wire-compatible rename before the first release: AuthorizeRequest.descriptor
+  # One deliberate, binary-compatible rename before the first release: AuthorizeRequest.descriptor
   # became statement_descriptor (same field number) because "descriptor" breaks Java codegen.
   # Remove this exception once main carries the new name.
   ignore_only:
+    FIELD_SAME_NAME:
+      - payorch/connector/v1/connector.proto
     FIELD_SAME_JSON_NAME:
       - payorch/connector/v1/connector.proto
