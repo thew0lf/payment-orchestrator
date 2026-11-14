@@ -69,6 +69,8 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `API_KEYS` | empty | Comma-separated entries of `sha256hex:tenant:scope scope`, matched against the `X-API-Key` header |
 | `OPERATOR_TOKEN_PUBLIC_KEY` | empty | Base64 of the console's P-256 public key (PEM); operator tokens are refused when empty |
 | `OPERATOR_TOKEN_ISSUER` | `payorch-console` | Expected `iss` of operator tokens |
+| `KAFKA_BROKERS`, `KAFKA_TOPIC` | empty, `payorch.events.v1` | Outbox events are published here, keyed by aggregate; empty writes `EVENTS_FILE` (`events.jsonl`) instead |
+| `KAFKA_TLS`, `KAFKA_USERNAME`, `KAFKA_PASSWORD` | `true`, empty, empty | TLS, and SCRAM-SHA-512 when a username is set |
 | `ROUTER_TARGET`, `CONNECTOR_TARGET`, `RISK_TARGET` | `localhost:50062`, `localhost:50063`, `localhost:50071` | gRPC targets |
 
 ### Payout gateway (Kotlin)
@@ -78,6 +80,8 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `PORT` | `50064` | gRPC port; serves `calendar.v1` and the gRPC health service |
 | `CUTOFFS` | `classpath:cutoffs.yaml` | Cutoffs per rail and per provider; a provider entry applies only when it is earlier |
 | `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` | local PostgreSQL | Payouts, batches and the outbox |
+| `KAFKA_BROKERS`, `KAFKA_TOPIC` | empty, `payorch.events.v1` | Outbox events are published here, keyed by aggregate; empty writes `EVENTS_FILE` (`events.jsonl`) instead |
+| `KAFKA_TLS`, `KAFKA_USERNAME`, `KAFKA_PASSWORD` | `true`, empty, empty | TLS, and SCRAM-SHA-512 when a username is set |
 | `RELEASE_LEAD`, `RELEASE_EVERY` | `10m`, `60s` | Batches are released this long before their cutoff, checked this often; a release a crash interrupted is finished by the next run |
 
 ### Assistant (Python)

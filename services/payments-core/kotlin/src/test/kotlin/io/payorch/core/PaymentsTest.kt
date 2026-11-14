@@ -36,10 +36,11 @@ import java.util.UUID
 const val KEY_ALL = "test-key-all-0000000000000000"
 const val KEY_READ = "test-key-read-000000000000000"
 
-@SpringBootTest(properties = ["spring.main.allow-bean-definition-overriding=true"])
+@SpringBootTest(properties = ["payorch.outbox-every=1h", "spring.main.allow-bean-definition-overriding=true"])
 class PaymentsTest {
     companion object {
         val audit = RecordingAudit()
+        val published = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
         val risk = FakeRisk()
         val router = FakeRouter()
         val connector = FakeConnector()
@@ -102,6 +103,10 @@ class PaymentsTest {
         @Bean
         @Primary
         fun auditSink(): RecordingAudit = audit
+
+        @Bean
+        @Primary
+        fun eventSink(): EventSink = EventSink { key, value -> published += key to value }
     }
 
     class RecordingAudit : AuditSink {
@@ -382,6 +387,23 @@ class PaymentsTest {
         read(operatorToken())
         assertEquals("operator", audit.records.last()["actor_type"])
         assertEquals("usr_ops", audit.records.last()["actor"])
+    }
+
+    @Autowired lateinit var outbox: OutboxPublisher
+
+    @Test
+    fun `the outbox publishes each event once as an envelope keyed by its aggregate`() {
+        outbox.drain()
+        published.clear()
+        val id = json(charge(2500))["id"] as String
+        assertTrue(outbox.drain() >= 1)
+        val mine = published.filter { it.first == id }.map { json.readValue(it.second, Map::class.java) }
+        assertEquals(listOf("payment.captured"), mine.map { it["eventType"] })
+        val env = mine.single()
+        assertEquals(mapOf("tenantId" to "TENANT"), env["tenant"])
+        assertEquals("payments-core", env["producer"])
+        assertEquals(id, (env["body"] as Map<*, *>)["paymentId"])
+        assertEquals(0, outbox.drain())
     }
 
     @Test

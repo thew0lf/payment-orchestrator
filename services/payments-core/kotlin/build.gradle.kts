@@ -46,6 +46,7 @@ dependencies {
     implementation("tools.jackson.module:jackson-module-kotlin")
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
+    implementation("org.apache.kafka:kafka-clients")
     implementation("com.nimbusds:nimbus-jose-jwt:10.10")
     runtimeOnly("org.postgresql:postgresql")
 
