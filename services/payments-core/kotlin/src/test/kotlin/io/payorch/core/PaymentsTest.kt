@@ -297,6 +297,78 @@ class PaymentsTest {
         assertEquals(listOf("payment.authorized", "payment.captured", "refund.succeeded", "refund.succeeded"), store.events(id))
     }
 
+    /**
+     * Property test: random sequences of capture, void, refund (partial, full, too large) and replays
+     * of earlier requests, checked after every step against a model of the state machine. A fixed
+     * seed per sequence, so a failure names the sequence that reproduces it.
+     */
+    @Test
+    fun `random action sequences keep the state machine, the ledger and replays consistent`() {
+        val allowed = mapOf(
+            "capture" to setOf("authorized"), "void" to setOf("authorized"),
+            "refund" to setOf("captured", "partially_refunded"),
+        )
+        for (seed in 1L..30L) {
+            val rnd = java.util.Random(seed)
+            val amount = (10 + rnd.nextInt(190)) * 100L + listOf(0L, 10L, 25L, 50L)[rnd.nextInt(4)]
+            val manual = rnd.nextBoolean()
+            val created = json(charge(amount, if (manual) "manual" else "automatic"))
+            val id = created["id"] as String
+            var state = if (manual) "authorized" else "captured"
+            var captured = if (manual) 0L else amount
+            var refunded = 0L
+            var refunds = 0
+            val done = mutableListOf<Triple<String, Any?, Pair<String, Int>>>() // path, body, (requestId, status)
+            val where = "seed $seed, $id"
+            assertEquals(state, created["state"], where)
+
+            repeat(4 + rnd.nextInt(6)) { step ->
+                val at = "$where, step $step"
+                if (done.isNotEmpty() && rnd.nextInt(5) == 0) {
+                    val (path, body, prior) = done[rnd.nextInt(done.size)]
+                    val r = call("POST", path, body, prior.first)
+                    assertEquals(prior.second, r.response.status, "replay at $at")
+                    assertEquals("true", r.response.getHeader("Idempotency-Replayed"), "replay at $at")
+                } else {
+                    val verb = listOf("capture", "void", "refund")[rnd.nextInt(3)]
+                    val remaining = captured - refunded
+                    val ask: Long? = if (verb != "refund") null else when (rnd.nextInt(3)) {
+                        0 -> null
+                        1 -> 1 + rnd.nextLong(maxOf(remaining, 1))
+                        else -> remaining + 1 + rnd.nextInt(500)
+                    }
+                    val body: Any? = ask?.let { mapOf("amount" to mapOf("amountMinor" to it, "currency" to "USD")) } ?: if (verb == "refund") mapOf<String, Any>() else null
+                    val requestId = rid()
+                    val r = call("POST", "/v1/payments/$id:$verb", body, requestId)
+                    val status = r.response.status
+                    when {
+                        state !in allowed.getValue(verb) -> assertEquals(409, status, "$verb from $state at $at")
+                        verb == "refund" && ask != null && ask > remaining -> assertEquals(422, status, "refund $ask of $remaining at $at")
+                        else -> {
+                            assertTrue(status in 200..201, "$verb from $state at $at: ${r.response.contentAsString}")
+                            when (verb) {
+                                "capture" -> { state = "captured"; captured = amount }
+                                "void" -> state = "voided"
+                                "refund" -> {
+                                    refunded += ask ?: remaining
+                                    refunds++
+                                    state = if (refunded == captured) "refunded" else "partially_refunded"
+                                }
+                            }
+                            done += Triple("/v1/payments/$id:$verb", body, requestId to status)
+                        }
+                    }
+                }
+                assertEquals(state, json(call("GET", "/v1/payments/$id"))["state"], at)
+                val b = store.balances(id)
+                assertEquals(0L, b.values.sum(), "journal does not net to zero at $at: $b")
+                assertEquals(captured - refunded, b["processor_receivable:ma_a"] ?: 0L, "receivable at $at")
+                assertEquals(refunds, store.events(id).count { it == "refund.succeeded" }, "refund events at $at")
+                assertTrue(refunded <= captured, at)
+            }
+        }
+    }
+
     @Test
     fun `a processor outage on refund releases the requestId so the retry goes through`() {
         val id = json(charge(5000))["id"] as String
