@@ -48,6 +48,9 @@ fun interface Provider {
 
 class PayoutError(val code: String, message: String) : IllegalStateException(message)
 
+/** The provider answered and refused this payout for good (closed or invalid account). Not retried. */
+class ProviderRejected(val code: String, val rawCode: String, message: String) : RuntimeException(message)
+
 /**
  * Where payouts, batches and their events live. Every change and the events it causes commit in one
  * transaction (the outbox). The in-memory store is for tests; JdbcPayoutStore is PostgreSQL.
@@ -158,24 +161,36 @@ class Batches(private val calendar: BankingCalendar, private val provider: Provi
         val (b, todo) = pending
         // No transaction is open while a provider is called. Each answer is recorded on its own.
         todo.forEach { p ->
-            val providerId = provider.create(p, "${b.id}/${p.id}", b.effectiveDate)
+            // A definite refusal fails this payout only; anything else (a timeout, an outage) leaves
+            // the batch releasing, and the next run asks again with the same key.
+            val outcome = try {
+                Result.success(provider.create(p, "${b.id}/${p.id}", b.effectiveDate))
+            } catch (e: ProviderRejected) {
+                Result.failure(e)
+            }
             store.tx {
                 val cur = store.payout(p.id, forUpdate = true)!!
                 if (cur.state == PayoutState.BATCHED) {
-                    cur.providerPayoutId = providerId
-                    changed(cur, PayoutState.SUBMITTED)
+                    outcome.onSuccess {
+                        cur.providerPayoutId = it
+                        changed(cur, PayoutState.SUBMITTED)
+                    }.onFailure {
+                        val r = it as ProviderRejected
+                        cur.returnCode = r.rawCode.takeIf { c -> Regex("^R[0-9]{2}$").matches(c) }
+                        changed(cur, PayoutState.FAILED)
+                    }
                 }
             }
         }
         return store.tx {
             val cur = store.batch(batchId, forUpdate = true)!!
             if (cur.state == BatchState.RELEASING) {
-                val members = store.batchPayouts(cur.id).filter { it.state != PayoutState.CANCELED }
+                val members = store.batchPayouts(cur.id).filter { it.state != PayoutState.CANCELED && it.state != PayoutState.FAILED }
                 cur.state = BatchState.RELEASED
                 store.updateBatch(cur)
                 store.emit(
                     cur.tenantId, cur.id, "payout.batch_released",
-                    mapOf("batch_id" to cur.id, "provider_id" to cur.providerId, "rail" to cur.rail, "count" to members.size, "total" to money(Money(members.sumOf { it.amount.minor }, members.first().amount.currency)), "effective_date" to cur.effectiveDate.toString()),
+                    mapOf("batch_id" to cur.id, "provider_id" to cur.providerId, "rail" to cur.rail, "count" to members.size, "total" to money(Money(members.sumOf { it.amount.minor }, members.firstOrNull()?.amount?.currency ?: "USD")), "effective_date" to cur.effectiveDate.toString()),
                 )
             }
             cur

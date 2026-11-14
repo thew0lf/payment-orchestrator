@@ -23,8 +23,10 @@ class PayoutGatewayApplication {
     @Bean
     fun payoutStore(db: JdbcClient, tx: TransactionTemplate): JdbcPayoutStore = JdbcPayoutStore(db, tx)
 
+    /** A payout.v1 provider when PAYOUT_PROVIDER_TARGET is set; the built-in simulator otherwise. */
     @Bean
-    fun provider(): Provider = SimulatedProvider()
+    fun provider(@Value("\${payorch.payout-provider-target:}") target: String, payees: PayeesRepo): Provider =
+        if (target.isBlank()) SimulatedProvider() else GrpcProvider.connect(target) { p -> payees.destination(p.tenantId, p.destinationId)?.token ?: error("destination ${p.destinationId} not found") }
 
     @Bean
     fun batches(calendar: BankingCalendar, provider: Provider, store: JdbcPayoutStore): Batches = Batches(calendar, provider, store) { newId() }

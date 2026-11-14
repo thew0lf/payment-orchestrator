@@ -12,6 +12,7 @@ payorch:
   cutoffs: ${CUTOFFS:classpath:cutoffs.yaml}
   # Batches are released this long before their cutoff, checked every release-every.
   release-lead: ${RELEASE_LEAD:10m}
+  payout-provider-target: ${PAYOUT_PROVIDER_TARGET:}
   release-every: ${RELEASE_EVERY:60s}
 logging:
   structured:

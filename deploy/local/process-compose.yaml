@@ -99,9 +99,11 @@ processes:
       - DATABASE_USER=payorch
       - DATABASE_PASSWORD=
       - PORT=50064
+      - PAYOUT_PROVIDER_TARGET=127.0.0.1:50063
       - EVENTS_FILE=${ROOT}/deploy/local/.logs/payout-events.jsonl
     depends_on:
       postgres: { condition: process_healthy }
+      connector-gateway: { condition: process_healthy }
     readiness_probe:
       exec: { command: "python3 -c \"import socket; socket.create_connection(('127.0.0.1', 50064), 1)\"" }
       initial_delay_seconds: 10

@@ -25,6 +25,9 @@ class PayeesRepo(private val db: JdbcClient) {
     fun destinations(tenantId: String, payeeId: String): List<DestinationRow> =
         db.sql("select * from destinations where tenant_id = ? and payee_id = ? order by is_default desc, created_at").params(listOf<Any?>(tenantId, payeeId)).query { rs, _ -> destination(rs) }.list()
 
+    fun destination(tenantId: String, id: String): DestinationRow? =
+        db.sql("select * from destinations where tenant_id = ? and id = ?").params(listOf<Any?>(tenantId, id)).query { rs, _ -> destination(rs) }.optional().orElse(null)
+
     fun disableDestination(id: String) {
         db.sql("update destinations set status = 'disabled' where id = ?").param(id).update()
     }
