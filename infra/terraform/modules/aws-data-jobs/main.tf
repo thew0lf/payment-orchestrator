@@ -273,6 +273,7 @@ resource "aws_cloudwatch_log_group" "jobs" {
 # --------------------------------------------------------------------------- EMR Serverless
 
 resource "aws_security_group" "jobs" {
+  #checkov:skip=CKV2_AWS_5:Attached to the EMR Serverless application's network_configuration, which the check does not follow.
   name        = "${var.name}-data-jobs"
   description = "EMR Serverless workers: no inbound; HTTPS to VPC endpoints and S3 only"
   vpc_id      = var.vpc_id
