@@ -964,8 +964,9 @@ type AuthorizeRequest struct {
 	CaptureNow bool `protobuf:"varint,5,opt,name=capture_now,json=captureNow,proto3" json:"capture_now,omitempty"`
 	// Platform payment id, sent to the processor as the merchant reference.
 	PaymentId string `protobuf:"bytes,6,opt,name=payment_id,json=paymentId,proto3" json:"payment_id,omitempty"`
-	// Soft descriptor shown on the statement.
-	Descriptor_ string `protobuf:"bytes,7,opt,name=descriptor,proto3" json:"descriptor,omitempty"`
+	// Soft descriptor shown on the statement. (Not "descriptor": that collides with protobuf's
+	// generated getDescriptor() in Java and Kotlin.)
+	StatementDescriptor string `protobuf:"bytes,7,opt,name=statement_descriptor,json=statementDescriptor,proto3" json:"statement_descriptor,omitempty"`
 	// Stored credential flags for recurring and MIT.
 	CredentialOnFile *CredentialOnFile `protobuf:"bytes,8,opt,name=credential_on_file,json=credentialOnFile,proto3" json:"credential_on_file,omitempty"`
 	// Enhanced data.
@@ -1056,9 +1057,9 @@ func (x *AuthorizeRequest) GetPaymentId() string {
 	return ""
 }
 
-func (x *AuthorizeRequest) GetDescriptor_() string {
+func (x *AuthorizeRequest) GetStatementDescriptor() string {
 	if x != nil {
-		return x.Descriptor_
+		return x.StatementDescriptor
 	}
 	return ""
 }
@@ -2700,7 +2701,7 @@ const file_payorch_connector_v1_connector_proto_rawDesc = "" +
 	"\x0ecommodity_code\x18\x02 \x01(\tR\rcommodityCode\x12\x1a\n" +
 	"\bquantity\x18\x03 \x01(\x03R\bquantity\x125\n" +
 	"\tunit_cost\x18\x04 \x01(\v2\x18.payorch.common.v1.MoneyR\bunitCost\x12.\n" +
-	"\x05total\x18\x05 \x01(\v2\x18.payorch.common.v1.MoneyR\x05total\"\x95\a\n" +
+	"\x05total\x18\x05 \x01(\v2\x18.payorch.common.v1.MoneyR\x05total\"\xa8\a\n" +
 	"\x10AuthorizeRequest\x12;\n" +
 	"\acontext\x18\x01 \x01(\v2!.payorch.common.v1.RequestContextR\acontext\x12S\n" +
 	"\x10merchant_account\x18\x02 \x01(\v2(.payorch.connector.v1.MerchantAccountRefR\x0fmerchantAccount\x12J\n" +
@@ -2709,10 +2710,8 @@ const file_payorch_connector_v1_connector_proto_rawDesc = "" +
 	"\vcapture_now\x18\x05 \x01(\bR\n" +
 	"captureNow\x12\x1d\n" +
 	"\n" +
-	"payment_id\x18\x06 \x01(\tR\tpaymentId\x12\x1e\n" +
-	"\n" +
-	"descriptor\x18\a \x01(\tR\n" +
-	"descriptor\x12T\n" +
+	"payment_id\x18\x06 \x01(\tR\tpaymentId\x121\n" +
+	"\x14statement_descriptor\x18\a \x01(\tR\x13statementDescriptor\x12T\n" +
 	"\x12credential_on_file\x18\b \x01(\v2&.payorch.connector.v1.CredentialOnFileR\x10credentialOnFile\x12G\n" +
 	"\rlevel2_level3\x18\t \x01(\v2\".payorch.connector.v1.Level2Level3R\flevel2Level3\x126\n" +
 	"\tsurcharge\x18\n" +

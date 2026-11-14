@@ -48,6 +48,7 @@ jobs:
           - { name: token-vault, file: deploy/docker/token-vault.Dockerfile, args: "" }
           - { name: risk-scoring, file: deploy/docker/risk-scoring.Dockerfile, args: "" }
           - { name: admin-dashboard, file: deploy/docker/admin-dashboard.Dockerfile, args: "" }
+          - { name: payments-core, file: deploy/docker/payments-core.Dockerfile, args: "" }
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3

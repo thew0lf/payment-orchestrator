@@ -197,8 +197,9 @@ message AuthorizeRequest {
   bool capture_now = 5;
   // Platform payment id, sent to the processor as the merchant reference.
   string payment_id = 6;
-  // Soft descriptor shown on the statement.
-  string descriptor = 7;
+  // Soft descriptor shown on the statement. (Not "descriptor": that collides with protobuf's
+  // generated getDescriptor() in Java and Kotlin.)
+  string statement_descriptor = 7;
   // Stored credential flags for recurring and MIT.
   CredentialOnFile credential_on_file = 8;
   // Enhanced data.

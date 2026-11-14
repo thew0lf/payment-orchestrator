@@ -1,0 +1,277 @@
+package io.payorch.core
+
+import io.grpc.inprocess.InProcessChannelBuilder
+import io.grpc.inprocess.InProcessServerBuilder
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Primary
+import org.springframework.http.MediaType
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.MvcResult
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import org.springframework.transaction.support.TransactionTemplate
+import org.springframework.web.context.WebApplicationContext
+import payorch.connector.v1.ProcessorConnectorServiceGrpc
+import payorch.risk.v1.RiskScoringServiceGrpc
+import payorch.router.v1.RouterServiceGrpc
+import tools.jackson.databind.json.JsonMapper
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
+
+const val KEY_ALL = "test-key-all-0000000000000000"
+const val KEY_READ = "test-key-read-000000000000000"
+
+@SpringBootTest(properties = ["spring.main.allow-bean-definition-overriding=true"])
+class PaymentsTest {
+    companion object {
+        val risk = FakeRisk()
+        val router = FakeRouter()
+        val connector = FakeConnector()
+        private val name = InProcessServerBuilder.generateName()
+        private val server = InProcessServerBuilder.forName(name).directExecutor().addService(risk).addService(router).addService(connector).build().start()
+
+        // TEST_DATABASE_URL points at an existing PostgreSQL (useful where tests run as root, which
+        // embedded PostgreSQL refuses). Otherwise an embedded PostgreSQL runs natively: no Docker.
+        private val embedded: EmbeddedPostgres? = if (System.getenv("TEST_DATABASE_URL") == null) EmbeddedPostgres.start() else null
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun props(r: DynamicPropertyRegistry) {
+            r.add("spring.datasource.url") { System.getenv("TEST_DATABASE_URL") ?: embedded!!.getJdbcUrl("postgres", "postgres") }
+            r.add("spring.datasource.username") { System.getenv("TEST_DATABASE_USER") ?: "postgres" }
+            r.add("spring.datasource.password") { System.getenv("TEST_DATABASE_PASSWORD") ?: "" }
+            r.add("payorch.reconcile-every") { "1h" }
+            r.add("payorch.api-keys") {
+                "${sha256(KEY_ALL)}:TENANT:payments:read payments:write payments:refund payment_methods:write," +
+                    "${sha256(KEY_READ)}:TENANT:payments:read"
+            }
+        }
+
+        @JvmStatic
+        @AfterAll
+        fun stop() {
+            server.shutdownNow()
+            embedded?.close()
+        }
+    }
+
+    @TestConfiguration
+    class Wiring {
+        @Bean
+        @Primary
+        fun downstream(): Downstream {
+            val ch = InProcessChannelBuilder.forName(name).directExecutor().build()
+            return Downstream(RiskScoringServiceGrpc.newBlockingStub(ch), RouterServiceGrpc.newBlockingStub(ch), ProcessorConnectorServiceGrpc.newBlockingStub(ch))
+        }
+    }
+
+    @Autowired lateinit var ctx: WebApplicationContext
+    @Autowired lateinit var filter: ApiKeyFilter
+    @Autowired lateinit var json: JsonMapper
+    @Autowired lateinit var store: Store
+    @Autowired lateinit var payments: Payments
+    @Autowired lateinit var tx: TransactionTemplate
+
+    lateinit var mvc: MockMvc
+
+    // Tests share one tenant; every assertion is about the payment it created, so they stay independent.
+    lateinit var method: String
+
+    @BeforeEach
+    fun setup() {
+        mvc = MockMvcBuilders.webAppContextSetup(ctx).addFilters<org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder>(filter).build()
+        risk.down = false
+        connector.refundsDown = false
+        method = json(call("POST", "/v1/paymentMethods", mapOf("customerId" to "cus_1", "type" to "card", "credentialRef" to "tok_1", "credentialSource" to "vault_token")))["id"] as String
+    }
+
+    private fun rid() = UUID.randomUUID().toString()
+
+    private fun call(m: String, path: String, body: Any? = null, requestId: String? = rid(), key: String = KEY_ALL, ifMatch: String? = null): MvcResult {
+        val uri = if (m == "POST" && requestId != null) "$path?requestId=$requestId" else path
+        val b = (if (m == "POST") post(uri) else get(uri)).header("X-API-Key", key)
+        if (ifMatch != null) b.header("If-Match", ifMatch)
+        if (body != null) b.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))
+        return mvc.perform(b).andReturn()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun json(r: MvcResult): Map<String, Any?> = json.readValue(r.response.contentAsString, Map::class.java) as Map<String, Any?>
+
+    private fun charge(minor: Long, capture: String = "automatic", requestId: String = rid()) =
+        call("POST", "/v1/payments", mapOf("amount" to mapOf("amountMinor" to minor, "currency" to "USD"), "customerId" to "cus_1", "paymentMethodId" to method, "capture" to capture), requestId)
+
+    @Suppress("UNCHECKED_CAST")
+    private fun attempts(id: String) = json(call("GET", "/v1/payments/$id/attempts"))["attempts"] as List<Map<String, Any?>>
+
+    private fun balanced(id: String) {
+        val b = store.balances(id)
+        assertEquals(0L, b.values.sum(), "journal for $id does not net to zero: $b")
+    }
+
+    @Test
+    fun `a charge is captured, posted to the ledger once, and replayed on retry`() {
+        val requestId = rid()
+        val r = charge(2500, requestId = requestId)
+        assertEquals(201, r.response.status, r.response.contentAsString)
+        val p = json(r)
+        assertEquals("captured", p["state"])
+        assertEquals("ma_a", p["merchantAccountId"])
+        val id = p["id"] as String
+        assertEquals(mapOf("processor_receivable:ma_a" to 2500L, "tenant_payable:TENANT" to -2500L), store.balances(id))
+        assertEquals(listOf("payment.captured"), store.events(id))
+
+        val again = charge(2500, requestId = requestId)
+        assertEquals(201, again.response.status)
+        assertEquals("true", again.response.getHeader("Idempotency-Replayed"))
+        assertEquals(id, json(again)["id"])
+        assertEquals(1, connector.keys.count { it.startsWith("$id/") }, "the processor was called again on replay")
+
+        val other = charge(9900, requestId = requestId)
+        assertEquals(422, other.response.status)
+    }
+
+    @Test
+    fun `a soft decline cascades to another acquirer and both hops are recorded`() {
+        val p = json(charge(4091))
+        assertEquals("captured", p["state"])
+        assertEquals("ma_b", p["merchantAccountId"])
+        val a = attempts(p["id"] as String)
+        assertEquals(listOf("declined", "approved"), a.map { it["outcome"] })
+        assertEquals(listOf("ma_a", "ma_b"), a.map { it["merchantAccountId"] })
+        @Suppress("UNCHECKED_CAST")
+        assertEquals("issuer_unavailable", (a[0]["decline"] as Map<String, Any?>)["code"])
+        assertEquals(listOf("${p["id"]}/1", "${p["id"]}/2"), connector.keys.filter { it.startsWith("${p["id"]}/") })
+        val outcomes = router.outcomes.filter { it.paymentId == p["id"] }
+        assertEquals(listOf(false, true), outcomes.map { it.approved })
+        balanced(p["id"] as String)
+    }
+
+    @Test
+    fun `a hard decline does not cascade`() {
+        val p = json(charge(1043))
+        assertEquals("declined", p["state"])
+        assertEquals(1, attempts(p["id"] as String).size)
+        assertTrue(store.balances(p["id"] as String).isEmpty())
+    }
+
+    @Test
+    fun `a lost answer is UNKNOWN, never retried, and resolved by the reconciler`() {
+        val p = json(charge(1299))
+        val id = p["id"] as String
+        assertEquals("unknown", p["state"])
+        assertTrue(store.balances(id).isEmpty())
+        payments.reconcile()
+        val after = json(call("GET", "/v1/payments/$id"))
+        assertEquals("captured", after["state"])
+        assertEquals(1, connector.keys.count { it.startsWith("$id/") }, "the reconciler charged again")
+        assertEquals(mapOf("processor_receivable:ma_a" to 1299L, "tenant_payable:TENANT" to -1299L), store.balances(id))
+        payments.reconcile()
+        balanced(id)
+        assertEquals(1299L, store.balances(id)["processor_receivable:ma_a"], "a second reconcile posted twice")
+    }
+
+    @Test
+    fun `an UNKNOWN payment the processor never saw fails after the window`() {
+        val id = json(charge(1099))["id"] as String
+        // The processor has no record of it: the answer was lost before the charge happened.
+        connector.txns.values.removeIf { it.paymentId == id }
+        payments.reconcile(Instant.now())
+        assertEquals("unknown", json(call("GET", "/v1/payments/$id"))["state"], "gave up before the window")
+        payments.reconcile(Instant.now().plus(Duration.ofHours(1)))
+        assertEquals("failed", json(call("GET", "/v1/payments/$id"))["state"])
+    }
+
+    @Test
+    fun `manual capture, If-Match, state transitions and partial refunds`() {
+        val p = json(charge(10000, capture = "manual"))
+        val id = p["id"] as String
+        assertEquals("authorized", p["state"])
+
+        assertEquals(412, call("POST", "/v1/payments/$id:capture", ifMatch = "\"v999\"").response.status)
+        val captured = call("POST", "/v1/payments/$id:capture", ifMatch = p["etag"] as String)
+        assertEquals(200, captured.response.status, captured.response.contentAsString)
+        assertEquals("captured", json(captured)["state"])
+
+        val again = call("POST", "/v1/payments/$id:capture")
+        assertEquals(409, again.response.status)
+        assertEquals(mapOf("current" to "captured", "allowed" to listOf("authorized")), json(again)["state"])
+
+        val r1 = call("POST", "/v1/payments/$id:refund", mapOf("amount" to mapOf("amountMinor" to 3000, "currency" to "USD")))
+        assertEquals(201, r1.response.status, r1.response.contentAsString)
+        assertEquals("partially_refunded", json(call("GET", "/v1/payments/$id"))["state"])
+        assertEquals(422, call("POST", "/v1/payments/$id:refund", mapOf("amount" to mapOf("amountMinor" to 7001, "currency" to "USD"))).response.status)
+        assertEquals(201, call("POST", "/v1/payments/$id:refund", mapOf<String, Any>()).response.status)
+        assertEquals("refunded", json(call("GET", "/v1/payments/$id"))["state"])
+        assertEquals(mapOf("processor_receivable:ma_a" to 0L, "tenant_payable:TENANT" to 0L), store.balances(id))
+        assertEquals(listOf("payment.authorized", "payment.captured", "refund.succeeded", "refund.succeeded"), store.events(id))
+    }
+
+    @Test
+    fun `a processor outage on refund releases the requestId so the retry goes through`() {
+        val id = json(charge(5000))["id"] as String
+        val requestId = rid()
+        connector.refundsDown = true
+        assertEquals(503, call("POST", "/v1/payments/$id:refund", mapOf<String, Any>(), requestId).response.status)
+        connector.refundsDown = false
+        assertEquals(201, call("POST", "/v1/payments/$id:refund", mapOf<String, Any>(), requestId).response.status)
+    }
+
+    @Test
+    fun `risk decides before routing, and an outage fails open only for small amounts`() {
+        val declined = json(charge(1077))
+        assertEquals("declined", declined["state"])
+        assertTrue(attempts(declined["id"] as String).isEmpty())
+        assertEquals("risk_review", json(charge(1078))["state"])
+
+        risk.down = true
+        val small = json(charge(1000))
+        assertEquals("captured", small["state"])
+        @Suppress("UNCHECKED_CAST")
+        assertEquals("fail_open", (small["risk"] as Map<String, Any?>)["policy"])
+        val large = json(charge(900000))
+        assertEquals("declined", large["state"])
+        @Suppress("UNCHECKED_CAST")
+        assertEquals("risk_unavailable", (large["decline"] as Map<String, Any?>)["code"])
+    }
+
+    @Test
+    fun `keys, permissions and request ids are enforced`() {
+        assertEquals(401, call("GET", "/v1/payments", key = "wrong").response.status)
+        val id = json(charge(2000))["id"] as String
+        assertEquals(403, call("POST", "/v1/payments/$id:refund", mapOf<String, Any>(), key = KEY_READ).response.status)
+        assertEquals(400, call("POST", "/v1/payments", mapOf("amount" to mapOf("amountMinor" to 1, "currency" to "USD"), "customerId" to "c", "paymentMethodId" to method), requestId = "not-a-uuid").response.status)
+        assertEquals(400, call("POST", "/v1/payments", mapOf("amount" to mapOf("amountMinor" to -5, "currency" to "USD"), "customerId" to "cus_1", "paymentMethodId" to method)).response.status)
+        fun list(filter: String) = mvc.perform(get("/v1/payments").param("filter", filter).header("X-API-Key", KEY_READ)).andReturn()
+        assertEquals(400, list("amount gt 1").response.status)
+        val captured = list("state eq \"captured\"")
+        assertEquals(200, captured.response.status, captured.response.contentAsString)
+        @Suppress("UNCHECKED_CAST")
+        assertTrue((json(captured)["payments"] as List<Map<String, Any?>>).all { it["state"] == "captured" })
+    }
+
+    @Test
+    fun `the database refuses an unbalanced journal entry`() {
+        val id = json(charge(3000))["id"] as String
+        assertThrows<Exception> {
+            tx.executeWithoutResult {
+                store.post("TENANT", id, "broken", "USD", listOf(Store.Line("a", debit = 100), Store.Line("b", credit = 99)))
+            }
+        }
+        balanced(id)
+    }
+}

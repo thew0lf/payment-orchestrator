@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: payments-core
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/payorch}
+    username: ${DATABASE_USER:payorch}
+    password: ${DATABASE_PASSWORD:payorch}
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints.web.exposure.include: health,prometheus
+  endpoint.health.probes.enabled: true
+
+payorch:
+  router-target: ${ROUTER_TARGET:localhost:50062}
+  connector-target: ${CONNECTOR_TARGET:localhost:50063}
+  risk-target: ${RISK_TARGET:localhost:50071}
+  # Below this amount a risk outage lets the payment continue; at or above it, the payment fails
+  # closed. The choice is recorded on the payment.
+  risk-fail-open-below-minor: ${RISK_FAIL_OPEN_BELOW_MINOR:5000}
+  reconcile-every: ${RECONCILE_EVERY:30s}
+  unknown-give-up-after: ${UNKNOWN_GIVE_UP_AFTER:30m}
+  # API keys as "sha256hex:tenant:scope scope ...", comma separated. Keys never appear in config.
+  api-keys: ${API_KEYS:}

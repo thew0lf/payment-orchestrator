@@ -1,0 +1,348 @@
+package io.payorch.core
+
+import io.grpc.Status
+import io.grpc.StatusRuntimeException
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionTemplate
+import payorch.common.v1.Common
+import payorch.connector.v1.Connector
+import payorch.risk.v1.Risk
+import payorch.router.v1.Router
+import java.time.Duration
+import java.time.Instant
+
+data class PaymentInput(
+    val amount: Money,
+    val customerId: String,
+    val paymentMethodId: String,
+    val capture: String? = "automatic",
+    val reference: String? = null,
+)
+
+data class Money(val amountMinor: Long, val currency: String)
+
+/**
+ * The charge flow and the operator actions. No database transaction stays open across a call to
+ * another service: each step commits its intent, calls, then commits the outcome (PP-04 Section 04).
+ */
+@Service
+class Payments(
+    private val store: Store,
+    private val tx: TransactionTemplate,
+    private val down: Downstream,
+    private val props: CoreProperties,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    private fun context(tenant: String, key: String = "") =
+        Common.RequestContext.newBuilder().setTenant(Common.TenantRef.newBuilder().setTenantId(tenant)).setIdempotencyKey(key).build()
+
+    private fun money(amount: Long, currency: String) = Common.Money.newBuilder().setAmountMinor(amount).setCurrency(currency).build()
+
+    private fun wire(e: Enum<*>, prefix: String) = e.name.removePrefix(prefix).lowercase()
+
+    private fun decline(d: Common.Decline) = linkedMapOf<String, Any?>(
+        "category" to wire(d.category, "DECLINE_CATEGORY_"), "code" to wire(d.code, "DECLINE_CODE_"),
+        "advice" to wire(d.advice, "RETRY_ADVICE_"), "rawCode" to d.rawCode.ifEmpty { null },
+    )
+
+    private fun platformDecline(code: String, category: String = "technical") = mapOf("category" to category, "code" to code, "advice" to "do_not_retry")
+
+    private fun ref(ma: String, processor: String) = Connector.MerchantAccountRef.newBuilder()
+        .setMerchantAccountId(ma).setProcessorId(processor)
+        // Credentials are referenced, never copied: one stored credential per processor in this slice.
+        .setCredentialRef("cred_" + processor.removePrefix("proc_")).build()
+
+    fun view(p: PaymentRow): Map<String, Any?> = linkedMapOf(
+        "id" to p.id, "etag" to p.etag, "state" to p.state.wire,
+        "amount" to mapOf("amountMinor" to p.amountMinor, "currency" to p.currency),
+        "amountCaptured" to mapOf("amountMinor" to p.capturedMinor, "currency" to p.currency),
+        "amountRefunded" to mapOf("amountMinor" to p.refundedMinor, "currency" to p.currency),
+        "customerId" to p.customerId, "paymentMethodId" to p.paymentMethodId, "paymentMethodType" to "card",
+        "merchantAccountId" to p.merchantAccountId, "processorId" to p.processorId, "processorTransactionId" to p.processorTransactionId,
+        "decline" to p.decline, "risk" to p.risk, "reference" to p.reference,
+        "createdAt" to p.createdAt.toString(), "updatedAt" to p.updatedAt.toString(),
+    ).filterValues { it != null }
+
+    private fun reload(p: PaymentRow) = store.payment(p.tenantId, p.id)!!
+
+    // ------------------------------------------------------------------ create and charge
+
+    fun create(principal: Principal, input: PaymentInput, bind: (String) -> Unit): ApiResult {
+        if (input.amount.amountMinor <= 0 || !Regex("^[A-Z]{3}$").matches(input.amount.currency)) {
+            throw ProblemException(400, "invalid-argument", "amount must be positive with an ISO 4217 currency", extra = mapOf("errors" to listOf(mapOf("field" to "amount"))))
+        }
+        val capture = when (input.capture ?: "automatic") {
+            "automatic" -> true
+            "manual" -> false
+            else -> throw ProblemException(400, "invalid-argument", "capture is automatic or manual", extra = mapOf("errors" to listOf(mapOf("field" to "capture"))))
+        }
+        val method = store.method(principal.tenantId, input.paymentMethodId)
+            ?: throw ProblemException(400, "invalid-argument", "paymentMethodId does not name a payment method of this tenant", extra = mapOf("errors" to listOf(mapOf("field" to "paymentMethodId"))))
+        if (method.customerId != input.customerId) {
+            throw ProblemException(400, "invalid-argument", "The payment method belongs to another customer", extra = mapOf("errors" to listOf(mapOf("field" to "paymentMethodId"))))
+        }
+
+        val id = newId("pay")
+        tx.executeWithoutResult {
+            store.insertPayment(id, principal.tenantId, input.amount.amountMinor, input.amount.currency, input.customerId, method.id, capture, input.reference)
+            bind(id)
+        }
+        var p = store.payment(principal.tenantId, id)!!
+        p = charge(p, method)
+        return ApiResult(201, view(p))
+    }
+
+    private fun card(method: MethodRow): Common.PaymentMethodRef {
+        val card = Common.CardFacts.newBuilder()
+        method.fingerprint?.let { card.setFingerprint(it) }
+        return Common.PaymentMethodRef.newBuilder().setType(Common.PaymentMethodType.PAYMENT_METHOD_TYPE_CARD).setToken(method.credentialRef).setCard(card).build()
+    }
+
+    private fun charge(start: PaymentRow, method: MethodRow): PaymentRow {
+        var p = start
+        val pm = card(method)
+
+        // 1. Risk, before routing. An outage fails open below the configured amount and closed above it.
+        val risk: Map<String, Any?> = try {
+            val r = down.risk().score(
+                Risk.ScoreRequest.newBuilder().setContext(context(p.tenantId)).setPaymentId(p.id).setAmount(money(p.amountMinor, p.currency))
+                    .setPaymentMethod(pm).setCustomerId(p.customerId).setAttemptKind(Common.AttemptKind.ATTEMPT_KIND_INITIAL).build(),
+            )
+            val scored = linkedMapOf<String, Any?>("decision" to wire(r.decision, "RISK_DECISION_"), "score" to r.score, "modelVersion" to r.modelVersion, "reasons" to r.ruleHitsList.map { it.reason })
+            val stop = when (r.decision) {
+                Risk.RiskDecision.RISK_DECISION_DECLINE -> PaymentState.DECLINED
+                Risk.RiskDecision.RISK_DECISION_REVIEW -> PaymentState.RISK_REVIEW
+                Risk.RiskDecision.RISK_DECISION_STEP_UP -> PaymentState.REQUIRES_ACTION
+                else -> null
+            }
+            if (stop != null) {
+                return finish(p, stop, decline = if (stop == PaymentState.DECLINED) platformDecline("fraud_suspected", "hard") else null, risk = scored)
+            }
+            scored
+        } catch (e: StatusRuntimeException) {
+            val open = p.amountMinor < props.riskFailOpenBelowMinor
+            log.warn("risk unavailable for {}: {}, failing {}", p.id, e.status.code, if (open) "open" else "closed")
+            if (!open) return finish(p, PaymentState.DECLINED, decline = platformDecline("risk_unavailable"), risk = mapOf("decision" to "unavailable", "policy" to "fail_closed"))
+            mapOf("decision" to "unavailable", "policy" to "fail_open")
+        }
+
+        // 2. Route.
+        val route = try {
+            down.router().route(
+                Router.RouteRequest.newBuilder().setContext(context(p.tenantId)).setPaymentId(p.id).setKind(Common.AttemptKind.ATTEMPT_KIND_INITIAL)
+                    .setAmount(money(p.amountMinor, p.currency)).setPaymentMethod(pm).setCustomerId(p.customerId).build(),
+            )
+        } catch (e: StatusRuntimeException) {
+            log.warn("router unavailable for {}: {}", p.id, e.status.code)
+            return finish(p, PaymentState.DECLINED, decline = platformDecline("routing_unavailable"), risk = risk)
+        }
+        if (route.decision != Router.RouteResponse.Decision.DECISION_ROUTED) {
+            return finish(p, PaymentState.DECLINED, decline = platformDecline(wire(route.decision, "DECISION_")), risk = risk)
+        }
+        tx.executeWithoutResult { store.updatePayment(p, PaymentState.AUTHORIZING, risk = risk) }
+        p = reload(p)
+
+        // 3. Attempt each hop: the selected account, then the cascade while declines advise it.
+        val hops = listOf(route.selected) + route.cascadeList.take(route.maxCascade)
+        val snapshot = route.configSnapshot.let { mapOf("configName" to it.configName, "configVersion" to it.configVersion, "selectedByRule" to it.selectedByRule.ifEmpty { null }) }
+        for ((hop, c) in hops.withIndex()) {
+            val n = hop + 1
+            val key = "${p.id}/$n"
+            tx.executeWithoutResult {
+                store.insertAttempt(p.id, n, hop, c.merchantAccountId, c.processorId, route.decisionId, store.toJson(snapshot), key)
+            }
+            val started = System.nanoTime()
+            val res: Connector.AuthorizeResponse? = try {
+                down.connector().authorize(
+                    Connector.AuthorizeRequest.newBuilder().setContext(context(p.tenantId, key)).setMerchantAccount(ref(c.merchantAccountId, c.processorId))
+                        .setPaymentMethod(pm).setAmount(money(p.amountMinor, p.currency)).setPaymentId(p.id).setCaptureNow(p.capture).build(),
+                )
+            } catch (e: StatusRuntimeException) {
+                // Timeout or outage: the processor may have charged. Never retry blind (ADR 8).
+                log.warn("connector call for {} hop {} ended with {}", p.id, hop, e.status.code)
+                null
+            }
+            val ms = ((System.nanoTime() - started) / 1_000_000).toInt()
+            val outcome = res?.outcome ?: Connector.Outcome.OUTCOME_UNKNOWN
+            val dec = res?.takeIf { it.hasDecline() }?.let { decline(it.decline) }
+            tx.executeWithoutResult { store.finishAttempt(p.id, n, wire(outcome, "OUTCOME_"), dec, ms) }
+
+            if (outcome != Connector.Outcome.OUTCOME_UNKNOWN) {
+                report(p, route.decisionId, c, hop, outcome == Connector.Outcome.OUTCOME_APPROVED, res?.decline)
+            }
+            when (outcome) {
+                Connector.Outcome.OUTCOME_APPROVED -> {
+                    val state = if (p.capture) PaymentState.CAPTURED else PaymentState.AUTHORIZED
+                    return finish(p, state, c.merchantAccountId, c.processorId, res!!.processorTransactionId, captured = if (p.capture) p.amountMinor else 0)
+                }
+                Connector.Outcome.OUTCOME_ACTION_REQUIRED ->
+                    return finish(p, PaymentState.REQUIRES_ACTION, c.merchantAccountId, c.processorId, res!!.processorTransactionId.ifEmpty { null })
+                Connector.Outcome.OUTCOME_UNKNOWN ->
+                    return finish(p, PaymentState.UNKNOWN, c.merchantAccountId, c.processorId, null)
+                else -> {
+                    val cascade = res?.decline?.advice == Common.RetryAdvice.RETRY_ADVICE_CASCADE && hop + 1 < hops.size
+                    if (!cascade) return finish(p, PaymentState.DECLINED, c.merchantAccountId, c.processorId, null, decline = dec)
+                }
+            }
+        }
+        error("unreachable: the last hop always finishes the payment")
+    }
+
+    /** Best effort: routing hints must never fail a payment. The router deduplicates repeats. */
+    private fun report(p: PaymentRow, decision: String, c: Router.Candidate, hop: Int, approved: Boolean, d: Common.Decline?) {
+        try {
+            val r = Router.RecordOutcomeRequest.newBuilder().setContext(context(p.tenantId)).setDecisionId(decision).setMerchantAccountId(c.merchantAccountId)
+                .setPaymentId(p.id).setApproved(approved).setAmount(money(p.amountMinor, p.currency)).setKind(Common.AttemptKind.ATTEMPT_KIND_INITIAL)
+                .setCustomerId(p.customerId).setCascadeHop(hop)
+            if (d != null) r.setDecline(d)
+            down.router().recordOutcome(r.build())
+        } catch (e: StatusRuntimeException) {
+            log.warn("routing outcome for {} not recorded: {}", p.id, e.status.code)
+        }
+    }
+
+    /** Commits the outcome: state, ledger entry and event, in one transaction. */
+    private fun finish(
+        p0: PaymentRow,
+        state: PaymentState,
+        ma: String? = p0.merchantAccountId,
+        processor: String? = p0.processorId,
+        ptx: String? = p0.processorTransactionId,
+        captured: Long = p0.capturedMinor,
+        decline: Map<String, Any?>? = null,
+        risk: Map<String, Any?>? = p0.risk,
+    ): PaymentRow {
+        tx.executeWithoutResult {
+            val p = store.paymentForUpdate(p0.tenantId, p0.id)!!
+            store.updatePayment(p, state, ma, processor, ptx, capturedMinor = captured, decline = decline, risk = risk)
+            if (captured > p.capturedMinor) postCapture(p, ma!!, captured - p.capturedMinor)
+            store.emit(p.tenantId, "payment", p.id, "payment.${state.wire}", mapOf("paymentId" to p.id, "state" to state.wire, "merchantAccountId" to ma, "amountMinor" to p.amountMinor, "currency" to p.currency))
+        }
+        return reload(p0)
+    }
+
+    // Ledger accounts: what the acquirer owes the platform, and what the platform owes the tenant.
+    private fun receivable(ma: String) = "processor_receivable:$ma"
+    private fun payable(tenant: String) = "tenant_payable:$tenant"
+
+    private fun postCapture(p: PaymentRow, ma: String, amount: Long) =
+        store.post(p.tenantId, p.id, "capture", p.currency, listOf(Store.Line(receivable(ma), debit = amount), Store.Line(payable(p.tenantId), credit = amount)))
+
+    // ------------------------------------------------------------------ operator actions
+
+    private fun load(principal: Principal, id: String, ifMatch: String?, action: Action): PaymentRow {
+        val p = store.payment(principal.tenantId, id) ?: throw ProblemException(404, "not-found", "Payment not found")
+        if (ifMatch != null && ifMatch != p.etag) {
+            throw ProblemException(412, "precondition-failed", "The payment changed since it was read", extra = mapOf("etag" to p.etag))
+        }
+        action.check(p.state)
+        return p
+    }
+
+    private fun processorError(e: StatusRuntimeException): Nothing = when (e.status.code) {
+        Status.Code.FAILED_PRECONDITION -> throw ProblemException(409, "processor-rejected", "The processor refused this change", e.status.description)
+        Status.Code.INVALID_ARGUMENT -> throw ProblemException(400, "invalid-argument", "The processor rejected the request", e.status.description)
+        // The processor may have acted. The receipt is released, so a retry with the same requestId
+        // repeats the call with the same idempotency key and gets the processor's real answer.
+        else -> throw ProblemException(503, "processor-unavailable", "The processor did not answer; retry with the same requestId")
+    }
+
+    fun capture(principal: Principal, id: String, ifMatch: String?, requestId: String): ApiResult {
+        val p = load(principal, id, ifMatch, Action.CAPTURE)
+        try {
+            down.connector().capture(
+                Connector.CaptureRequest.newBuilder().setContext(context(p.tenantId, "${p.id}/capture/$requestId")).setMerchantAccount(ref(p.merchantAccountId!!, p.processorId!!))
+                    .setProcessorTransactionId(p.processorTransactionId!!).setAmount(money(p.amountMinor, p.currency)).build(),
+            )
+        } catch (e: StatusRuntimeException) {
+            processorError(e)
+        }
+        return ApiResult(200, view(finish(p, PaymentState.CAPTURED, captured = p.amountMinor)))
+    }
+
+    fun void(principal: Principal, id: String, ifMatch: String?, requestId: String): ApiResult {
+        val p = load(principal, id, ifMatch, Action.VOID)
+        try {
+            down.connector().void_(
+                Connector.VoidRequest.newBuilder().setContext(context(p.tenantId, "${p.id}/void/$requestId")).setMerchantAccount(ref(p.merchantAccountId!!, p.processorId!!))
+                    .setProcessorTransactionId(p.processorTransactionId!!).build(),
+            )
+        } catch (e: StatusRuntimeException) {
+            processorError(e)
+        }
+        return ApiResult(200, view(finish(p, PaymentState.VOIDED)))
+    }
+
+    fun refund(principal: Principal, id: String, ifMatch: String?, requestId: String, amount: Money?): ApiResult {
+        val p = load(principal, id, ifMatch, Action.REFUND)
+        val refundable = p.capturedMinor - p.refundedMinor
+        val minor = amount?.amountMinor ?: refundable
+        if (minor <= 0 || minor > refundable || (amount != null && amount.currency != p.currency)) {
+            throw ProblemException(422, "invalid-refund-amount", "Refund amount must be between 1 and $refundable ${p.currency}", extra = mapOf("errors" to listOf(mapOf("field" to "amount"))))
+        }
+        val res = try {
+            down.connector().refund(
+                Connector.RefundRequest.newBuilder().setContext(context(p.tenantId, "${p.id}/refund/$requestId")).setMerchantAccount(ref(p.merchantAccountId!!, p.processorId!!))
+                    .setProcessorTransactionId(p.processorTransactionId!!).setAmount(money(minor, p.currency)).build(),
+            )
+        } catch (e: StatusRuntimeException) {
+            processorError(e)
+        }
+        val refundId = newId("re")
+        tx.executeWithoutResult {
+            val cur = store.paymentForUpdate(p.tenantId, p.id)!!
+            val refunded = cur.refundedMinor + minor
+            val state = if (refunded == cur.capturedMinor) PaymentState.REFUNDED else PaymentState.PARTIALLY_REFUNDED
+            store.updatePayment(cur, state, refundedMinor = refunded)
+            store.insertRefund(refundId, cur, minor, "succeeded", res.processorTransactionId)
+            store.post(cur.tenantId, cur.id, "refund", cur.currency, listOf(Store.Line(payable(cur.tenantId), debit = minor), Store.Line(receivable(cur.merchantAccountId!!), credit = minor)))
+            store.emit(cur.tenantId, "payment", cur.id, "refund.succeeded", mapOf("paymentId" to cur.id, "refundId" to refundId, "amountMinor" to minor, "currency" to cur.currency))
+        }
+        return ApiResult(201, store.refunds(p.id).first { it["id"] == refundId })
+    }
+
+    // ------------------------------------------------------------------ reconciler
+
+    /**
+     * Resolves UNKNOWN payments by asking the processor (ADR 8). Found: move to the processor's state
+     * with its ledger entry. Not found after the give-up window: failed, nothing was charged.
+     * Nothing here ever re-charges.
+     */
+    fun reconcile(now: Instant = Instant.now()): Int {
+        var resolved = 0
+        val batch = tx.execute { store.unknownPayments(50) }
+        for (p in batch) {
+            val (ma, processor) = store.lastAttempt(p.id) ?: continue
+            val st = try {
+                down.connector().getStatus(Connector.GetStatusRequest.newBuilder().setMerchantAccount(ref(ma, processor)).setPaymentId(p.id).build())
+            } catch (e: StatusRuntimeException) {
+                log.warn("reconcile {}: connector {}", p.id, e.status.code)
+                continue
+            }
+            val next: PaymentState? = if (st.found) {
+                when (st.state) {
+                    Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_AUTHORIZED -> PaymentState.AUTHORIZED
+                    Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_CAPTURED -> PaymentState.CAPTURED
+                    Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_DECLINED -> PaymentState.DECLINED
+                    Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_VOIDED -> PaymentState.VOIDED
+                    else -> null
+                }
+            } else if (Duration.between(p.updatedAt, now) > props.unknownGiveUpAfter) {
+                PaymentState.FAILED
+            } else {
+                null
+            }
+            if (next == null) continue
+            finish(
+                p, next, ptx = st.processorTransactionId.ifEmpty { null },
+                captured = if (next == PaymentState.CAPTURED) st.captured.amountMinor.takeIf { it > 0 } ?: p.amountMinor else 0,
+                decline = if (st.hasDecline()) decline(st.decline) else if (next == PaymentState.FAILED) platformDecline("processor_unavailable") else null,
+            )
+            log.info("reconciled {} from unknown to {}", p.id, next.wire)
+            resolved++
+        }
+        return resolved
+    }
+}
