@@ -49,7 +49,7 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | C3 | Double-entry ledger with outbox | DONE | Lines balance per currency in every transaction; event exists if and only if the commit did |
 | C4 | Temporal payment workflow | TODO | Authorize, cascade on advice, capture, expiry; survives a worker kill mid-hop |
 | C5 | Reconciler for `unknown` | DONE | Resolves through GetStatus; never re-charges; ledger entry on resolution |
-| C6 | Core drives the slice | DONE | `smoke.sh` scenarios pass through the core's public API |
+| C6 | Core drives the slice | DONE | `smoke.sh` charges, replays, cascades, captures, refunds and checks the ledger through the core's public API (the lost-answer and webhook scenarios still call the edge directly; the reconciler path is covered by the core's tests) |
 | C7 | Operator tokens in the core | TODO | The core verifies the console's OIDC bearer tokens (issuer, audience, tenant and role claims) beside tenant API keys; the console then runs live against the core |
 | C8 | Card facts for routing | TODO | The core passes brand, BIN country and fingerprint from the vault so the router applies brand filters, international caps and sticky sessions |
 

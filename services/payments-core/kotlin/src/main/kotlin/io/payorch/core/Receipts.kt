@@ -39,7 +39,16 @@ class Receipts(private val db: JdbcClient, private val json: JsonMapper) {
             "insert into receipts (tenant_id, request_id, principal, operation, body_hash, state) values (?, ?::uuid, ?, ?, ?, 'in_progress') on conflict do nothing",
         ).params(principal.tenantId, id, principal.keyId, operation, hash).update() == 1
 
-        if (!inserted) return existing(principal, id, operation, hash, current)
+        if (!inserted) {
+            existing(principal, id, operation, hash, current)?.let { return it }
+            // A stale attempt that never created anything: its process died. Take the receipt over
+            // and run again; downstream idempotency keys derive from the requestId, so a call the
+            // dead process did make is answered by the processor, not repeated.
+            val taken = db.sql(
+                "update receipts set created_at = now() where tenant_id = ? and request_id = ?::uuid and state = 'in_progress' and resource_id is null and created_at < ?",
+            ).params(listOf<Any?>(principal.tenantId, id, java.sql.Timestamp.from(Instant.now().minus(stale)))).update() == 1
+            if (!taken) throw inProgress()
+        }
 
         var resource: String? = null
         val bind: (String) -> Unit = { r ->
@@ -66,7 +75,8 @@ class Receipts(private val db: JdbcClient, private val json: JsonMapper) {
         }
     }
 
-    private fun existing(principal: Principal, id: String, operation: String, hash: String, current: (String) -> ApiResult?): ApiResult {
+    /** The stored answer, the current resource, or null when a stale attempt left nothing behind. */
+    private fun existing(principal: Principal, id: String, operation: String, hash: String, current: (String) -> ApiResult?): ApiResult? {
         data class Row(val principal: String, val operation: String, val hash: String, val state: String, val resource: String?, val status: Int?, val response: String?, val createdAt: Instant)
         val row = db.sql("select * from receipts where tenant_id = ? and request_id = ?::uuid").params(principal.tenantId, id).query { rs, _ ->
             Row(rs.getString("principal"), rs.getString("operation"), rs.getString("body_hash"), rs.getString("state"), rs.getString("resource_id"), rs.getObject("status") as Int?, rs.getString("response"), rs.getTimestamp("created_at").toInstant())
@@ -77,11 +87,14 @@ class Receipts(private val db: JdbcClient, private val json: JsonMapper) {
         if (row.state == "done") {
             return ApiResult(row.status!!, json.readValue(row.response, Any::class.java), replayed = true)
         }
-        if (row.resource != null && Instant.now().isAfter(row.createdAt.plus(stale))) {
+        if (Instant.now().isAfter(row.createdAt.plus(stale))) {
+            if (row.resource == null) return null
             current(row.resource)?.let { return it.copy(replayed = true) }
         }
-        throw ProblemException(409, "request-in-progress", "A request with this requestId is still being processed; retry with the same requestId")
+        throw inProgress()
     }
+
+    private fun inProgress() = ProblemException(409, "request-in-progress", "A request with this requestId is still being processed; retry with the same requestId")
 
     private fun finish(principal: Principal, id: String, result: ApiResult) {
         db.sql("update receipts set state = 'done', status = ?, response = ? where tenant_id = ? and request_id = ?::uuid")

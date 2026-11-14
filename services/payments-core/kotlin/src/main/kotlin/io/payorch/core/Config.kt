@@ -20,6 +20,8 @@ data class CoreProperties(
     val reconcileEvery: Duration = Duration.ofSeconds(30),
     val unknownGiveUpAfter: Duration = Duration.ofMinutes(30),
     val apiKeys: String = "",
+    /** A CREATED or AUTHORIZING payment untouched this long was left by a process that died; the reconciler takes it. */
+    val stuckAfter: Duration = Duration.ofMinutes(2),
 )
 
 /** The three services the core calls on every charge. TLS terminates at the mesh (backlog G8). */

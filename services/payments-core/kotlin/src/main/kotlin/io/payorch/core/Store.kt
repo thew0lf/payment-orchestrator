@@ -85,8 +85,14 @@ class Store(private val db: JdbcClient, private val json: JsonMapper) {
         return q.query { rs, _ -> payment(rs) }.list()
     }
 
-    fun unknownPayments(limit: Int): List<PaymentRow> =
-        db.sql("select * from payments where state = 'unknown' order by updated_at limit ? for update skip locked").param(limit).query { rs, _ -> payment(rs) }.list()
+    /**
+     * Payments the reconciler owns: every UNKNOWN, and any CREATED or AUTHORIZING left behind by a
+     * process that died mid-charge. No lock is held across the processor calls that follow; each
+     * resolution re-checks the state under a row lock instead, so replicas cannot apply one twice.
+     */
+    fun reconcilable(limit: Int, stuckBefore: Instant): List<PaymentRow> =
+        db.sql("select * from payments where state = 'unknown' or (state in ('created', 'authorizing') and updated_at < ?) order by updated_at limit ?")
+            .params(listOf<Any?>(java.sql.Timestamp.from(stuckBefore), limit)).query { rs, _ -> payment(rs) }.list()
 
     /** Moves a payment to a new state and bumps its version, so every etag issued before is stale. */
     fun updatePayment(

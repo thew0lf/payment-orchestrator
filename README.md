@@ -140,7 +140,7 @@ covers the simulator's scenarios, calling services by hand, and every test suite
 | Operator console | TypeScript | Built; runs on a demo backend that honours the API profile |
 | Terraform: AWS primary, GCP edge | HCL | Built; four frameworks encoded as control tags |
 | Helm chart and images | YAML, Dockerfile | Built; rendered and checked in CI |
-| Payments core | Kotlin | Built; state machine, `requestId` receipts, double-entry ledger, outbox, cascade, reconciler; drives `smoke.sh` through its public API. Temporal workflow next (C4) |
+| Payments core | Kotlin | Built; state machine, `requestId` receipts, double-entry ledger, outbox, cascade, a reconciler that also recovers charges a dead process left behind; drives `smoke.sh` through its public API. Temporal workflow next (C4) |
 | Payout gateway | Kotlin | Next (backlog Epic E) |
 | Fraud monitoring layers, Bedrock assistant, PySpark jobs | Python, PySpark | Designed ([fraud and AI](docs/design/fraud-and-ai.md), ADRs 13 and 14); backlog Epics J, K, L |
 | Go and TypeScript cores | Go, TypeScript | Planned (backlog Epic I) |

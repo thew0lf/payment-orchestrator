@@ -85,6 +85,8 @@ class PaymentsTest {
     @Autowired lateinit var store: Store
     @Autowired lateinit var payments: Payments
     @Autowired lateinit var tx: TransactionTemplate
+    @Autowired lateinit var db: org.springframework.jdbc.core.simple.JdbcClient
+    @Autowired lateinit var receipts: Receipts
 
     lateinit var mvc: MockMvc
 
@@ -183,6 +185,41 @@ class PaymentsTest {
         payments.reconcile()
         balanced(id)
         assertEquals(1299L, store.balances(id)["processor_receivable:ma_a"], "a second reconcile posted twice")
+    }
+
+    @Test
+    fun `payments left mid-charge by a dead process are resolved, once, by the reconciler`() {
+        // AUTHORIZING with an attempt in flight: the processor has the charge.
+        val sent = json(charge(1299))["id"] as String
+        // CREATED with no attempt: nothing reached a processor.
+        val unsent = json(charge(2077))["id"] as String
+        db.sql("update payments set state = 'authorizing', updated_at = now() - interval '10 minutes' where id = ?").param(sent).update()
+        db.sql("update payments set state = 'created', updated_at = now() - interval '10 minutes' where id = ?").param(unsent).update()
+        val young = json(charge(1299))["id"] as String
+        db.sql("update payments set state = 'authorizing' where id = ?").param(young).update()
+
+        payments.reconcile()
+        payments.reconcile()
+        assertEquals("captured", json(call("GET", "/v1/payments/$sent"))["state"])
+        assertEquals(1299L, store.balances(sent)["processor_receivable:ma_a"], "posted twice")
+        assertEquals("failed", json(call("GET", "/v1/payments/$unsent"))["state"])
+        assertEquals("authorizing", json(call("GET", "/v1/payments/$young"))["state"], "a live charge was taken over")
+        assertEquals(1, connector.keys.count { it.startsWith("$sent/") }, "the reconciler charged again")
+    }
+
+    @Test
+    fun `a requestId left in flight by a dead process is taken over after the window, not stuck`() {
+        val who = Principal("k", "TENANT", setOf("payments:write"))
+        val id = rid()
+        // An Error is not caught: the receipt stays in_progress with no resource, as after a crash.
+        assertThrows<AssertionError> { receipts.run(who, id, "test.op", mapOf("a" to 1), { null }) { throw AssertionError("crash") } }
+        val early = assertThrows<ProblemException> { receipts.run(who, id, "test.op", mapOf("a" to 1), { null }) { ApiResult(200, mapOf("ran" to true)) } }
+        assertEquals(409, early.status)
+        db.sql("update receipts set created_at = now() - interval '2 minutes' where request_id = ?::uuid").param(id).update()
+        val r = receipts.run(who, id, "test.op", mapOf("a" to 1), { null }) { ApiResult(200, mapOf("ran" to true)) }
+        assertEquals(mapOf("ran" to true), r.body)
+        val replay = receipts.run(who, id, "test.op", mapOf("a" to 1), { null }) { error("ran twice") }
+        assertTrue(replay.replayed)
     }
 
     @Test

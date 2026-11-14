@@ -213,9 +213,12 @@ class Payments(
         captured: Long = p0.capturedMinor,
         decline: Map<String, Any?>? = null,
         risk: Map<String, Any?>? = p0.risk,
+        expect: PaymentState = p0.state,
     ): PaymentRow {
         tx.executeWithoutResult {
             val p = store.paymentForUpdate(p0.tenantId, p0.id)!!
+            // Someone else (another replica, a concurrent operator call) moved it first: apply nothing.
+            if (p.state != expect) return@executeWithoutResult
             store.updatePayment(p, state, ma, processor, ptx, capturedMinor = captured, decline = decline, risk = risk)
             if (captured > p.capturedMinor) postCapture(p, ma!!, captured - p.capturedMinor)
             store.emit(p.tenantId, "payment", p.id, "payment.${state.wire}", mapOf("paymentId" to p.id, "state" to state.wire, "merchantAccountId" to ma, "amountMinor" to p.amountMinor, "currency" to p.currency))
@@ -242,8 +245,8 @@ class Payments(
     }
 
     private fun processorError(e: StatusRuntimeException): Nothing = when (e.status.code) {
-        Status.Code.FAILED_PRECONDITION -> throw ProblemException(409, "processor-rejected", "The processor refused this change", e.status.description)
-        Status.Code.INVALID_ARGUMENT -> throw ProblemException(400, "invalid-argument", "The processor rejected the request", e.status.description)
+        Status.Code.FAILED_PRECONDITION -> throw ProblemException(409, "processor-rejected", "The processor refused this change")
+        Status.Code.INVALID_ARGUMENT -> throw ProblemException(400, "invalid-argument", "The processor rejected the request")
         // The processor may have acted. The receipt is released, so a retry with the same requestId
         // repeats the call with the same idempotency key and gets the processor's real answer.
         else -> throw ProblemException(503, "processor-unavailable", "The processor did not answer; retry with the same requestId")
@@ -312,11 +315,18 @@ class Payments(
      */
     fun reconcile(now: Instant = Instant.now()): Int {
         var resolved = 0
-        val batch = tx.execute { store.unknownPayments(50) }
-        for (p in batch) {
-            val (ma, processor) = store.lastAttempt(p.id) ?: continue
+        for (p in store.reconcilable(50, now.minus(props.stuckAfter))) {
+            val last = store.lastAttempt(p.id)
+            if (last == null) {
+                // Died before any processor call: nothing was charged.
+                if (p.state != PaymentState.UNKNOWN && finish(p, PaymentState.FAILED, decline = platformDecline("interrupted")).state == PaymentState.FAILED) resolved++
+                continue
+            }
+            val (ma, processor) = last
             val st = try {
-                down.connector().getStatus(Connector.GetStatusRequest.newBuilder().setMerchantAccount(ref(ma, processor)).setPaymentId(p.id).build())
+                down.connector().getStatus(
+                    Connector.GetStatusRequest.newBuilder().setContext(context(p.tenantId)).setMerchantAccount(ref(ma, processor)).setPaymentId(p.id).build(),
+                )
             } catch (e: StatusRuntimeException) {
                 log.warn("reconcile {}: connector {}", p.id, e.status.code)
                 continue
@@ -324,10 +334,20 @@ class Payments(
             val next: PaymentState? = if (st.found) {
                 when (st.state) {
                     Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_AUTHORIZED -> PaymentState.AUTHORIZED
-                    Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_CAPTURED -> PaymentState.CAPTURED
+                    // Refunds and disputes cannot start here while a payment is unresolved, so one at the
+                    // processor happened outside the platform: record the capture and flag it for review.
+                    Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_CAPTURED,
+                    Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_PARTIALLY_REFUNDED,
+                    Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_REFUNDED,
+                    Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_SETTLED,
+                    Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_DISPUTED,
+                    -> PaymentState.CAPTURED.also {
+                        if (st.state.number !in setOf(2, 8)) log.warn("reconcile {}: processor reports {}; captured here, review", p.id, st.state)
+                    }
+                    Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_PENDING -> null
                     Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_DECLINED -> PaymentState.DECLINED
                     Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_VOIDED -> PaymentState.VOIDED
-                    else -> null
+                    else -> null.also { log.warn("reconcile {}: processor state {} not understood", p.id, st.state) }
                 }
             } else if (Duration.between(p.updatedAt, now) > props.unknownGiveUpAfter) {
                 PaymentState.FAILED
@@ -335,14 +355,29 @@ class Payments(
                 null
             }
             if (next == null) continue
-            finish(
-                p, next, ptx = st.processorTransactionId.ifEmpty { null },
+            val after = finish(
+                p, next, ma = ma, processor = processor, ptx = st.processorTransactionId.ifEmpty { null },
                 captured = if (next == PaymentState.CAPTURED) st.captured.amountMinor.takeIf { it > 0 } ?: p.amountMinor else 0,
                 decline = if (st.hasDecline()) decline(st.decline) else if (next == PaymentState.FAILED) platformDecline("processor_unavailable") else null,
             )
-            log.info("reconciled {} from unknown to {}", p.id, next.wire)
+            if (after.state != next) continue
+            log.info("reconciled {} from {} to {}", p.id, p.state.wire, next.wire)
             resolved++
+            // The charge asked for capture and the processor only authorized: finish the job.
+            if (next == PaymentState.AUTHORIZED && p.capture) captureResolved(after)
         }
         return resolved
+    }
+
+    private fun captureResolved(p: PaymentRow) {
+        try {
+            down.connector().capture(
+                Connector.CaptureRequest.newBuilder().setContext(context(p.tenantId, "${p.id}/capture/reconcile")).setMerchantAccount(ref(p.merchantAccountId!!, p.processorId!!))
+                    .setProcessorTransactionId(p.processorTransactionId!!).setAmount(money(p.amountMinor, p.currency)).build(),
+            )
+            finish(p, PaymentState.CAPTURED, captured = p.amountMinor, expect = PaymentState.AUTHORIZED)
+        } catch (e: StatusRuntimeException) {
+            log.warn("reconcile {}: capture after resolution failed: {}; it stays authorized for an operator", p.id, e.status.code)
+        }
     }
 }

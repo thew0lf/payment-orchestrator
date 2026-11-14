@@ -6,3 +6,7 @@
 .git
 deploy/local/.env
 deploy/local/.logs
+deploy/local/.pg
+deploy/local/.env.vault
+**/build
+**/.gradle
