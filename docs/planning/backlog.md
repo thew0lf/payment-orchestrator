@@ -37,7 +37,7 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | B2 | Router | DONE | Rules, eligibility, caps per currency with alerts, approval-aware weights, continuity, sticky, last-decline avoidance, acquirer-aware cascade, failover pool, circuit breaker per tenant; outcome id and cap increments in one atomic script |
 | B3 | Webhook ingester | DONE | Adapter verification; claim, publish, then confirm, so nothing is acknowledged before it is published; publish keyed by transaction; Kafka over TLS with SCRAM |
 | B4 | First real processor adapter | TODO | Passes the same conformance suite as the simulator against the processor's sandbox |
-| B5 | Connector conformance suite | TODO | One suite, every adapter; scripts timeouts, duplicate and out-of-order webhooks |
+| B5 | Connector conformance suite | DONE | `internal/conformance` in the connector gateway: an adapter supplies its service, two merchant accounts, its sandbox's outcome amounts, a webhook signer and a way to slow its calls; the suite checks the lifecycle, idempotency, canonical declines, a lost answer and a timeout resolved by GetStatus without a second transaction, account isolation, and signed, fresh, duplicate and out-of-order webhooks; all three simulator profiles pass it |
 | B6 | Routing configs from the configuration store | TODO | Versioned configs in MongoDB, edited in the console; the file remains for local runs |
 
 ## Epic C: Payments core (Kotlin)
