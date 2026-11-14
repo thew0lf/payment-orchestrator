@@ -2397,26 +2397,23 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description One-level AND/OR condition tree shared by routing configs, risk policy and alerts. */
+        RuleCondition: {
+            field: string;
+            /** @enum {unknown} */
+            op: "equals" | "not_equals" | "is_any_of" | "is_none_of" | "starts_with" | "is_over" | "is_under" | "is_at_least" | "is_at_most" | "between" | "is_true";
+            value?: unknown;
+            values?: unknown[];
+        } & (unknown & unknown & unknown & unknown);
+        /** @description Condition tree shared by routing rules, risk rules and alert subscriptions: a group of conditions and at most one level of nested groups. A condition on a field the context does not have is false. */
         RuleFilter: {
-            /** @enum {string} */
+            /** @enum {unknown} */
             op: "all" | "any";
-            children: ({
-                field: string;
-                /** @enum {string} */
-                op: "equals" | "not_equals" | "is_any_of" | "is_none_of" | "is_over" | "is_under" | "between";
-                value?: unknown;
-                values?: unknown[];
-            } | {
-                /** @enum {string} */
-                op: "all" | "any";
-                children: {
-                    field: string;
-                    op: string;
-                    value?: unknown;
-                    values?: unknown[];
-                }[];
-            })[];
+            children: (components["schemas"]["RuleCondition"] | components["schemas"]["RuleGroup"])[];
+        };
+        RuleGroup: {
+            /** @enum {unknown} */
+            op: "all" | "any";
+            children: components["schemas"]["RuleCondition"][];
         };
         SearchRequest: {
             search?: string;

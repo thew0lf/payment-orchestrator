@@ -1,6 +1,6 @@
 # Design note: rules engine, integrations settings, alerts and the authorization model
 
-Status: reviewed ideas from two earlier internal prototypes, adapted for this platform. Nothing here is implemented yet. Where a decision is taken it is marked **Adopt**; where it is deliberately not carried over it is marked **Drop**; where it needs an ADR it is marked **ADR**.
+Status: reviewed ideas from two earlier internal prototypes, adapted for this platform. Where a decision is taken it is marked **Adopt**; where it is deliberately not carried over it is marked **Drop**; where it needs an ADR it is marked **ADR**.
 
 Sources are internal and are not named in this repository.
 
@@ -33,9 +33,9 @@ The platform already has three places that are rules in disguise. All three shou
 
 **Drop:** effects that reach outside payments (feature toggles, SSO requirements, document requirements, redirects). They belong to a product settings area, not the payments platform.
 
-**ADR:** one evaluator per core language versus a single Go evaluator exposed over gRPC. The polyglot principle argues for per-language implementations behind one contract test suite; latency on the routing path argues for in-process evaluation. Decision deferred until the Go core exists.
+**ADR:** one evaluator per core language versus a single Go evaluator exposed over gRPC. The polyglot principle argues for per-language implementations behind one contract test suite; latency on the routing path argues for in-process evaluation. The router (Go) and the risk rules (Python) each evaluate in process against the shared fixtures in `contracts/rules`.
 
-**Contract impact:** `RoutingConfigInput.rules` in the OpenAPI document is a flat condition list today. It should become the filter tree above once the rule shape is adopted, published as `contracts/openapi` schema `RuleFilter` and reused by risk policy and alerts. Event `rule.fired` (shadow or live, with rule id, version, scope, effects applied or would-apply) should be added to `contracts/events`.
+**Contract:** the filter tree is `contracts/rules/filter.schema.json`, with fixtures in `contracts/rules/fixtures.yaml` that the router (Go) and the risk rules (Python) both pass. The OpenAPI schema `RuleFilter` is built from it and used by routing config rules and alert subscriptions. `rule.fired` in `contracts/events` records shadow and live fires with rule id, version, scope and effects.
 
 ## 2. Integrations settings
 

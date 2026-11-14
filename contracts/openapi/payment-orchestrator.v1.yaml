@@ -7084,69 +7084,120 @@ components:
         createdAt:
           type: string
           format: date-time
+    RuleCondition:
+      type: object
+      additionalProperties: false
+      required:
+      - field
+      - op
+      properties:
+        field:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+        op:
+          enum:
+          - equals
+          - not_equals
+          - is_any_of
+          - is_none_of
+          - starts_with
+          - is_over
+          - is_under
+          - is_at_least
+          - is_at_most
+          - between
+          - is_true
+        value: {}
+        values:
+          type: array
+      allOf:
+      - if:
+          properties:
+            op:
+              enum:
+              - is_any_of
+              - is_none_of
+              - starts_with
+        then:
+          required:
+          - values
+          properties:
+            values:
+              minItems: 1
+      - if:
+          properties:
+            op:
+              const: between
+        then:
+          required:
+          - values
+          properties:
+            values:
+              minItems: 2
+              maxItems: 2
+              items:
+                type: number
+      - if:
+          properties:
+            op:
+              enum:
+              - equals
+              - not_equals
+        then:
+          required:
+          - value
+          properties:
+            value: {}
+      - if:
+          properties:
+            op:
+              enum:
+              - is_over
+              - is_under
+              - is_at_least
+              - is_at_most
+        then:
+          required:
+          - value
+          properties:
+            value:
+              type: number
     RuleFilter:
       type: object
-      description: One-level AND/OR condition tree shared by routing configs, risk policy and alerts.
+      description: 'Condition tree shared by routing rules, risk rules and alert subscriptions: a group of conditions and
+        at most one level of nested groups. A condition on a field the context does not have is false.'
+      additionalProperties: false
       required:
       - op
       - children
       properties:
         op:
-          type: string
           enum:
           - all
           - any
         children:
           type: array
+          minItems: 1
           items:
             oneOf:
-            - type: object
-              required:
-              - field
-              - op
-              properties:
-                field:
-                  type: string
-                op:
-                  type: string
-                  enum:
-                  - equals
-                  - not_equals
-                  - is_any_of
-                  - is_none_of
-                  - is_over
-                  - is_under
-                  - between
-                value: {}
-                values:
-                  type: array
-                  items: {}
-            - type: object
-              required:
-              - op
-              - children
-              properties:
-                op:
-                  type: string
-                  enum:
-                  - all
-                  - any
-                children:
-                  type: array
-                  items:
-                    type: object
-                    required:
-                    - field
-                    - op
-                    properties:
-                      field:
-                        type: string
-                      op:
-                        type: string
-                      value: {}
-                      values:
-                        type: array
-                        items: {}
+            - $ref: '#/components/schemas/RuleCondition'
+            - $ref: '#/components/schemas/RuleGroup'
+    RuleGroup:
+      type: object
+      additionalProperties: false
+      required:
+      - op
+      - children
+      properties:
+        op:
+          enum:
+          - all
+          - any
+        children:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/RuleCondition'
     SearchRequest:
       type: object
       properties:

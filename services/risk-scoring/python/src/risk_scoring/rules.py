@@ -1,7 +1,7 @@
 """Declarative risk rules.
 
-A rule uses the shared rule shape from the design note: a one-level `all` / `any` tree of typed
-conditions, an action, and a lifecycle `mode` (`shadow` rules are evaluated and reported but never
+A rule uses the shared RuleFilter (`risk_scoring.filter`, contracts/rules): a one-level `all` / `any`
+tree of typed conditions, an action, and a lifecycle `mode` (`shadow` rules are evaluated and reported but never
 change the decision). Rules are data in YAML; nothing here evaluates code.
 """
 from __future__ import annotations
@@ -11,8 +11,9 @@ from typing import Any
 
 import yaml
 
+from . import filter as rule_filter
+
 SEVERITY = {"approve": 0, "review": 1, "step_up": 2, "decline": 3}
-OPS = {"equals", "not_equals", "is_any_of", "is_none_of", "is_over", "is_under", "between", "is_true"}
 
 
 @dataclass(frozen=True)
@@ -58,40 +59,10 @@ def validate(rule: Rule) -> None:
 
 
 def _validate_tree(rule_id: str, node: dict[str, Any], depth: int) -> None:
-    if node.get("op") in ("all", "any"):
-        if depth > 1:
-            raise ValueError(f"rule {rule_id}: nesting is limited to one level")
-        for child in node.get("children", []):
-            _validate_tree(rule_id, child, depth + 1)
-        return
-    if node.get("op") not in OPS or "field" not in node:
-        raise ValueError(f"rule {rule_id}: bad condition {node}")
+    try:
+        rule_filter.validate(node, depth)
+    except ValueError as e:
+        raise ValueError(f"rule {rule_id}: {e}") from None
 
 
-def matches(node: dict[str, Any], facts: dict[str, Any]) -> bool:
-    op = node.get("op")
-    if op == "all":
-        return all(matches(c, facts) for c in node.get("children", []))
-    if op == "any":
-        return any(matches(c, facts) for c in node.get("children", []))
-    value = facts.get(node["field"])
-    if value is None:
-        return False
-    if op == "equals":
-        return value == node["value"]
-    if op == "not_equals":
-        return value != node["value"]
-    if op == "is_any_of":
-        return value in node["values"]
-    if op == "is_none_of":
-        return value not in node["values"]
-    if op == "is_over":
-        return value > node["value"]
-    if op == "is_under":
-        return value < node["value"]
-    if op == "between":
-        lo, hi = node["values"]
-        return lo <= value <= hi
-    if op == "is_true":
-        return bool(value)
-    return False
+matches = rule_filter.matches

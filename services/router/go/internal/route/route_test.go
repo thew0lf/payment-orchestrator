@@ -38,8 +38,8 @@ tenants:
       - { name: main, version: 3, maxCascade: 2, stickyWindow: 1h, weights: { a1: 400, a2: 200, b1: 300, c1: 100, off: 100 }, failoverPool: [f1] }
       - { name: rebills, version: 1, maxCascade: 1, stickyWindow: 1h, weights: { c1: 500, b1: 500 } }
     rules:
-      - { name: rebill-rule, when: { attemptKinds: [rebill] }, use: rebills }
-      - { name: block-test, when: { binPrefixes: ["999999"] }, block: true }
+      - { name: rebill-rule, when: { op: all, children: [ { field: attempt_kind, op: equals, value: rebill } ] }, use: rebills }
+      - { name: block-test, when: { op: all, children: [ { field: bin, op: starts_with, values: ["999999"] } ] }, block: true }
 `
 
 type fixture struct {

@@ -27,7 +27,7 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | A3 | Event envelope and schemas | DONE | Every example validates against its schema in CI |
 | A4 | Go bindings committed and checked | DONE | Regeneration in CI produces no diff |
 | A5 | `x-required-permissions` per operation | DONE | Generated for every operation by `contracts/openapi/build.py`; the core packages the document and its guard enforces those codes for every public route (a route matching no operation is 404); a test checks that every core route is a documented operation, that the guard returns the documented code for refund, capture and payee reads, and that a refund without `payments:refund` is 403 |
-| A6 | `RuleFilter` tree replaces flat routing conditions | TODO | Shared by routing, risk policy and alerts; fixtures in `contracts/` |
+| A6 | `RuleFilter` tree replaces flat routing conditions | DONE | `contracts/rules/filter.schema.json` with shared fixtures; evaluators in the router (Go) and risk rules (Python) pass them and refuse invalid trees when rules load; routing rules use the tree; the OpenAPI `RuleFilter` is built from the same schema |
 
 ## Epic B: Edge services (Go)
 

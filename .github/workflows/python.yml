@@ -2,10 +2,10 @@ name: python
 
 on:
   pull_request:
-    paths: ["services/*/python/**", "contracts/proto/**", "docs/adr/**", ".github/workflows/python.yml"]
+    paths: ["services/*/python/**", "contracts/proto/**", "contracts/rules/**", "docs/adr/**", ".github/workflows/python.yml"]
   push:
     branches: [main]
-    paths: ["services/*/python/**", "contracts/proto/**", "docs/adr/**", ".github/workflows/python.yml"]
+    paths: ["services/*/python/**", "contracts/proto/**", "contracts/rules/**", "docs/adr/**", ".github/workflows/python.yml"]
 
 permissions:
   contents: read

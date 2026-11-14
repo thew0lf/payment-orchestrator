@@ -8,6 +8,7 @@ this file and run it. Run: python3 contracts/openapi/build.py
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 
@@ -333,11 +334,14 @@ schemas["MerchantAccount"] = {"type": "object", "description": "The secrets refe
         "utilization": arr({"type": "object", "required": ["cap", "limit", "used"], "properties": {"cap": ID, "limit": {"type": "integer"}, "used": {"type": "integer"}}})}},
     "createdAt": TS}}
 
-schemas["RuleFilter"] = {"type": "object", "description": "One-level AND/OR condition tree shared by routing configs, risk policy and alerts.", "required": ["op", "children"], "properties": {
-    "op": ENUM("all", "any"),
-    "children": arr({"oneOf": [
-        {"type": "object", "required": ["field", "op"], "properties": {"field": ID, "op": ENUM("equals", "not_equals", "is_any_of", "is_none_of", "is_over", "is_under", "between"), "value": {}, "values": arr({})}},
-        {"type": "object", "required": ["op", "children"], "properties": {"op": ENUM("all", "any"), "children": arr({"type": "object", "required": ["field", "op"], "properties": {"field": ID, "op": ID, "value": {}, "values": arr({})}})}}]})}}
+# The condition tree shared by routing rules, risk rules and alert subscriptions, from contracts/rules,
+# where its fixtures live. The schema's $defs move to components so the document stays self-contained.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rules", "filter.schema.json")) as _fh:
+    _filter = json.load(_fh)
+schemas["RuleCondition"] = _filter["$defs"]["condition"]
+schemas["RuleGroup"] = json.loads(json.dumps(_filter["$defs"]["inner"]).replace("#/$defs/condition", "#/components/schemas/RuleCondition"))
+schemas["RuleFilter"] = {"type": "object", "description": _filter["description"], "additionalProperties": False, "required": ["op", "children"], "properties": {
+    "op": _filter["properties"]["op"], "children": {"type": "array", "minItems": 1, "items": {"oneOf": [ref("RuleCondition"), ref("RuleGroup")]}}}}
 
 schemas["RoutingConfigInput"] = {"type": "object", "required": ["name", "members"], "properties": {
     "name": ID, "description": ID,
