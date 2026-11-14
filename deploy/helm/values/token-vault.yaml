@@ -11,7 +11,7 @@ env:
   VAULT_DETOKENIZE_CALLERS: ""
   VAULT_MANAGE_CALLERS: vault-admin
   VAULT_DESCRIBE_CALLERS: connector-gateway
-  # The KEK in KMS (aws-pci-zone output vault_kek_alias); only the vault's role may use it.
+  # The KEK in KMS (aws-pci-zone output vault_kek_alias); its key policy allows Encrypt and Decrypt to the vault's role only.
   VAULT_KMS_KEY_ID: alias/payorch-prod-vault-kek
 # VAULT_FINGERPRINT_KEY, synced from Secrets Manager under the PCI key.
 secretEnvFrom: [token-vault-keys]

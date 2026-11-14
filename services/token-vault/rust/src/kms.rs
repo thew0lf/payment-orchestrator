@@ -3,8 +3,8 @@
 //! role the key policy allows (the vault's role, aws-pci-zone). The KEK never leaves KMS; KMS
 //! keeps every backing key version, so automatic key rotation needs no re-wrap.
 //!
-//! Records wrapped by a local key (versions without the `kms:` prefix) still open when that key is
-//! configured, so a store can move to KMS with the re-wrap job.
+//! Records wrapped by a local key (versions without the `kms:` prefix) still open while that key is
+//! configured in `VAULT_KEK`.
 
 use std::sync::Arc;
 
@@ -111,7 +111,7 @@ impl KeyProvider for KmsKeyProvider {
     }
 }
 
-/// AWS KMS through the SDK; credentials come from the pod's role (IRSA).
+/// AWS KMS through the SDK; credentials come from the pod's role (EKS Pod Identity).
 pub struct AwsKms {
     client: aws_sdk_kms::Client,
 }

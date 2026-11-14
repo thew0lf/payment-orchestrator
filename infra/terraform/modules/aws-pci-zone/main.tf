@@ -185,8 +185,9 @@ resource "aws_eks_pod_identity_association" "vault" {
   tags            = merge(var.tags, var.ctrl.access_control)
 }
 
-# The account administers the key but cannot use it: only the vault role may encrypt or decrypt,
-# and only with the vault_token encryption context, so a wrapped data key opens for its own record.
+# The account statement administers the key and excludes Encrypt, Decrypt and grants; the policy
+# allows Encrypt and Decrypt to the vault role only, and only with the vault_token encryption
+# context, so a wrapped data key opens for its own record.
 data "aws_iam_policy_document" "vault_kek" {
   #checkov:skip=CKV_AWS_111:Key administration only; "*" in a key policy means this key.
   #checkov:skip=CKV_AWS_356:"*" in a key policy means this key.
@@ -194,7 +195,7 @@ data "aws_iam_policy_document" "vault_kek" {
   statement {
     sid = "AccountAdministersWithoutUse"
     actions = [
-      "kms:Create*", "kms:Describe*", "kms:Enable*", "kms:List*", "kms:Put*", "kms:Update*", "kms:Revoke*",
+      "kms:CreateAlias", "kms:Describe*", "kms:Enable*", "kms:List*", "kms:Put*", "kms:Update*", "kms:Revoke*",
       "kms:Disable*", "kms:Get*", "kms:Delete*", "kms:TagResource", "kms:UntagResource",
       "kms:ScheduleKeyDeletion", "kms:CancelKeyDeletion", "kms:RotateKeyOnDemand",
     ]

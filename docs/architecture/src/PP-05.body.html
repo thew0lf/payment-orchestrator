@@ -79,7 +79,7 @@
 <section class="pb">
   <div class="eyebrow">SECTION 05</div>
   <h2>The vault</h2>
-  <p>Implemented in <code>services/token-vault/rust</code>, with the contract in <code>contracts/proto/payorch/vault/v1</code>. Storage and key wrapping sit behind traits. Key wrapping uses AWS KMS when <code>VAULT_KMS_KEY_ID</code> is set: each data key is encrypted by the vault KEK with the token as encryption context, through the vault's Pod Identity role, which the key policy alone allows to encrypt and decrypt. Laptops and tests use a key from the environment. The store is in memory (backlog D5).</p>
+  <p>Implemented in <code>services/token-vault/rust</code>, with the contract in <code>contracts/proto/payorch/vault/v1</code>. Storage and key wrapping sit behind traits. Key wrapping uses AWS KMS when <code>VAULT_KMS_KEY_ID</code> is set: each data key is encrypted by the vault KEK with the token as encryption context, through the vault's Pod Identity role; the key policy allows Encrypt and Decrypt to that role only, and grants to no one. Laptops and tests use a key from the environment. The store is in memory (backlog D5).</p>
   <table>
     <thead><tr><th style="width:26%">Mechanism</th><th>How</th></tr></thead>
     <tbody>

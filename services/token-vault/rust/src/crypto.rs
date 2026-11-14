@@ -3,7 +3,8 @@
 //! Every stored card gets its own random 256-bit data key. The card is sealed with AES-256-GCM under
 //! that data key, and the data key is sealed under the key-encryption key (KEK) held by a
 //! [`KeyProvider`]. In production the provider is AWS KMS and the KEK never leaves it; in local
-//! runs it is a key from the environment. Rotating the KEK re-wraps data keys without touching cards.
+//! runs it is a key from the environment. Rotating the KEK changes the version that wraps new data
+//! keys; cards are never re-encrypted.
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
