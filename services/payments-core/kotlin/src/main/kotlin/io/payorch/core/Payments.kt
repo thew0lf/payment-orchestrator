@@ -93,7 +93,7 @@ class Payments(
         val id = newId("pay")
         tx.executeWithoutResult {
             store.insertPayment(id, principal.tenantId, input.amount.amountMinor, input.amount.currency, input.customerId, method.id, capture, input.reference)
-            // In the catalog shape (payment.created.v1): card facts only, for fraud detectors and velocity.
+            // In the catalog shape (payment.created.v1): card facts and the attempt kind, for fraud detectors and velocity.
             val signals = linkedMapOf<String, Any?>(
                 "fingerprint" to method.fingerprint, "bin" to method.bin, "issuer_country" to method.issuerCountry, "funding" to method.funding, "attempt_kind" to "initial",
             ).filterValues { it != null }

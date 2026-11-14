@@ -3,8 +3,9 @@
 Reads `payment.created` envelopes (one JSON object per line: eventType, tenant.tenantId,
 occurredAt, body) and records each payment in the velocity store under the same keys scoring
 uses, at the time the payment was created. Every payment is recorded once per key, by payment id,
-so a payment that scoring already recorded and a redelivered event are both no-ops. Payments the
-risk service never scored (and other replicas' payments, with the in-process store) count too.
+so a payment that scoring already recorded and a redelivered event are both no-ops. With REDIS_URL
+set, payments the risk service never scored count too; without it, records go to an in-process
+store local to this command.
 
     python -m risk_scoring.velocity_stream < events.jsonl     # REDIS_URL set: the shared store
 """
