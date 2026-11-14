@@ -656,7 +656,7 @@ class PaymentsTest {
     }
 
     @Test
-    fun `a worker killed mid-hop never authorizes twice; the reconciler settles the payment`() {
+    fun `a worker killed mid-hop never authorizes twice and the reconciler settles the payment`() {
         val dying = DyingWorker(PaymentActivitiesImpl(payments))
         start(dying)
         try {
