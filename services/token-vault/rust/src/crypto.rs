@@ -177,7 +177,7 @@ pub fn luhn_valid(pan: &str) -> bool {
             }
         })
         .sum();
-    sum % 10 == 0
+    sum.is_multiple_of(10)
 }
 
 /// Card brand from the leading digits. Enough for routing; the processor's BIN table is authoritative.
