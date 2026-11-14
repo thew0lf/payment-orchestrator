@@ -58,6 +58,26 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `RISK_MODEL_ENABLED` | `true` | Kill switch: `false` runs rules only |
 | `RISK_BLOCKLIST` | empty | Comma list of email hashes |
 | `RISK_LABELS_PATH` | `labels.jsonl` (`/tmp/labels.jsonl` in the image) | Where reported outcomes are appended for retraining |
+| `REDIS_URL` | empty | Velocity windows shared by every replica; empty keeps them in process |
+| `RISK_REDIS_TIMEOUT_MS` | `20` | Redis timeout; on an error scoring continues without velocity and `velocity_degraded` is set |
+
+### Payments core (Kotlin)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` | local PostgreSQL | The ledger, payments, receipts and outbox |
+| `API_KEYS` | empty | Comma-separated entries of `sha256hex:tenant:scope scope`, matched against the `X-API-Key` header |
+| `ROUTER_TARGET`, `CONNECTOR_TARGET`, `RISK_TARGET` | `localhost:50062`, `localhost:50063`, `localhost:50071` | gRPC targets |
+
+### Assistant (Python)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ASSISTANT_MODEL_ID` | required | Bedrock model or inference profile id for conversation |
+| `EMBEDDING_MODEL_ID` | empty | Bedrock embedding model for the knowledge index; empty uses a local hashing embedder |
+| `GUARDRAIL_ID`, `GUARDRAIL_VERSION` | empty, `DRAFT` | Bedrock guardrail applied to every conversation; from the `aws-bedrock` Terraform outputs |
+| `CORE_BASE_URL` | `http://payments-core:8080/v1` | Read tools call the core with the caller's own credential |
+| `ASSISTANT_ADR_DIR` | `docs/adr` | ADRs indexed beside the playbooks in `knowledge/` |
 
 ### Operator console (Next.js)
 
@@ -65,7 +85,7 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 |---|---|---|
 | `CORE_BASE_URL` | empty | The core's API base; empty runs the built-in demo backend |
 | `SESSION_SECRET` | required in production | At least 32 characters; signs the session cookie |
-| `OIDC_ISSUER` | empty | Reserved for single sign-on (backlog F4, not built). Setting it disables persona sign-in |
+| `OIDC_ISSUER` | empty | Reserved for single sign-on. Setting it disables persona sign-in |
 | `DEMO` | empty | `true` allows persona sign-in and the demo backend in production; they are refused otherwise |
 
 ## Security model

@@ -17,7 +17,7 @@ resources:
 autoscaling: { enabled: true, min: 3, max: 24, cpuPercent: 60 }
 terminationGracePeriodSeconds: 45
 networkPolicy:
-  ingressFrom: [{ app: ingress-nginx, namespace: ingress-nginx, labels: { app.kubernetes.io/name: ingress-nginx } }, { app: admin-dashboard }]
+  ingressFrom: [{ app: ingress-nginx, namespace: ingress-nginx, labels: { app.kubernetes.io/name: ingress-nginx } }, { app: admin-dashboard }, { app: assistant }]
   egressTo:
     - { app: router, port: 50062 }
     - { app: connector-gateway, port: 50063 }

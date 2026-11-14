@@ -55,6 +55,16 @@ variable "security_alert_emails" {
   default = []
 }
 
+variable "assistant_chat_model_arns" {
+  type        = list(string)
+  description = "Bedrock foundation model or inference profile ARNs the assistant converses with; model access is granted in the account first."
+}
+
+variable "assistant_embedding_model_arns" {
+  type        = list(string)
+  description = "Bedrock embedding model ARNs for the assistant's knowledge index."
+}
+
 variable "enable_cloudhsm" {
   type    = bool
   default = false
@@ -158,6 +168,16 @@ module "data_jobs" {
   access_log_bucket = module.baseline.archive_bucket
   ctrl              = local.ctrl
   kms_key_arns      = module.kms.key_arns
+}
+
+module "bedrock" {
+  source               = "../../modules/aws-bedrock"
+  name                 = var.name
+  cluster_name         = module.eks.cluster_name
+  chat_model_arns      = var.assistant_chat_model_arns
+  embedding_model_arns = var.assistant_embedding_model_arns
+  ctrl                 = local.ctrl
+  kms_key_arns         = module.kms.key_arns
 }
 
 module "pci_zone" {

@@ -56,7 +56,7 @@ private const val ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
 fun newId(prefix: String): String = prefix + "_" + (1..20).map { ALPHABET[random.nextInt(ALPHABET.length)] }.joinToString("")
 
 /**
- * API keys: the X-API-Key header, matched by SHA-256 against PAYORCH_API_KEYS entries of the form
+ * API keys: the X-API-Key header, matched by SHA-256 against API_KEYS entries of the form
  * "sha256hex:tenant:scope scope". A key is bound to one tenant and a closed scope list, never a
  * wildcard. Bearer tokens from the identity provider arrive with single sign-on (backlog F4).
  */

@@ -135,13 +135,13 @@ See ADR 13.
 
 | ID | Ticket | Status | Acceptance criteria |
 |---|---|---|---|
-| K1 | Assistant service and tool layer | TODO | Python on Bedrock; tools are the public API called with the user's permissions; write tools return proposals |
-| K2 | Data boundary | TODO | Card-like data removed in the tool layer and by Bedrock Guardrails; a test proves a card number never reaches a prompt |
-| K3 | Hybrid retrieval | TODO | Keyword and vector search with reranking over playbooks, rule summaries, decline references, ADRs and cases; tenant filtered; cited |
-| K4 | Fraud case assistant | TODO | Summary, score explanation, related activity, dispute evidence drafts |
-| K5 | Operations copilot | TODO | Answers approval, cap and routing-change questions from live data; proposals become config versions for approval |
-| K6 | Prompt versions and evaluations | TODO | Prompts as versioned data with golden cases; retrieval and answer evals in CI fail on regression |
-| K7 | Terraform for Bedrock | TODO | Model access, Guardrails, invocation logging to the audit archive, knowledge base or pgvector, control tags |
+| K1 | Assistant service and tool layer | DONE | `services/assistant`: Python on the Bedrock Converse API; read tools call the core with the caller's credential; tools filtered by the caller's permission codes; actions are proposals |
+| K2 | Data boundary | DONE | Card numbers (Luhn), CVV and bank account data removed from questions and tool results; Bedrock Guardrail blocks them again; a test proves a card number never reaches the model |
+| K3 | Hybrid retrieval | DONE | BM25 and vector search fused by reciprocal rank, optional reranker, tenant filtered, cited by document id; playbooks, decline code reference and ADRs |
+| K4 | Fraud case assistant | IN PROGRESS | Summary, score explanation, related activity, dispute evidence drafts. Done: fraud-case prompt and tools. Left: console panel, which needs C7 |
+| K5 | Operations copilot | IN PROGRESS | Answers approval, cap and routing-change questions from live data; proposals become config versions for approval. Done: operations prompt and tools. Left: console panel, which needs C7 |
+| K6 | Prompt versions and evaluations | IN PROGRESS | Prompts as versioned data with golden cases; retrieval and answer evals in CI fail on regression. Done: prompts versioned as data; retrieval evals in CI with a recall@4 and MRR floor. Left: answer evals against a live model |
+| K7 | Terraform for Bedrock | DONE | `aws-bedrock`: guardrail and version, invocation logging to an encrypted log group, a pod role that may converse only through the guardrail, Pod Identity, a bedrock-runtime VPC endpoint |
 
 ## Epic L: Data jobs (PySpark)
 
