@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.filter.OncePerRequestFilter
+import org.springframework.web.servlet.HandlerMapping
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -58,10 +59,10 @@ fun newId(prefix: String): String = prefix + "_" + (1..20).map { ALPHABET[random
 /**
  * API keys: the X-API-Key header, matched by SHA-256 against API_KEYS entries of the form
  * "sha256hex:tenant:scope scope". A key is bound to one tenant and a closed scope list, never a
- * wildcard. Bearer tokens from the identity provider arrive with single sign-on (backlog F4).
+ * wildcard.
  */
 @Component
-class ApiKeyFilter(props: CoreProperties) : OncePerRequestFilter() {
+class ApiKeyFilter(props: CoreProperties, private val audit: Audit) : OncePerRequestFilter() {
     private val keys: Map<String, Principal> = props.apiKeys.split(",").map { it.trim() }.filter { it.isNotEmpty() }.associate { entry ->
         val (hash, tenant, scopes) = entry.split(":", limit = 3).also { require(it.size == 3) { "API key entries look like sha256:tenant:scope scope" } }
         require(scopes.split(" ").none { it.contains("*") }) { "API keys never carry wildcard scopes" }
@@ -73,14 +74,24 @@ class ApiKeyFilter(props: CoreProperties) : OncePerRequestFilter() {
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
         val key = request.getHeader("X-API-Key")
         val principal = key?.let { keys[sha256(it)] }
-        if (principal == null) {
-            response.status = HttpStatus.UNAUTHORIZED.value()
-            response.contentType = MediaType.APPLICATION_PROBLEM_JSON_VALUE
-            response.writer.write("""{"type":"urn:payorch:problem:unauthenticated","title":"A valid API key is required","status":401}""")
-            return
+        try {
+            if (principal == null) {
+                response.status = HttpStatus.UNAUTHORIZED.value()
+                response.contentType = MediaType.APPLICATION_PROBLEM_JSON_VALUE
+                response.writer.write("""{"type":"urn:payorch:problem:unauthenticated","title":"A valid API key is required","status":401}""")
+                return
+            }
+            request.setAttribute(Principal::class.java.name, principal)
+            chain.doFilter(request, response)
+        } finally {
+            // The route template, not the raw path, so the action is stable; the resource id comes from the path.
+            val route = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE) as String? ?: request.requestURI
+            @Suppress("UNCHECKED_CAST")
+            val vars = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) as Map<String, String>?
+            val resource = vars?.get("id") ?: vars?.get("target")?.substringBefore(":")
+            val source = request.getHeader("X-Forwarded-For")?.substringBefore(",")?.trim() ?: request.remoteAddr
+            audit.request(principal, request.method, route, resource, response.status, request.getParameter("requestId"), source)
         }
-        request.setAttribute(Principal::class.java.name, principal)
-        chain.doFilter(request, response)
     }
 }
 

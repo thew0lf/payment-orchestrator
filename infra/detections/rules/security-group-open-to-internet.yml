@@ -1,0 +1,15 @@
+title: Security group opened to the internet
+id: 985d648b-ecbd-4f9b-9237-a9366fd105cd
+status: stable
+description: An ingress rule allowing any address. Every platform listener is behind the load balancer or private.
+references: [PCI DSS 1.3.1, SOC 2 CC6.6, ISO 27001 A.8.20]
+logsource: { product: aws, service: cloudtrail, definition: OCSF API Activity (6003) from Security Lake }
+detection:
+  selection:
+    class_uid: 6003
+    api.operation: [AuthorizeSecurityGroupIngress, ModifySecurityGroupRules]
+  any_address:
+    api.request.data|contains: ['0.0.0.0/0', '::/0']
+  condition: selection and any_address
+level: high
+tags: [attack.initial_access, attack.t1190]

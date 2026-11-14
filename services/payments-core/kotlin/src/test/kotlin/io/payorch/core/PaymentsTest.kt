@@ -5,6 +5,7 @@ import io.grpc.inprocess.InProcessServerBuilder
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -38,6 +39,7 @@ const val KEY_READ = "test-key-read-000000000000000"
 @SpringBootTest(properties = ["spring.main.allow-bean-definition-overriding=true"])
 class PaymentsTest {
     companion object {
+        val audit = RecordingAudit()
         val risk = FakeRisk()
         val router = FakeRouter()
         val connector = FakeConnector()
@@ -76,6 +78,18 @@ class PaymentsTest {
         fun downstream(): Downstream {
             val ch = InProcessChannelBuilder.forName(name).directExecutor().build()
             return Downstream(RiskScoringServiceGrpc.newBlockingStub(ch), RouterServiceGrpc.newBlockingStub(ch), ProcessorConnectorServiceGrpc.newBlockingStub(ch))
+        }
+
+        @Bean
+        @Primary
+        fun auditSink(): RecordingAudit = audit
+    }
+
+    class RecordingAudit : AuditSink {
+        val records = java.util.concurrent.CopyOnWriteArrayList<Map<String, Any?>>()
+
+        override fun record(fields: Map<String, Any?>) {
+            records.add(fields)
         }
     }
 
@@ -306,6 +320,22 @@ class PaymentsTest {
         assertEquals(200, captured.response.status, captured.response.contentAsString)
         @Suppress("UNCHECKED_CAST")
         assertTrue((json(captured)["payments"] as List<Map<String, Any?>>).all { it["state"] == "captured" })
+    }
+
+    @Test
+    fun `every request leaves an audit record, failed sign-in included, without bodies or keys`() {
+        audit.records.clear()
+        val id = json(charge(2500))["id"] as String
+        call("GET", "/v1/payments/$id")
+        call("GET", "/v1/payments/$id", key = "wrong-key")
+        val reqs = audit.records.filter { it["action"] != "audit.started" }
+        assertEquals(listOf("POST /v1/payments", "GET /v1/payments/{id}", "GET /v1/payments/$id"), reqs.map { it["action"] })
+        assertEquals(listOf("success", "success", "denied"), reqs.map { it["outcome"] })
+        assertEquals(id, reqs[1]["resource"])
+        assertEquals("TENANT", reqs[0]["tenant_id"])
+        assertEquals("anonymous", reqs[2]["actor"])
+        val text = reqs.toString()
+        assertFalse(text.contains(KEY_ALL) || text.contains("wrong-key") || text.contains("cus_1"), text)
     }
 
     @Test

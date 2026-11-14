@@ -32,8 +32,8 @@ control matrix and tagged on the resources that implement it, so evidence is a q
 | VPC flow logs, WAF logs, egress firewall alert and flow logs | Yes | |
 | EKS control plane audit logs, Aurora pgaudit, MSK broker logs | Yes | |
 | GCP audit logs (admin, data access) with a 365-day bucket | Yes | |
-| Service logs (JSON) from every pod | M1 | Fluent Bit DaemonSet to CloudWatch Logs |
-| One audit record per API request and per vault operation | Vault yes; core with Epic C | Who, what, when, where, outcome, never card data |
+| Service logs (JSON) from every pod | Yes | Fluent Bit DaemonSet (`deploy/logging`) to a KMS-encrypted CloudWatch log group (`aws-logging`) |
+| One audit record per API request, console action and vault operation | Yes | `core.audit`, `console.audit` and `vault.audit` JSON lines routed to their own log group; who, what, when, where, outcome, never card data |
 
 PCI DSS 10.2.1.1 to 10.2.1.7 require specific events: access to cardholder data (vault audit
 records), administrative actions (CloudTrail, EKS audit, console audit records), access to audit
@@ -49,7 +49,7 @@ CloudTrail).
 | Integrity (PCI 10.3.2, 10.3.3; ISO A.8.15) | CloudTrail digest files; S3 Object Lock in compliance mode; separate KMS key for logs | Yes |
 | Retention (PCI 10.5.1: 12 months, 3 immediately available; HIPAA six years for documentation) | CloudWatch 365 days; archive locked for multi-year retention; Glacier Instant Retrieval at 90 days, Deep Archive at 400 | Yes |
 | No sensitive data | Logging standard (PP-04): no card data, tokens, credentials or bodies; vault and connector log ids only | Yes |
-| Redaction at the edge | Fluent Bit filter drops anything card-like before shipping, as a second line | M2 |
+| Redaction at the edge | Fluent Bit Lua filter (`deploy/logging/redact.lua`) replaces Luhn-valid card numbers and card or bank fields before shipping; tested in CI | Yes |
 | Time synchronization (PCI 10.6) | Amazon Time Sync on every node; UTC timestamps | Yes |
 
 ## Watching the controls themselves
@@ -65,7 +65,7 @@ restores the control, records the gap and its cause, and assesses what went unre
 | Layer | How | Built |
 |---|---|---|
 | Automated review (PCI 10.4.1.1; SOC 2 CC7.2, CC7.3; ISO A.8.16) | Security Hub with AWS foundational and PCI DSS standards; high and critical findings routed to on-call | Yes |
-| Detections as code | Correlation rules in the SIEM, versioned in the repository, each with a test that replays sample events and asserts it fires | M3 |
+| Detections as code | Sigma rules in `infra/detections` over OCSF and audit records, each with replay cases that must fire and must stay quiet, run in CI | Yes |
 | Platform detections | Card testing, enumeration and payout fraud from the fraud design feed the same alert groups | J4 |
 | Daily human review | On-call reviews open findings and alerts each day; reviews recorded | Process |
 

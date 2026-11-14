@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { record, route, sourceOf } from "@/lib/server/audit";
 import { authorize, cleanQuery } from "@/lib/server/bff";
 import { handle } from "@/lib/server/demo";
 import { bearerFor, COOKIE, decode, demoMode } from "@/lib/server/session";
@@ -13,10 +14,18 @@ function problem(status: number, slug: string, title: string) {
   return NextResponse.json({ type: `urn:payorch:problem:${slug}`, title, status }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store" } });
 }
 
+/** Every proxied call, refused ones included, leaves an audit record. */
 async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
   const { path } = await ctx.params;
-  const joined = path.join("/");
   const session = decode((await cookies()).get(COOKIE)?.value);
+  const res = await forward(req, path, session);
+  const r = route(path);
+  record({ actor: session?.sub ?? "anonymous", tenantId: session?.tenantId, role: session?.role, action: `${req.method} /${r.route}`, resource: r.resource, status: res.status, source: sourceOf(req.headers) });
+  return res;
+}
+
+async function forward(req: NextRequest, path: string[], session: ReturnType<typeof decode>) {
+  const joined = path.join("/");
   const verdict = authorize(session, req.method, joined);
   if (!verdict.ok) {
     return verdict.status === 401 ? problem(401, "unauthenticated", "Authentication required") : verdict.status === 403 ? problem(403, "forbidden", "Access denied") : problem(404, "not-found", "Not found");

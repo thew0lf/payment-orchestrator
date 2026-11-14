@@ -180,6 +180,15 @@ module "bedrock" {
   kms_key_arns         = module.kms.key_arns
 }
 
+module "logging" {
+  source                 = "../../modules/aws-logging"
+  name                   = var.name
+  cluster_name           = module.eks.cluster_name
+  security_lake_kms_keys = { (var.region) = module.kms.key_arns["logs"], (var.dr_region) = module.kms_dr.key_arns["logs"] }
+  ctrl                   = local.ctrl
+  kms_key_arns           = module.kms.key_arns
+}
+
 module "pci_zone" {
   source          = "../../modules/aws-pci-zone"
   name            = var.name

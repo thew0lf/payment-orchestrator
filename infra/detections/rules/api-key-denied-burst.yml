@@ -1,0 +1,14 @@
+title: Request with an unknown API key
+id: db82f6ec-e68c-4a6d-90d3-b79c35decde4
+status: stable
+description: The core refused a request because no API key matched. Grouped by source in the SIEM; a burst from one source is credential stuffing.
+references: [PCI DSS 10.2.1.4, SOC 2 CC6.1]
+logsource: { product: payorch, service: payments-core, definition: core.audit records from the audit log group }
+detection:
+  selection:
+    event: core.audit
+    outcome: denied
+    actor: anonymous
+  condition: selection
+level: medium
+tags: [attack.credential_access, attack.t1110]

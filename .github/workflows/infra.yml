@@ -2,10 +2,10 @@ name: infra
 
 on:
   pull_request:
-    paths: ["infra/**", ".github/workflows/infra.yml"]
+    paths: ["infra/**", "deploy/logging/**", ".github/workflows/infra.yml"]
   push:
     branches: [main]
-    paths: ["infra/**", ".github/workflows/infra.yml"]
+    paths: ["infra/**", "deploy/logging/**", ".github/workflows/infra.yml"]
 
 permissions:
   contents: read
@@ -37,3 +37,14 @@ jobs:
         run: |
           python -m venv /tmp/ck && /tmp/ck/bin/pip install -q checkov
           /tmp/ck/bin/checkov -d infra/terraform/modules --framework terraform --compact --quiet
+
+  detections:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13" }
+      - name: SIEM detections replay and edge redaction
+        run: |
+          python -m venv /tmp/det && /tmp/det/bin/pip install -q pyyaml pytest lupa
+          /tmp/det/bin/python -m pytest -q infra/detections/tests deploy/logging/tests
