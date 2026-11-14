@@ -54,6 +54,31 @@
         },
         "email_hash": {
           "type": "string"
+        },
+        "issuer_country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "billing_country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "funding": {
+          "enum": [
+            "credit",
+            "debit",
+            "prepaid",
+            "unknown"
+          ]
+        },
+        "attempt_kind": {
+          "enum": [
+            "initial",
+            "trial",
+            "rebill",
+            "reattempt",
+            "salvage"
+          ]
         }
       }
     }

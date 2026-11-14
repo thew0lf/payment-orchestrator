@@ -147,6 +147,19 @@ module "data" {
   depends_on        = [module.baseline] # Macie must be enabled before the classification job
 }
 
+module "data_jobs" {
+  source            = "../../modules/aws-data-jobs"
+  name              = var.name
+  vpc_id            = module.network.vpc_id
+  subnet_ids        = module.network.subnet_ids["data"]
+  endpoint_cidrs    = module.network.app_cidrs
+  s3_prefix_list_id = module.network.s3_prefix_list_id
+  evidence_bucket   = module.data.evidence_bucket
+  access_log_bucket = module.baseline.archive_bucket
+  ctrl              = local.ctrl
+  kms_key_arns      = module.kms.key_arns
+}
+
 module "pci_zone" {
   source          = "../../modules/aws-pci-zone"
   name            = var.name

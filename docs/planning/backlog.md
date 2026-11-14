@@ -147,10 +147,10 @@ See ADR 13.
 
 | ID | Ticket | Status | Acceptance criteria |
 |---|---|---|---|
-| L1 | Point-in-time training sets | TODO | Features as of decision time only; a leakage test fails on future data |
-| L2 | Settlement reconciliation | TODO | Processor files matched to the ledger; mismatches reported and adjustments proposed |
-| L3 | Ratio and feature backfills | TODO | Dispute and fraud ratios and historical velocity features from the archive |
-| L4 | EMR Serverless or Glue in Terraform | TODO | Jobs, roles and buckets with control tags; run from CI on a sample archive |
+| L1 | Point-in-time training sets | DONE | Features as of decision time only, labels as of the cutoff, matured payments only; a test proves later events change nothing (`services/data-jobs`) |
+| L2 | Settlement reconciliation | DONE | Settlement files matched to the ledger by processor transaction; matched, amount mismatch and missing on either side; fee and difference adjustments proposed for approval |
+| L3 | Ratio and feature backfills | IN PROGRESS | Dispute and fraud ratios and historical velocity features from the archive. Done: monthly dispute and fraud ratios per merchant account. Left: velocity feature backfill tables |
+| L4 | EMR Serverless in Terraform | DONE | `aws-data-jobs`: lake bucket, EMR Serverless on `emr-spark-8.0.0` in the data subnets, least-privilege job role, KMS-encrypted logs, control tags; CI runs the jobs on synthetic archives |
 
 ## Epic M: Logging and SIEM
 

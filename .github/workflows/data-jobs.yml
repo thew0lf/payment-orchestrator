@@ -1,0 +1,27 @@
+name: data-jobs
+
+on:
+  pull_request:
+    paths: ["services/data-jobs/**", "services/risk-scoring/python/src/risk_scoring/features.py", "contracts/events/**", ".github/workflows/data-jobs.yml"]
+  push:
+    branches: [main]
+    paths: ["services/data-jobs/**", "services/risk-scoring/python/src/risk_scoring/features.py", "contracts/events/**", ".github/workflows/data-jobs.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  pyspark:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/data-jobs/pyspark
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13" }
+      - run: pip install -e ".[dev]"
+      # Local Spark over small synthetic archives; includes the parity check against the online features.
+      - run: python -m pytest -q
