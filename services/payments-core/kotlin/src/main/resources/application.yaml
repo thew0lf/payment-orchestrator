@@ -34,6 +34,14 @@ payorch:
     - issuer: ${OPERATOR_TOKEN_ISSUER:payorch-console}
       audience: payorch-core
       public-key: ${OPERATOR_TOKEN_PUBLIC_KEY:}
+  # With a Temporal address, each charge runs as a workflow on the payments-core task queue;
+  # without one, it runs in the request.
+  temporal:
+    target: ${TEMPORAL_TARGET:}
+    namespace: ${TEMPORAL_NAMESPACE:default}
+    task-queue: ${TEMPORAL_TASK_QUEUE:payments-core}
+    authorization-expiry: ${AUTHORIZATION_EXPIRY:7d}
+    charge-timeout: ${CHARGE_TIMEOUT:60s}
   # Permissions per operator role. Tokens name a role; the core decides what it may do.
   operator-roles:
     ops: payments:read payments:write payments:refund merchant_accounts:read routing:read payouts:read webhooks:read webhooks:manage events:read

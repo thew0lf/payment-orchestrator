@@ -29,7 +29,10 @@ import payorch.connector.v1.ProcessorConnectorServiceGrpc
 import payorch.risk.v1.RiskScoringServiceGrpc
 import payorch.router.v1.RouterServiceGrpc
 import tools.jackson.databind.json.JsonMapper
+import io.temporal.testing.TestWorkflowEnvironment
 import java.time.Duration
+import payorch.common.v1.Common
+import payorch.connector.v1.Connector
 import java.time.Instant
 import java.util.UUID
 
@@ -559,5 +562,116 @@ class PaymentsTest {
             }
         }
         balanced(id)
+    }
+
+    // ------------------------------------------------------------------ the charge as a Temporal workflow
+    // Temporal's in-memory test server, with time skipping for the authorization expiry.
+
+    @Autowired lateinit var down: Downstream
+    lateinit var env: TestWorkflowEnvironment
+    lateinit var workflows: PaymentWorkflows
+    val settings = TemporalSettings(target = "in-memory")
+
+    /** Dies once during the first hop: after the processor was called, before its answer was recorded. */
+    inner class DyingWorker(private val real: PaymentActivities) : PaymentActivities by real {
+        var died = 0
+
+        override fun attempt(tenantId: String, paymentId: String, plan: Plan, hop: Int): Boolean {
+            if (died++ > 0) return real.attempt(tenantId, paymentId, plan, hop)
+            val p = payments.payment(tenantId, paymentId)
+            val key = "${p.id}/1"
+            val c = plan.hops[0]
+            tx.executeWithoutResult { store.insertAttempt(p.id, 1, 0, c.merchantAccountId, c.processorId, plan.decisionId, null, key) }
+            down.connector().authorize(
+                Connector.AuthorizeRequest.newBuilder()
+                    .setContext(Common.RequestContext.newBuilder().setTenant(Common.TenantRef.newBuilder().setTenantId(tenantId)).setIdempotencyKey(key))
+                    .setMerchantAccount(Connector.MerchantAccountRef.newBuilder().setMerchantAccountId(c.merchantAccountId).setProcessorId(c.processorId))
+                    .setAmount(Common.Money.newBuilder().setAmountMinor(p.amountMinor).setCurrency(p.currency)).setPaymentId(p.id).setCaptureNow(p.capture).build(),
+            )
+            throw IllegalStateException("worker killed mid-hop")
+        }
+    }
+
+    private fun start(activities: PaymentActivities) {
+        env = TestWorkflowEnvironment.newInstance()
+        val worker = env.newWorker(settings.taskQueue)
+        worker.registerWorkflowImplementationTypes(PaymentWorkflowImpl::class.java, AuthorizationExpiryWorkflowImpl::class.java)
+        worker.registerActivitiesImplementations(activities)
+        env.start()
+        workflows = PaymentWorkflows(env.workflowClient, settings, payments)
+    }
+
+    private fun created(amount: Long, capture: Boolean = true): PaymentRow {
+        val id = newId("pay")
+        tx.executeWithoutResult { store.insertPayment(id, "TENANT", amount, "USD", "cus_1", method, capture, null) }
+        return payments.payment("TENANT", id)
+    }
+
+    private fun receivableOf(id: String) = store.balances(id).filterKeys { it.startsWith("processor_receivable:") }.values.sum()
+
+    @Test
+    fun `the workflow authorizes, cascades on advice and posts the capture once`() {
+        start(PaymentActivitiesImpl(payments))
+        try {
+            val p = workflows.charge(created(4091))
+            assertEquals(PaymentState.CAPTURED, p.state)
+            assertEquals("ma_b", p.merchantAccountId)
+            assertEquals(listOf("declined", "approved"), store.attempts(p.id).map { it["outcome"] })
+            assertEquals(listOf("${p.id}/1", "${p.id}/2"), connector.keys.filter { it.startsWith("${p.id}/") })
+            assertEquals(4091L, receivableOf(p.id))
+        } finally {
+            env.close()
+        }
+    }
+
+    @Test
+    fun `an authorization nobody captures is voided when it expires`() {
+        start(PaymentActivitiesImpl(payments))
+        try {
+            val p = workflows.charge(created(10000, capture = false))
+            assertEquals(PaymentState.AUTHORIZED, p.state)
+            env.sleep(Duration.ofDays(8))
+            assertEquals("voided", env.workflowClient.newUntypedWorkflowStub("payment-expiry-${p.id}").getResult(String::class.java))
+            val after = payments.payment("TENANT", p.id)
+            assertEquals(PaymentState.VOIDED, after.state)
+            assertEquals("authorization_expired", after.decline?.get("code"))
+            assertEquals(0L, receivableOf(p.id))
+        } finally {
+            env.close()
+        }
+    }
+
+    @Test
+    fun `a captured authorization is left alone at expiry`() {
+        start(PaymentActivitiesImpl(payments))
+        try {
+            val p = workflows.charge(created(12000, capture = false))
+            payments.capture(Principal("key_wf", "TENANT", setOf("payments:write")), p.id, null, "req_wf_capture")
+            env.sleep(Duration.ofDays(8))
+            assertEquals("captured", env.workflowClient.newUntypedWorkflowStub("payment-expiry-${p.id}").getResult(String::class.java))
+            assertEquals(12000L, receivableOf(p.id))
+        } finally {
+            env.close()
+        }
+    }
+
+    @Test
+    fun `a worker killed mid-hop never authorizes twice; the reconciler settles the payment`() {
+        val dying = DyingWorker(PaymentActivitiesImpl(payments))
+        start(dying)
+        try {
+            val p = workflows.charge(created(3300))
+            assertEquals(2, dying.died, "the hop ran again on a retry")
+            assertEquals(PaymentState.UNKNOWN, p.state)
+            assertEquals(listOf("${p.id}/1"), connector.keys.filter { it.startsWith("${p.id}/") })
+
+            payments.reconcile(Instant.now().plus(Duration.ofMinutes(10)))
+            val settled = payments.payment("TENANT", p.id)
+            assertEquals(PaymentState.CAPTURED, settled.state)
+            assertEquals(3300L, receivableOf(p.id))
+            assertEquals(0L, store.balances(p.id).values.sum())
+        } finally {
+            env.close()
+        }
     }
 }

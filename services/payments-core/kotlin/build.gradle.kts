@@ -48,6 +48,7 @@ dependencies {
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("org.apache.kafka:kafka-clients")
     implementation("com.nimbusds:nimbus-jose-jwt:10.10")
+    implementation("io.temporal:temporal-sdk:1.40.0")
     runtimeOnly("org.postgresql:postgresql")
 
     implementation("io.grpc:grpc-protobuf")
@@ -58,6 +59,7 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("io.grpc:grpc-inprocess")
+    testImplementation("io.temporal:temporal-testing:1.40.0")
     testImplementation("io.zonky.test:embedded-postgres:2.2.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

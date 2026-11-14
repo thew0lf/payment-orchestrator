@@ -73,6 +73,10 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `KAFKA_BROKERS`, `KAFKA_TOPIC` | empty, `payorch.events.v1` | Outbox events are published here, keyed by aggregate; empty writes `EVENTS_FILE` (`events.jsonl`) instead |
 | `KAFKA_TLS`, `KAFKA_USERNAME`, `KAFKA_PASSWORD` | `true`, empty, empty | TLS, and SCRAM-SHA-512 when a username is set |
 | `ROUTER_TARGET`, `CONNECTOR_TARGET`, `RISK_TARGET`, `PAYOUT_TARGET` | `localhost:50062`, `localhost:50063`, `localhost:50071`, `localhost:50064` | gRPC targets |
+| `TEMPORAL_TARGET` | empty | Temporal frontend; when set, each charge runs as a workflow and this process is also a worker; empty runs the charge in the request |
+| `TEMPORAL_NAMESPACE`, `TEMPORAL_TASK_QUEUE` | `default`, `payments-core` | Namespace and task queue of the payment workflows |
+| `AUTHORIZATION_EXPIRY` | `7d` | An authorization not captured within this time is voided at the processor |
+| `CHARGE_TIMEOUT` | `60s` | How long the API waits for the charge workflow before answering with the payment as it stands |
 
 ### Payout gateway (Kotlin)
 

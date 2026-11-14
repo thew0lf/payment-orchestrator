@@ -22,6 +22,11 @@ data class PaymentInput(
 
 data class Money(val amountMinor: Long, val currency: String)
 
+/** The route a charge follows: the router's decision and the merchant accounts to try, in order. */
+data class Hop(val merchantAccountId: String = "", val processorId: String = "")
+
+data class Plan(val decisionId: String = "", val snapshot: Map<String, Any?> = emptyMap(), val hops: List<Hop> = emptyList())
+
 /**
  * The charge flow and the operator actions. No database transaction stays open across a call to
  * another service: each step commits its intent, calls, then commits the outcome (PP-04 Section 04).
@@ -32,6 +37,7 @@ class Payments(
     private val tx: TransactionTemplate,
     private val down: Downstream,
     private val props: CoreProperties,
+    private val workflows: org.springframework.beans.factory.ObjectProvider<PaymentWorkflows>,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -89,9 +95,9 @@ class Payments(
             store.insertPayment(id, principal.tenantId, input.amount.amountMinor, input.amount.currency, input.customerId, method.id, capture, input.reference)
             bind(id)
         }
-        var p = store.payment(principal.tenantId, id)!!
-        p = charge(p, method)
-        return ApiResult(201, view(p))
+        val p = store.payment(principal.tenantId, id)!!
+        val workflow = workflows.ifAvailable
+        return ApiResult(201, view(if (workflow != null) workflow.charge(p) else charge(p, method)))
     }
 
     private fun card(method: MethodRow): Common.PaymentMethodRef {
@@ -100,8 +106,27 @@ class Payments(
         return Common.PaymentMethodRef.newBuilder().setType(Common.PaymentMethodType.PAYMENT_METHOD_TYPE_CARD).setToken(method.credentialRef).setCard(card).build()
     }
 
-    private fun charge(start: PaymentRow, method: MethodRow): PaymentRow {
-        var p = start
+    /** Runs the whole charge in this process: assess, then each hop until one finishes the payment. */
+    fun charge(start: PaymentRow, method: MethodRow): PaymentRow {
+        val plan = assess(start, method) ?: return reload(start)
+        for (hop in plan.hops.indices) {
+            if (!attempt(reload(start), method, plan, hop)) break
+        }
+        return reload(start)
+    }
+
+    fun method(p: PaymentRow): MethodRow = store.method(p.tenantId, p.paymentMethodId)!!
+
+    fun payment(tenant: String, id: String): PaymentRow = store.payment(tenant, id)!!
+
+    /**
+     * Risk, then routing. Null when the payment finished here (declined, review, step-up); otherwise
+     * the payment is AUTHORIZING and the plan lists the hops to try. Safe to run again until the
+     * first attempt is written: a payment with an attempt is past assessment.
+     */
+    fun assess(start: PaymentRow, method: MethodRow): Plan? {
+        var p = reload(start)
+        if (p.state != PaymentState.CREATED && !(p.state == PaymentState.AUTHORIZING && store.attempts(p.id).isEmpty())) return null
         val pm = card(method)
 
         // 1. Risk, before routing. An outage fails open below the configured amount and closed above it.
@@ -126,13 +151,17 @@ class Payments(
                 else -> null
             }
             if (stop != null) {
-                return finish(p, stop, decline = if (stop == PaymentState.DECLINED) platformDecline("fraud_suspected", "hard") else null, risk = scored)
+                finish(p, stop, decline = if (stop == PaymentState.DECLINED) platformDecline("fraud_suspected", "hard") else null, risk = scored)
+                return null
             }
             scored
         } catch (e: StatusRuntimeException) {
             val open = p.amountMinor < props.riskFailOpenBelowMinor
             log.warn("risk unavailable for {}: {}, failing {}", p.id, e.status.code, if (open) "open" else "closed")
-            if (!open) return finish(p, PaymentState.DECLINED, decline = platformDecline("risk_unavailable"), risk = mapOf("decision" to "unavailable", "policy" to "fail_closed"))
+            if (!open) {
+                finish(p, PaymentState.DECLINED, decline = platformDecline("risk_unavailable"), risk = mapOf("decision" to "unavailable", "policy" to "fail_closed"))
+                return null
+            }
             mapOf("decision" to "unavailable", "policy" to "fail_open")
         }
 
@@ -144,64 +173,103 @@ class Payments(
             )
         } catch (e: StatusRuntimeException) {
             log.warn("router unavailable for {}: {}", p.id, e.status.code)
-            return finish(p, PaymentState.DECLINED, decline = platformDecline("routing_unavailable"), risk = risk)
+            finish(p, PaymentState.DECLINED, decline = platformDecline("routing_unavailable"), risk = risk)
+            return null
         }
         if (route.decision != Router.RouteResponse.Decision.DECISION_ROUTED) {
-            return finish(p, PaymentState.DECLINED, decline = platformDecline(wire(route.decision, "DECISION_")), risk = risk)
+            finish(p, PaymentState.DECLINED, decline = platformDecline(wire(route.decision, "DECISION_")), risk = risk)
+            return null
         }
         tx.executeWithoutResult { store.updatePayment(p, PaymentState.AUTHORIZING, risk = risk) }
         p = reload(p)
-
-        // 3. Attempt each hop: the selected account, then the cascade while declines advise it.
-        val hops = listOf(route.selected) + route.cascadeList.take(route.maxCascade)
+        val hops = (listOf(route.selected) + route.cascadeList.take(route.maxCascade)).map { Hop(it.merchantAccountId, it.processorId) }
         val snapshot = route.configSnapshot.let { mapOf("configName" to it.configName, "configVersion" to it.configVersion, "selectedByRule" to it.selectedByRule.ifEmpty { null }) }
-        for ((hop, c) in hops.withIndex()) {
-            val n = hop + 1
-            val key = "${p.id}/$n"
-            tx.executeWithoutResult {
-                store.insertAttempt(p.id, n, hop, c.merchantAccountId, c.processorId, route.decisionId, store.toJson(snapshot), key)
-            }
-            val started = System.nanoTime()
-            val res: Connector.AuthorizeResponse? = try {
-                down.connector().authorize(
-                    Connector.AuthorizeRequest.newBuilder().setContext(context(p.tenantId, key)).setMerchantAccount(ref(c.merchantAccountId, c.processorId))
-                        .setPaymentMethod(pm).setAmount(money(p.amountMinor, p.currency)).setPaymentId(p.id).setCaptureNow(p.capture).build(),
-                )
-            } catch (e: StatusRuntimeException) {
-                // Timeout or outage: the processor may have charged. Never retry blind (ADR 8).
-                log.warn("connector call for {} hop {} ended with {}", p.id, hop, e.status.code)
-                null
-            }
-            val ms = ((System.nanoTime() - started) / 1_000_000).toInt()
-            val outcome = res?.outcome ?: Connector.Outcome.OUTCOME_UNKNOWN
-            val dec = res?.takeIf { it.hasDecline() }?.let { decline(it.decline) }
-            tx.executeWithoutResult { store.finishAttempt(p.id, n, wire(outcome, "OUTCOME_"), dec, ms) }
+        return Plan(route.decisionId, snapshot, hops)
+    }
 
-            if (outcome != Connector.Outcome.OUTCOME_UNKNOWN) {
-                report(p, route.decisionId, c, hop, outcome == Connector.Outcome.OUTCOME_APPROVED, res?.decline)
+    /**
+     * One hop of the plan. True when the decline advises the next hop and there is one. Safe to run
+     * again: a hop already answered is not sent again, and a hop whose attempt was written but never
+     * answered (the process died during the call) may have charged, so the payment becomes UNKNOWN
+     * for the reconciler instead of being sent again (ADR 8).
+     */
+    fun attempt(p0: PaymentRow, method: MethodRow, plan: Plan, hop: Int): Boolean {
+        val p = reload(p0)
+        if (p.state != PaymentState.AUTHORIZING) return false
+        val c = plan.hops[hop]
+        val n = hop + 1
+        val more = hop + 1 < plan.hops.size
+        val seen = store.attempts(p.id).firstOrNull { it["attemptNumber"] == n }
+        if (seen != null) {
+            @Suppress("UNCHECKED_CAST")
+            val dec = seen["decline"] as Map<String, Any?>?
+            if (seen["outcome"] == "declined") {
+                if (dec?.get("advice") == "cascade" && more) return true
+                finish(p, PaymentState.DECLINED, c.merchantAccountId, c.processorId, null, decline = dec)
+                return false
             }
-            when (outcome) {
-                Connector.Outcome.OUTCOME_APPROVED -> {
-                    val state = if (p.capture) PaymentState.CAPTURED else PaymentState.AUTHORIZED
-                    return finish(p, state, c.merchantAccountId, c.processorId, res!!.processorTransactionId, captured = if (p.capture) p.amountMinor else 0)
-                }
-                Connector.Outcome.OUTCOME_ACTION_REQUIRED ->
-                    return finish(p, PaymentState.REQUIRES_ACTION, c.merchantAccountId, c.processorId, res!!.processorTransactionId.ifEmpty { null })
-                Connector.Outcome.OUTCOME_UNKNOWN ->
-                    return finish(p, PaymentState.UNKNOWN, c.merchantAccountId, c.processorId, null)
-                else -> {
-                    val cascade = res?.decline?.advice == Common.RetryAdvice.RETRY_ADVICE_CASCADE && hop + 1 < hops.size
-                    if (!cascade) return finish(p, PaymentState.DECLINED, c.merchantAccountId, c.processorId, null, decline = dec)
-                }
+            finish(p, PaymentState.UNKNOWN, c.merchantAccountId, c.processorId, null)
+            return false
+        }
+
+        val key = "${p.id}/$n"
+        tx.executeWithoutResult {
+            store.insertAttempt(p.id, n, hop, c.merchantAccountId, c.processorId, plan.decisionId, store.toJson(plan.snapshot), key)
+        }
+        val started = System.nanoTime()
+        val res: Connector.AuthorizeResponse? = try {
+            down.connector().authorize(
+                Connector.AuthorizeRequest.newBuilder().setContext(context(p.tenantId, key)).setMerchantAccount(ref(c.merchantAccountId, c.processorId))
+                    .setPaymentMethod(card(method)).setAmount(money(p.amountMinor, p.currency)).setPaymentId(p.id).setCaptureNow(p.capture).build(),
+            )
+        } catch (e: StatusRuntimeException) {
+            // Timeout or outage: the processor may have charged. Never retry blind (ADR 8).
+            log.warn("connector call for {} hop {} ended with {}", p.id, hop, e.status.code)
+            null
+        }
+        val ms = ((System.nanoTime() - started) / 1_000_000).toInt()
+        val outcome = res?.outcome ?: Connector.Outcome.OUTCOME_UNKNOWN
+        val dec = res?.takeIf { it.hasDecline() }?.let { decline(it.decline) }
+        tx.executeWithoutResult { store.finishAttempt(p.id, n, wire(outcome, "OUTCOME_"), dec, ms) }
+
+        if (outcome != Connector.Outcome.OUTCOME_UNKNOWN) {
+            report(p, plan.decisionId, c.merchantAccountId, hop, outcome == Connector.Outcome.OUTCOME_APPROVED, res?.decline)
+        }
+        when (outcome) {
+            Connector.Outcome.OUTCOME_APPROVED -> {
+                val state = if (p.capture) PaymentState.CAPTURED else PaymentState.AUTHORIZED
+                finish(p, state, c.merchantAccountId, c.processorId, res!!.processorTransactionId, captured = if (p.capture) p.amountMinor else 0)
+            }
+            Connector.Outcome.OUTCOME_ACTION_REQUIRED ->
+                finish(p, PaymentState.REQUIRES_ACTION, c.merchantAccountId, c.processorId, res!!.processorTransactionId.ifEmpty { null })
+            Connector.Outcome.OUTCOME_UNKNOWN ->
+                finish(p, PaymentState.UNKNOWN, c.merchantAccountId, c.processorId, null)
+            else -> {
+                if (res?.decline?.advice == Common.RetryAdvice.RETRY_ADVICE_CASCADE && more) return true
+                finish(p, PaymentState.DECLINED, c.merchantAccountId, c.processorId, null, decline = dec)
             }
         }
-        error("unreachable: the last hop always finishes the payment")
+        return false
+    }
+
+    /**
+     * An authorization nobody captured before it expires is voided at the processor, so the hold on
+     * the customer's card is released. Anything other than AUTHORIZED is left alone.
+     */
+    fun expire(p0: PaymentRow): PaymentRow {
+        val p = reload(p0)
+        if (p.state != PaymentState.AUTHORIZED) return p
+        down.connector().void_(
+            Connector.VoidRequest.newBuilder().setContext(context(p.tenantId, "${p.id}/void/expiry")).setMerchantAccount(ref(p.merchantAccountId!!, p.processorId!!))
+                .setProcessorTransactionId(p.processorTransactionId!!).build(),
+        )
+        return finish(p, PaymentState.VOIDED, decline = platformDecline("authorization_expired", "expired"), expect = PaymentState.AUTHORIZED)
     }
 
     /** Best effort: routing hints must never fail a payment. The router deduplicates repeats. */
-    private fun report(p: PaymentRow, decision: String, c: Router.Candidate, hop: Int, approved: Boolean, d: Common.Decline?) {
+    private fun report(p: PaymentRow, decision: String, ma: String, hop: Int, approved: Boolean, d: Common.Decline?) {
         try {
-            val r = Router.RecordOutcomeRequest.newBuilder().setContext(context(p.tenantId)).setDecisionId(decision).setMerchantAccountId(c.merchantAccountId)
+            val r = Router.RecordOutcomeRequest.newBuilder().setContext(context(p.tenantId)).setDecisionId(decision).setMerchantAccountId(ma)
                 .setPaymentId(p.id).setApproved(approved).setAmount(money(p.amountMinor, p.currency)).setKind(Common.AttemptKind.ATTEMPT_KIND_INITIAL)
                 .setCustomerId(p.customerId).setCascadeHop(hop)
             if (d != null) r.setDecline(d)
