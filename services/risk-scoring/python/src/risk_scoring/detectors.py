@@ -94,6 +94,7 @@ class Detectors:
         self.windows: dict[tuple, Window] = {}
         self.totals: dict[tuple, int] = defaultdict(int)
         self.cooldown = Cooldown()
+        self.devices: dict[tuple[str, str], set[str]] = defaultdict(set)  # (tenant, customer) -> devices seen
 
     @classmethod
     def from_yaml(cls, text: str) -> "Detectors":
@@ -135,6 +136,12 @@ class Detectors:
             out += self._payout(tenant, body, now)
         elif kind == "dispute.opened":
             out += self._disputes(tenant, body, now)
+        elif kind == "customer.session_started":
+            self._session(tenant, body, now)
+        elif kind == "customer.profile_changed":
+            self._profile_changed(tenant, body, now)
+        if kind == "payment.created":
+            out += self._takeover(tenant, body, now)
         if kind == "payment.authorized" and body.get("merchant_account_id"):
             self._w((tenant, "sales", body["merchant_account_id"]), self.cfg["dispute-ratio"]["window_s"]).add(now, body["payment_id"])
         return out
@@ -208,6 +215,38 @@ class Detectors:
         if n_disputes >= c["min_disputes"] and n_sales and n_disputes / n_sales >= c["early_warning_ratio"]:
             return self._fire("dispute-ratio", now, ("merchant_account", ma), ("merchant_account", ma), {"disputes": n_disputes, "sales": n_sales, "ratio": round(n_disputes / n_sales, 5)})
         return []
+
+
+    # Account takeover: a session from a device the customer has not used before (the customer has
+    # used another one), contact details changed, then a large charge, all within the window.
+    def _session(self, tenant: str, body: dict[str, Any], now: float) -> None:
+        known = self.devices[(tenant, body["customer_id"])]
+        if known and body["device"] not in known:
+            self._w((tenant, "new_device", body["customer_id"]), self.cfg["account-takeover"]["window_s"]).add(now, body["device"])
+        known.add(body["device"])
+
+    def _profile_changed(self, tenant: str, body: dict[str, Any], now: float) -> None:
+        c = self.cfg["account-takeover"]
+        new = self._w((tenant, "new_device", body["customer_id"]), c["window_s"])
+        new.trim(now)
+        changed = [f for f in body["fields"] if f in c["fields"]]
+        if new.values() and changed:
+            self._w((tenant, "takeover_profile", body["customer_id"]), c["window_s"]).add(now, changed)
+
+    def _takeover(self, tenant: str, body: dict[str, Any], now: float) -> list[Fired]:
+        c = self.cfg["account-takeover"]
+        customer = body.get("customer_id")
+        amount = (body.get("amount") or {}).get("amount_minor", 0)
+        if not customer or amount < c["min_amount_minor"]:
+            return []
+        changes = self._w((tenant, "takeover_profile", customer), c["window_s"])
+        changes.trim(now)
+        if not changes.values():
+            return []
+        devices = self._w((tenant, "new_device", customer), c["window_s"]).values()
+        fields = sorted({f for change in changes.values() for f in change})
+        return self._fire("account-takeover", now, ("tenant", tenant), ("customer", customer),
+                          {"payment_id": body["payment_id"], "amount_minor": amount, "new_devices": sorted(set(devices)), "changed": fields})
 
 
 def run(lines: Iterable[str], detectors: Detectors) -> Iterator[dict[str, Any]]:

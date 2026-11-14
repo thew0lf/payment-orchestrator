@@ -37,3 +37,11 @@ detectors:
     min_disputes: 10
     early_warning_ratio: 0.006    # set below the lowest card network program threshold for the account
     effects: [alert, reduce_routing_weight]
+
+  - id: account-takeover
+    version: 1
+    mode: shadow
+    window_s: 86400               # new device, contact change and charge within one day
+    fields: [email, phone, billing_address, shipping_address, password]
+    min_amount_minor: 50000
+    effects: [require_step_up, hold_payment, alert]

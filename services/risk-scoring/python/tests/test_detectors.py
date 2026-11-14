@@ -111,3 +111,35 @@ def test_command_line_reads_jsonl(det):
     lines = [json.dumps(ev("payment.created", i, payment_id=f"p{i}", customer_id="c", amount=money(100), fraud_signals={"fingerprint": f"f{i}", "device": "d"})) for i in range(7)]
     out = list(run(lines, det))
     assert out[0]["eventType"] == "rule.fired" and out[0]["body"]["rule_id"] == "enumeration"
+
+
+def test_account_takeover_new_device_then_contact_change_then_large_charge(det):
+    session = lambda m, dev, cus="cus_1": ev("customer.session_started", m, customer_id=cus, session_id=f"s_{m}", device=dev)
+    changed = lambda m, fields, cus="cus_1": ev("customer.profile_changed", m, customer_id=cus, fields=fields)
+    charge = lambda m, pid, minor, cus="cus_1": ev("payment.created", m, payment_id=pid, customer_id=cus, amount=money(minor))
+    fired = feed(det, [
+        session(0, "dev_home"),                  # the customer's usual device
+        session(60, "dev_new"),                  # a device never seen for this customer
+        changed(62, ["email", "billing_address"]),
+        charge(63, "pay_small", 2000),           # below the amount: nothing
+        charge(65, "pay_big", 90000),
+    ])
+    assert [(f.rule_id, f.subject_id) for f in fired] == [("account-takeover", "cus_1")]
+    assert fired[0].evidence == {"payment_id": "pay_big", "amount_minor": 90000, "new_devices": ["dev_new"], "changed": ["billing_address", "email"]}
+
+
+def test_account_takeover_needs_every_step_inside_the_window(det):
+    session = lambda m, dev, cus: ev("customer.session_started", m, customer_id=cus, session_id=f"s_{cus}_{m}", device=dev)
+    changed = lambda m, fields, cus: ev("customer.profile_changed", m, customer_id=cus, fields=fields)
+    charge = lambda m, pid, cus: ev("payment.created", m, payment_id=pid, customer_id=cus, amount=money(90000))
+    fired = feed(det, [
+        # A first-ever session: no earlier device, so nothing is new.
+        session(0, "dev_a", "cus_first"), changed(1, ["email"], "cus_first"), charge(2, "p1", "cus_first"),
+        # A known device: a change and a large charge are ordinary.
+        session(0, "dev_b", "cus_known"), session(10, "dev_b", "cus_known"), changed(11, ["email"], "cus_known"), charge(12, "p2", "cus_known"),
+        # A new device and a large charge, with no contact change.
+        session(0, "dev_c", "cus_nochange"), session(10, "dev_d", "cus_nochange"), charge(12, "p3", "cus_nochange"),
+        # Every step, but the charge comes two days later.
+        session(0, "dev_e", "cus_late"), session(10, "dev_f", "cus_late"), changed(11, ["phone"], "cus_late"), charge(60 * 48, "p4", "cus_late"),
+    ])
+    assert fired == []

@@ -56,6 +56,24 @@
       "partition_key": "aggregate_id"
     },
     {
+      "type": "customer.profile_changed",
+      "aggregate": "customer",
+      "schema_version": 1,
+      "schema": "customer/customer.profile_changed.v1.json",
+      "description": "Contact details on a customer changed. Names the fields, never their values.",
+      "topic": "payorch.customer.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "customer.session_started",
+      "aggregate": "customer",
+      "schema_version": 1,
+      "schema": "customer/customer.session_started.v1.json",
+      "description": "A customer signed in or a checkout session started, with the device and network it came from. Hashes only, never raw values.",
+      "topic": "payorch.customer.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
       "type": "dispute.evidence_submitted",
       "aggregate": "dispute",
       "schema_version": 1,

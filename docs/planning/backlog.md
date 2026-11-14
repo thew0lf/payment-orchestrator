@@ -125,7 +125,7 @@ See `../design/fraud-and-ai.md` and ADR 14.
 | J2 | Network signals as features | TODO | 3DS, AVS, CVV, network token and wallet signals reach the model |
 | J3 | Score explanations | DONE | Top contributions returned with every score and shown on the payment |
 | J4 | Streaming detectors | DONE | Card testing, enumeration, refund abuse and payout to a new destination as shadow-first detectors on the event stream, emitting `rule.fired` (`risk_scoring.detectors`) |
-| J4b | Account takeover detector | TODO | New device plus changed email or address, then a high-value charge; needs session and profile-change events in the catalog |
+| J4b | Account takeover detector | DONE | `customer.session_started` and `customer.profile_changed` events in the catalog; a shadow detector fires when a customer with a known device signs in from a new one, changes contact details and creates a charge at or above the configured amount, all within one day |
 | J5 | Dispute and fraud ratio monitoring | DONE | Monthly dispute count and fraud amount ratios per merchant account against configured early-warning and excessive thresholds (`rules/ratio-thresholds.yaml`); a `merchant_account.chargeback_ratio` event per account; a `routing.weight_proposed` event per breaching account and routing config that weights it; each proposal halves (early warning) or removes (excessive) the account's weight and gives it to healthy accounts in the same config; two approvals required; a breaching account never gains weight |
 | J6 | Case management | TODO | Reviews and alerts become cases; analyst decisions become labels |
 | J7 | Champion and challenger models | TODO | Challenger scores in shadow on live traffic; two-person promotion; drift alerts |
