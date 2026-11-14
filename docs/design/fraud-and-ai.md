@@ -1,6 +1,7 @@
 # Fraud monitoring and AI
 
-Status: Design, scheduled in backlog Epics J (fraud), K (AI assistant) and L (data jobs)
+Status: built in `services/risk-scoring` (scoring, velocity, detectors), `services/assistant` and
+`services/data-jobs`; ticket status in backlog Epics J, K and L
 Related: ADR 13, ADR 14, `services/risk-scoring/python`, PP-01 Section 08
 
 Fraud is handled in four layers that run at different speeds. Machine learning and large language

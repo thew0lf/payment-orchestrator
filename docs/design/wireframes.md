@@ -1,7 +1,7 @@
 # Operator console: wireframes and screen inventory
 
-Status: the screens marked **built** run in `apps/admin-dashboard` against the demo backend and the
-core's API profile. The rest are designed here and scheduled in the backlog.
+Status: the screens marked **built** run in `apps/admin-dashboard`, live against the core with signed
+operator tokens or on the demo backend. Screens marked **designed** are specified here.
 
 The console is for operations, finance and risk staff at a tenant, and for platform support. It
 shows what the platform did and why, and it lets a permitted user act on one payment at a time.
@@ -35,10 +35,10 @@ finance user sees payouts; risk sees routing history. The core enforces the same
 
 | Screen | Status | Shows | Actions (permission) |
 |---|---|---|---|
-| Sign in | built | Demo personas (development, or `DEMO=true`); single sign-on is designed, backlog F4 | |
-| Overview | built | Approval rate, captured volume, reconciler queue, declines by normalized code, next cutoffs | |
+| Sign in | built | Demo personas (development, or `DEMO=true`); single sign-on through `OIDC_ISSUER` | |
+| Overview | built | Approval rate, captured volume, reconciler queue, declines by normalized code, next cutoffs, operations assistant panel | |
 | Payments | built | Filterable, paged list; SCIM filter box with server-side validation | |
-| Payment detail | built | Summary, risk, settlement, every cascade hop with the config that chose it, routing reasons, refunds | Capture, void (`payments:write`); refund (`payments:refund`) |
+| Payment detail | built | Summary, risk with score drivers and shadow rules, settlement, every cascade hop with the config that chose it, routing reasons, refunds, fraud-case assistant panel | Capture, void (`payments:write`); refund (`payments:refund`) |
 | Merchant accounts | built | Circuit, approval rate, cap meters, brands | |
 | Routing history | built | Decisions with config version, rule, cascade | |
 | Payouts | built | Rails, speeds, settlement status, remittance, banking calendar cutoffs | |
