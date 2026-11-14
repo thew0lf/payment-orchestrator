@@ -31,6 +31,31 @@
     },
     "reference": {
       "type": "string"
+    },
+    "fraud_signals": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Card and session facts for fraud detection. Never a card number.",
+      "properties": {
+        "fingerprint": {
+          "type": "string",
+          "description": "Card fingerprint from the vault."
+        },
+        "bin": {
+          "type": "string",
+          "pattern": "^[0-9]{6,8}$"
+        },
+        "device": {
+          "type": "string",
+          "description": "Device fingerprint from the SDK."
+        },
+        "ip_hash": {
+          "type": "string"
+        },
+        "email_hash": {
+          "type": "string"
+        }
+      }
     }
   }
 }

@@ -1,0 +1,39 @@
+# Streaming detectors. Every detector starts in shadow (fires are recorded, effects are not applied)
+# and moves to live with two approvals, like any rule. Windows are in seconds, amounts in minor units.
+detectors:
+  - id: card-testing
+    version: 1
+    mode: shadow
+    window_s: 600
+    small_amount_minor: 500       # authorizations at or below this amount count
+    min_attempts: 20
+    min_decline_rate: 0.6
+    effects: [require_step_up, rate_limit, alert]
+
+  - id: enumeration
+    version: 1
+    mode: shadow
+    window_s: 3600
+    max_distinct_cards: 5         # per device or customer
+    effects: [block_subject, alert]
+
+  - id: refund-abuse
+    version: 1
+    mode: shadow
+    window_s: 86400               # cooldown between alerts for one customer
+    effects: [require_two_person_refund, alert]
+
+  - id: payout-after-new-destination
+    version: 1
+    mode: shadow
+    window_s: 259200              # a new bank account or card destination is new for 72 hours
+    min_amount_minor: 100000
+    effects: [hold_payout, require_destination_verification, alert]
+
+  - id: dispute-ratio
+    version: 1
+    mode: shadow
+    window_s: 2592000             # rolling 30 days of sales and disputes per merchant account
+    min_disputes: 10
+    early_warning_ratio: 0.006    # set below the lowest card network program threshold for the account
+    effects: [alert, reduce_routing_weight]

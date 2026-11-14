@@ -138,7 +138,7 @@ covers the simulator's scenarios, calling services by hand, and every test suite
 | Router | Go | Built; PP-01 Section 07 end to end on Redis |
 | Webhook ingester | Go | Built |
 | Token vault | Rust | Built; envelope encryption, Forward, caller allow lists |
-| Risk scoring | Python | Built; rules with shadow mode, LightGBM model with per-feature contributions, kill switch, velocity windows shared across replicas in Redis, card-testing and BIN-enumeration rules |
+| Risk scoring | Python | Built; rules with shadow mode, LightGBM model with per-feature contributions, kill switch, velocity windows shared across replicas in Redis, card-testing and BIN-enumeration rules, streaming detectors for card testing, enumeration, refund abuse, payouts to new destinations and dispute ratios |
 | Operator console | TypeScript | Built; runs on a demo backend that honours the API profile |
 | Terraform: AWS primary, GCP edge | HCL | Built; four frameworks encoded as control tags |
 | Helm chart and images | YAML, Dockerfile | Built; rendered and checked in CI |

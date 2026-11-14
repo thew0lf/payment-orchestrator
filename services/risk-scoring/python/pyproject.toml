@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["grpcio-tools>=1.66", "pytest>=8", "fakeredis>=2.26"]
+dev = ["grpcio-tools>=1.66", "pytest>=8", "fakeredis>=2.26", "jsonschema>=4.23", "referencing>=0.35"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

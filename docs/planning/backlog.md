@@ -123,8 +123,9 @@ See `../design/fraud-and-ai.md` and ADR 14.
 | J1 | Real-time velocity features | DONE | Redis counters per fingerprint, email hash, device, IP and BIN over 1 minute, 1 hour, 24 hours; within the 30 ms p99 budget |
 | J2 | Network signals as features | TODO | 3DS, AVS, CVV, network token and wallet signals reach the model |
 | J3 | Score explanations | DONE | Top contributions returned with every score and shown on the payment |
-| J4 | Streaming detectors | TODO | Card testing, enumeration, account takeover, refund abuse and payout fraud as shadow-first rules on the event stream |
-| J5 | Dispute and fraud ratio monitoring | TODO | Ratios per tenant and merchant account against network program thresholds; alerts and routing weight shifts |
+| J4 | Streaming detectors | DONE | Card testing, enumeration, refund abuse and payout to a new destination as shadow-first detectors on the event stream, emitting `rule.fired` (`risk_scoring.detectors`) |
+| J4b | Account takeover detector | TODO | New device plus changed email or address, then a high-value charge; needs session and profile-change events in the catalog |
+| J5 | Dispute and fraud ratio monitoring | IN PROGRESS | Ratios per tenant and merchant account against network program thresholds; alerts and routing weight shifts. Done: rolling 30-day dispute ratio per merchant account with an early-warning alert. Left: fraud ratios and routing weight shifts |
 | J6 | Case management | TODO | Reviews and alerts become cases; analyst decisions become labels |
 | J7 | Champion and challenger models | TODO | Challenger scores in shadow on live traffic; two-person promotion; drift alerts |
 
