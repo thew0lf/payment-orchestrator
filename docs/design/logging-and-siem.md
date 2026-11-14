@@ -1,7 +1,7 @@
 # Logging, SIEM and evidence for PCI DSS, SOC 2, ISO 27001 and HIPAA
 
-Status: collection, integrity, retention and alerting are built in Terraform; the SIEM layer and
-application log shipping are designed here and scheduled in backlog Epic M.
+Status: collection, integrity, retention, alerting, log shipping with redaction, audit records from
+every service, Security Lake, the OpenSearch SIEM and the detections are built.
 Related: `infra/terraform/controls/matrix.yaml`, PP-06, ADR 10, PP-04 Section 05
 
 One logging pipeline serves all four frameworks. Every control below is defined once in the
