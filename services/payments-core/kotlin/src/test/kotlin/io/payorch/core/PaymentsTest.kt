@@ -190,6 +190,24 @@ class PaymentsTest {
     }
 
     @Test
+    fun `card facts come from the vault through the gateway and reach the router`() {
+        fun method(token: String) = call("POST", "/v1/paymentMethods", mapOf("customerId" to "cus_1", "type" to "card", "credentialRef" to token, "credentialSource" to "vault_token"))
+        val created = method("vt_gb_card")
+        assertEquals(201, created.response.status, created.response.contentAsString)
+        assertEquals(mapOf("brand" to "visa", "last4" to "1111", "issuerCountry" to "GB", "funding" to "debit"), json(created)["card"])
+        assertEquals(400, method("vt_missing").response.status)
+        assertEquals(400, method("vt_closed").response.status)
+
+        method = json(created)["id"] as String
+        val id = json(charge(2200))["id"] as String
+        val card = router.routed.last { it.paymentId == id }.paymentMethod.card
+        assertEquals("GB", card.issuerCountry)
+        assertEquals("411111", card.bin)
+        assertEquals("fp_vt_gb_card", card.fingerprint)
+        assertEquals(Common.CardBrand.CARD_BRAND_VISA, card.brand)
+    }
+
+    @Test
     fun `a soft decline cascades to another acquirer and both hops are recorded`() {
         val p = json(charge(4091))
         assertEquals("captured", p["state"])

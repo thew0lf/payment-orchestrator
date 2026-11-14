@@ -51,7 +51,7 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | C5 | Reconciler for `unknown` | DONE | Resolves through GetStatus; never re-charges; ledger entry on resolution |
 | C6 | Core drives the slice | DONE | `smoke.sh` charges, replays, cascades, captures, refunds and checks the ledger through the core's public API (the lost-answer and webhook scenarios still call the edge directly; the reconciler path is covered by the core's tests) |
 | C7 | Operator tokens in the core | DONE | The console signs two-minute ES256 tokens (operator, tenant, role); the core verifies issuer, audience, signature, expiry and lifetime, and maps the role to permissions from its own table; a JWKS issuer entry admits an identity provider; the console runs live against the core |
-| C8 | Card facts for routing | TODO | The core passes brand, BIN country and fingerprint from the vault so the router applies brand filters, international caps and sticky sessions |
+| C8 | Card facts for routing | DONE | The vault's `DescribeToken` (connector gateway only) returns brand, BIN, last four, issuing country and funding from a BIN table, and fingerprint; the gateway's `DescribePaymentMethod` relays them; the core stores them with the payment method and sends them to risk and the router, which apply brand filters, international caps and sticky sessions |
 
 ## Epic D: Risk and vault
 

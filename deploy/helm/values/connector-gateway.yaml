@@ -7,6 +7,7 @@ probe: { kind: grpc, port: 50063 }
 env:
   PORT: "50063"
   SIM_LATENCY_SCALE: "1"
+  VAULT_URL: http://token-vault:50061
 secretEnvFrom: [connector-gateway-keys]
 networkPolicy:
   ingressFrom: [{ app: payments-core }, { app: webhook-ingester }]

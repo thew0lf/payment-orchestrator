@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import payorch.common.v1.Common
 import java.time.Instant
 import java.util.Base64
 
@@ -42,11 +43,23 @@ class PaymentsApi(private val payments: Payments, private val receipts: Receipts
         if (body.credentialSource !in setOf("vault_token", "network_token", "third_party_vault")) {
             throw ProblemException(400, "invalid-argument", "credentialSource is vault_token, network_token or third_party_vault", extra = mapOf("errors" to listOf(mapOf("field" to "credentialSource"))))
         }
+        // Read before the receipt's transaction: no transaction stays open across a call.
+        val facts = if (body.credentialSource == "vault_token") payments.cardFacts(p.tenantId, body.credentialRef) else null
         return receipts.run(p, requestId, "paymentMethods.create", body, { null }) { bind ->
             val id = newId("pm")
-            store.insertMethod(MethodRow(id, p.tenantId, body.customerId, body.type, body.credentialRef, null, null), body.credentialSource)
+            val brand = facts?.brand?.takeIf { it != Common.CardBrand.CARD_BRAND_UNSPECIFIED && it != Common.CardBrand.UNRECOGNIZED }?.name?.removePrefix("CARD_BRAND_")?.lowercase()
+            val blank = { s: String? -> s?.ifEmpty { null } }
+            store.insertMethod(
+                MethodRow(id, p.tenantId, body.customerId, body.type, body.credentialRef, brand, blank(facts?.fingerprint), blank(facts?.bin), blank(facts?.last4), blank(facts?.issuerCountry), blank(facts?.funding)),
+                body.credentialSource,
+            )
             bind(id)
-            ApiResult(201, mapOf("id" to id, "customerId" to body.customerId, "type" to body.type, "status" to "active", "tokenScope" to body.credentialSource, "createdAt" to Instant.now().toString()))
+            val card = linkedMapOf<String, Any?>("brand" to brand, "last4" to blank(facts?.last4), "issuerCountry" to blank(facts?.issuerCountry), "funding" to blank(facts?.funding)).filterValues { it != null }
+            ApiResult(
+                201,
+                linkedMapOf("id" to id, "customerId" to body.customerId, "type" to body.type, "status" to "active", "tokenScope" to body.credentialSource, "card" to card.ifEmpty { null }, "createdAt" to Instant.now().toString())
+                    .filterValues { it != null },
+            )
         }.response()
     }
 

@@ -15,6 +15,7 @@ import (
 
 	"github.com/thew0lf/payment-orchestrator/contracts/gen/go/payorch/connector/v1/connectorv1connect"
 	"github.com/thew0lf/payment-orchestrator/contracts/gen/go/payorch/payout/v1/payoutv1connect"
+	"github.com/thew0lf/payment-orchestrator/services/connector-gateway/go/internal/facts"
 	"github.com/thew0lf/payment-orchestrator/services/connector-gateway/go/internal/obs"
 	"github.com/thew0lf/payment-orchestrator/services/connector-gateway/go/internal/paysim"
 	"github.com/thew0lf/payment-orchestrator/services/connector-gateway/go/internal/sim"
@@ -41,7 +42,12 @@ func main() {
 
 	m := obs.NewMetrics("connector")
 	mux := http.NewServeMux()
-	mux.Handle(connectorv1connect.NewProcessorConnectorServiceHandler(s, connect.WithInterceptors(m.Interceptor())))
+	// Card facts come from the token vault when VAULT_URL is set (for example http://token-vault:50061).
+	gw := facts.Gateway{ProcessorConnectorServiceHandler: s}
+	if u := os.Getenv("VAULT_URL"); u != "" {
+		gw.Vault = facts.VaultClient(u)
+	}
+	mux.Handle(connectorv1connect.NewProcessorConnectorServiceHandler(gw, connect.WithInterceptors(m.Interceptor())))
 	// The payout provider simulator answers the payout.v1 contract on the same port.
 	mux.Handle(payoutv1connect.NewPayoutConnectorServiceHandler(paysim.New(env("PAYOUT_SIM_PROVIDER_ID", "prov_sim")), connect.WithInterceptors(m.Interceptor())))
 	mux.Handle(grpchealth.NewHandler(grpchealth.NewStaticChecker(connectorv1connect.ProcessorConnectorServiceName, payoutv1connect.PayoutConnectorServiceName)))

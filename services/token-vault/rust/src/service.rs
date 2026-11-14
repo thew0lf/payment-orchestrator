@@ -8,6 +8,7 @@ use tonic::{Request, Response, Status};
 use zeroize::Zeroizing;
 
 use crate::audit::{audit, AuditRecord};
+use crate::bins::BinTable;
 use crate::crypto::{self, KeyProvider};
 use crate::error::VaultError;
 use crate::forward::{self, HttpSender, OutboundRequest};
@@ -27,6 +28,8 @@ pub struct AccessPolicy {
     pub forward: HashSet<String>,
     pub detokenize: HashSet<String>,
     pub manage: HashSet<String>,
+    /// Callers that may read card facts (DescribeToken); never the PAN.
+    pub describe: HashSet<String>,
     /// Processor id to allowed hosts for Forward.
     pub forward_hosts: HashMap<String, Vec<String>>,
 }
@@ -37,6 +40,8 @@ pub struct Vault {
     pub http: Arc<dyn HttpSender>,
     pub fingerprint_key: Zeroizing<Vec<u8>>,
     pub policy: AccessPolicy,
+    /// Issuing country and funding by BIN prefix.
+    pub bins: BinTable,
 }
 
 const CALLER_HEADER: &str = "x-caller-id";
@@ -88,7 +93,8 @@ fn brand_enum(brand: &str) -> i32 {
     }) as i32
 }
 
-fn method_ref(r: &CardRecord) -> PaymentMethodRef {
+fn method_ref(bins: &BinTable, r: &CardRecord) -> PaymentMethodRef {
+    let (issuer_country, funding) = bins.lookup(&r.bin);
     PaymentMethodRef {
         r#type: PaymentMethodType::Card as i32,
         token: r.token.clone(),
@@ -97,8 +103,8 @@ fn method_ref(r: &CardRecord) -> PaymentMethodRef {
             brand: brand_enum(&r.brand),
             bin: r.bin.clone(),
             last4: r.last4.clone(),
-            issuer_country: String::new(),
-            funding: String::new(),
+            issuer_country,
+            funding,
             exp_month: r.exp_month,
             exp_year: r.exp_year,
             fingerprint: r.fingerprint.clone(),
@@ -206,7 +212,7 @@ impl TokenVaultService for Vault {
             {
                 if existing.exp_month == req.exp_month && existing.exp_year == req.exp_year {
                     return Ok(TokenizeResponse {
-                        payment_method: Some(method_ref(&existing)),
+                        payment_method: Some(method_ref(&self.bins, &existing)),
                         created_at: Some(prost_types::Timestamp {
                             seconds: existing.created_at_unix,
                             nanos: 0,
@@ -225,7 +231,7 @@ impl TokenVaultService for Vault {
                 req.exp_year,
             )?;
             let response = TokenizeResponse {
-                payment_method: Some(method_ref(&record)),
+                payment_method: Some(method_ref(&self.bins, &record)),
                 created_at: Some(now()),
                 key_version: record.key_version.clone(),
             };
@@ -367,7 +373,7 @@ impl TokenVaultService for Vault {
             ) {
                 record.disabled = true;
                 let response = UpdateCardResponse {
-                    payment_method: Some(method_ref(&record)),
+                    payment_method: Some(method_ref(&self.bins, &record)),
                     disabled: true,
                 };
                 self.store.put(record).await?;
@@ -403,7 +409,7 @@ impl TokenVaultService for Vault {
                 year,
             )?;
             let response = UpdateCardResponse {
-                payment_method: Some(method_ref(&updated)),
+                payment_method: Some(method_ref(&self.bins, &updated)),
                 disabled: false,
             };
             self.store.put(updated).await?;
@@ -414,6 +420,31 @@ impl TokenVaultService for Vault {
             AuditRecord::new("update_card", &who, &req.token, &result)
                 .with_detail(&req.updater_code),
         );
+        result.map(Response::new).map_err(Into::into)
+    }
+
+    async fn describe_token(
+        &self,
+        request: Request<DescribeTokenRequest>,
+    ) -> Result<Response<DescribeTokenResponse>, Status> {
+        let who = caller(&request);
+        let req = request.into_inner();
+        let result: Result<DescribeTokenResponse, VaultError> = async {
+            allow(&self.policy.describe, &who, "describe_token")?;
+            let tenant_id = tenant(&req.context)?;
+            let record = self.store.get(&tenant_id, &req.token).await?;
+            Ok(DescribeTokenResponse {
+                payment_method: Some(method_ref(&self.bins, &record)),
+                disabled: record.disabled,
+            })
+        }
+        .await;
+        audit(AuditRecord::new(
+            "describe_token",
+            &who,
+            &req.token,
+            &result,
+        ));
         result.map(Response::new).map_err(Into::into)
     }
 }

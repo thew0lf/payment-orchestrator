@@ -31,7 +31,10 @@ data class PaymentRow(
     val etag get() = "\"v$version\""
 }
 
-data class MethodRow(val id: String, val tenantId: String, val customerId: String, val type: String, val credentialRef: String, val brand: String?, val fingerprint: String?)
+data class MethodRow(
+    val id: String, val tenantId: String, val customerId: String, val type: String, val credentialRef: String, val brand: String?, val fingerprint: String?,
+    val bin: String? = null, val last4: String? = null, val issuerCountry: String? = null, val funding: String? = null,
+)
 
 @Repository
 class Store(private val db: JdbcClient, private val json: JsonMapper) {
@@ -52,13 +55,16 @@ class Store(private val db: JdbcClient, private val json: JsonMapper) {
     // Payment methods
 
     fun insertMethod(m: MethodRow, source: String) {
-        db.sql("insert into payment_methods (id, tenant_id, customer_id, type, credential_ref, credential_source, brand, fingerprint) values (?,?,?,?,?,?,?,?)")
-            .params(listOf<Any?>(m.id, m.tenantId, m.customerId, m.type, m.credentialRef, source, m.brand, m.fingerprint)).update()
+        db.sql("insert into payment_methods (id, tenant_id, customer_id, type, credential_ref, credential_source, brand, fingerprint, bin, last4, issuer_country, funding) values (?,?,?,?,?,?,?,?,?,?,?,?)")
+            .params(listOf<Any?>(m.id, m.tenantId, m.customerId, m.type, m.credentialRef, source, m.brand, m.fingerprint, m.bin, m.last4, m.issuerCountry, m.funding)).update()
     }
 
     fun method(tenant: String, id: String): MethodRow? =
         db.sql("select * from payment_methods where tenant_id = ? and id = ?").params(listOf<Any?>(tenant, id)).query { rs, _ ->
-            MethodRow(rs.getString("id"), rs.getString("tenant_id"), rs.getString("customer_id"), rs.getString("type"), rs.getString("credential_ref"), rs.getString("brand"), rs.getString("fingerprint"))
+            MethodRow(
+                rs.getString("id"), rs.getString("tenant_id"), rs.getString("customer_id"), rs.getString("type"), rs.getString("credential_ref"), rs.getString("brand"), rs.getString("fingerprint"),
+                rs.getString("bin"), rs.getString("last4"), rs.getString("issuer_country"), rs.getString("funding"),
+            )
         }.optional().orElse(null)
 
     // Payments

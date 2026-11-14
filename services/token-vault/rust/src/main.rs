@@ -26,6 +26,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         http: Arc::new(ReqwestSender::new()),
         fingerprint_key: Zeroizing::new(cfg.fingerprint_key),
         policy: cfg.policy,
+        bins: cfg.bins,
     };
     let (mut reporter, health_service) = tonic_health::server::health_reporter();
     reporter

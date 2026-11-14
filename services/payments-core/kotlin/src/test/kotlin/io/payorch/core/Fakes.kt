@@ -36,7 +36,9 @@ class FakeRisk : RiskScoringServiceGrpc.RiskScoringServiceImplBase() {
 /** Router: always ma_a on acq_north first, then ma_b on acq_west. Records every outcome. */
 class FakeRouter : RouterServiceGrpc.RouterServiceImplBase() {
     val outcomes = CopyOnWriteArrayList<Router.RecordOutcomeRequest>()
+    val routed = CopyOnWriteArrayList<Router.RouteRequest>()
     override fun route(req: Router.RouteRequest, out: StreamObserver<Router.RouteResponse>) {
+        routed += req
         fun c(ma: String, proc: String, group: String) = Router.Candidate.newBuilder().setMerchantAccountId(ma).setProcessorId(proc).setAcquirerGroup(group).build()
         out.reply(
             Router.RouteResponse.newBuilder().setDecision(Router.RouteResponse.Decision.DECISION_ROUTED).setDecisionId("rd_" + req.paymentId)
@@ -104,6 +106,21 @@ class FakeConnector : ProcessorConnectorServiceGrpc.ProcessorConnectorServiceImp
         val t = txns[req.processorTransactionId] ?: return out.onError(Status.NOT_FOUND.asRuntimeException())
         t.refunded += req.amount.amountMinor
         out.reply(Connector.RefundResponse.newBuilder().setOutcome(Connector.Outcome.OUTCOME_APPROVED).setProcessorTransactionId(t.id + "_R").build())
+    }
+
+    /** Vault tokens starting vt_ have card facts (vt_closed is a closed card, vt_missing is not held); any other token answers as a gateway with no vault. */
+    override fun describePaymentMethod(req: Connector.DescribePaymentMethodRequest, out: StreamObserver<Connector.DescribePaymentMethodResponse>) {
+        when {
+            !req.token.startsWith("vt_") -> out.onError(Status.FAILED_PRECONDITION.asRuntimeException())
+            req.token == "vt_missing" -> out.onError(Status.NOT_FOUND.asRuntimeException())
+            else -> out.reply(
+                Connector.DescribePaymentMethodResponse.newBuilder().setDisabled(req.token == "vt_closed").setPaymentMethod(
+                    Common.PaymentMethodRef.newBuilder().setToken(req.token).setCard(
+                        Common.CardFacts.newBuilder().setBrand(Common.CardBrand.CARD_BRAND_VISA).setBin("411111").setLast4("1111").setIssuerCountry("GB").setFunding("debit").setFingerprint("fp_" + req.token),
+                    ),
+                ).build(),
+            )
+        }
     }
 
     override fun getStatus(req: Connector.GetStatusRequest, out: StreamObserver<Connector.GetStatusResponse>) {

@@ -48,6 +48,9 @@ const (
 	// TokenVaultServiceUpdateCardProcedure is the fully-qualified name of the TokenVaultService's
 	// UpdateCard RPC.
 	TokenVaultServiceUpdateCardProcedure = "/payorch.vault.v1.TokenVaultService/UpdateCard"
+	// TokenVaultServiceDescribeTokenProcedure is the fully-qualified name of the TokenVaultService's
+	// DescribeToken RPC.
+	TokenVaultServiceDescribeTokenProcedure = "/payorch.vault.v1.TokenVaultService/DescribeToken"
 )
 
 // TokenVaultServiceClient is a client for the payorch.vault.v1.TokenVaultService service.
@@ -63,6 +66,9 @@ type TokenVaultServiceClient interface {
 	Delete(context.Context, *v1.DeleteRequest) (*v1.DeleteResponse, error)
 	// UpdateCard applies an account updater change to a stored card.
 	UpdateCard(context.Context, *v1.UpdateCardRequest) (*v1.UpdateCardResponse, error)
+	// DescribeToken returns the non-sensitive facts of a stored card (brand, BIN, last four,
+	// issuing country, funding, expiry, fingerprint), for routing and risk. Never the PAN.
+	DescribeToken(context.Context, *v1.DescribeTokenRequest) (*v1.DescribeTokenResponse, error)
 }
 
 // NewTokenVaultServiceClient constructs a client for the payorch.vault.v1.TokenVaultService
@@ -106,16 +112,23 @@ func NewTokenVaultServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(tokenVaultServiceMethods.ByName("UpdateCard")),
 			connect.WithClientOptions(opts...),
 		),
+		describeToken: connect.NewClient[v1.DescribeTokenRequest, v1.DescribeTokenResponse](
+			httpClient,
+			baseURL+TokenVaultServiceDescribeTokenProcedure,
+			connect.WithSchema(tokenVaultServiceMethods.ByName("DescribeToken")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // tokenVaultServiceClient implements TokenVaultServiceClient.
 type tokenVaultServiceClient struct {
-	tokenize   *connect.Client[v1.TokenizeRequest, v1.TokenizeResponse]
-	forward    *connect.Client[v1.ForwardRequest, v1.ForwardResponse]
-	detokenize *connect.Client[v1.DetokenizeRequest, v1.DetokenizeResponse]
-	delete     *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
-	updateCard *connect.Client[v1.UpdateCardRequest, v1.UpdateCardResponse]
+	tokenize      *connect.Client[v1.TokenizeRequest, v1.TokenizeResponse]
+	forward       *connect.Client[v1.ForwardRequest, v1.ForwardResponse]
+	detokenize    *connect.Client[v1.DetokenizeRequest, v1.DetokenizeResponse]
+	delete        *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
+	updateCard    *connect.Client[v1.UpdateCardRequest, v1.UpdateCardResponse]
+	describeToken *connect.Client[v1.DescribeTokenRequest, v1.DescribeTokenResponse]
 }
 
 // Tokenize calls payorch.vault.v1.TokenVaultService.Tokenize.
@@ -163,6 +176,15 @@ func (c *tokenVaultServiceClient) UpdateCard(ctx context.Context, req *v1.Update
 	return nil, err
 }
 
+// DescribeToken calls payorch.vault.v1.TokenVaultService.DescribeToken.
+func (c *tokenVaultServiceClient) DescribeToken(ctx context.Context, req *v1.DescribeTokenRequest) (*v1.DescribeTokenResponse, error) {
+	response, err := c.describeToken.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // TokenVaultServiceHandler is an implementation of the payorch.vault.v1.TokenVaultService service.
 type TokenVaultServiceHandler interface {
 	// Tokenize stores a PAN and returns a platform token plus non-sensitive card facts.
@@ -176,6 +198,9 @@ type TokenVaultServiceHandler interface {
 	Delete(context.Context, *v1.DeleteRequest) (*v1.DeleteResponse, error)
 	// UpdateCard applies an account updater change to a stored card.
 	UpdateCard(context.Context, *v1.UpdateCardRequest) (*v1.UpdateCardResponse, error)
+	// DescribeToken returns the non-sensitive facts of a stored card (brand, BIN, last four,
+	// issuing country, funding, expiry, fingerprint), for routing and risk. Never the PAN.
+	DescribeToken(context.Context, *v1.DescribeTokenRequest) (*v1.DescribeTokenResponse, error)
 }
 
 // NewTokenVaultServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -215,6 +240,12 @@ func NewTokenVaultServiceHandler(svc TokenVaultServiceHandler, opts ...connect.H
 		connect.WithSchema(tokenVaultServiceMethods.ByName("UpdateCard")),
 		connect.WithHandlerOptions(opts...),
 	)
+	tokenVaultServiceDescribeTokenHandler := connect.NewUnaryHandlerSimple(
+		TokenVaultServiceDescribeTokenProcedure,
+		svc.DescribeToken,
+		connect.WithSchema(tokenVaultServiceMethods.ByName("DescribeToken")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/payorch.vault.v1.TokenVaultService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case TokenVaultServiceTokenizeProcedure:
@@ -227,6 +258,8 @@ func NewTokenVaultServiceHandler(svc TokenVaultServiceHandler, opts ...connect.H
 			tokenVaultServiceDeleteHandler.ServeHTTP(w, r)
 		case TokenVaultServiceUpdateCardProcedure:
 			tokenVaultServiceUpdateCardHandler.ServeHTTP(w, r)
+		case TokenVaultServiceDescribeTokenProcedure:
+			tokenVaultServiceDescribeTokenHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -254,4 +287,8 @@ func (UnimplementedTokenVaultServiceHandler) Delete(context.Context, *v1.DeleteR
 
 func (UnimplementedTokenVaultServiceHandler) UpdateCard(context.Context, *v1.UpdateCardRequest) (*v1.UpdateCardResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("payorch.vault.v1.TokenVaultService.UpdateCard is not implemented"))
+}
+
+func (UnimplementedTokenVaultServiceHandler) DescribeToken(context.Context, *v1.DescribeTokenRequest) (*v1.DescribeTokenResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("payorch.vault.v1.TokenVaultService.DescribeToken is not implemented"))
 }

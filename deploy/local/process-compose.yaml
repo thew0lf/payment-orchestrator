@@ -48,7 +48,7 @@ processes:
     working_dir: ${ROOT}/services/connector-gateway/go
     command: go run ./cmd/connector-gateway
     env_file: ${ROOT}/deploy/local/.env
-    environment: ["PORT=50063", "SIM_LATENCY_SCALE=1"]
+    environment: ["PORT=50063", "SIM_LATENCY_SCALE=1", "VAULT_URL=http://127.0.0.1:50061"]
     readiness_probe:
       exec: { command: "curl -sf -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:50063/grpc.health.v1.Health/Check" }
       initial_delay_seconds: 3

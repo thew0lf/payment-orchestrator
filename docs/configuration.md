@@ -15,6 +15,7 @@ secret values.
 | `SIM_WEBHOOK_KEY` | required | Hex, at least 32 bytes; derives each credential's webhook signing secret |
 | `SIM_LATENCY_SCALE` | `1` | Multiplies each simulated processor's latency; `0` in tests |
 | `PAYOUT_SIM_PROVIDER_ID` | `prov_sim` | Provider id of the `payout.v1` simulator served on the same port |
+| `VAULT_URL` | empty | The token vault, for example `http://token-vault:50061`; `DescribePaymentMethod` reads card facts from it as `connector-gateway`. Empty answers `DescribePaymentMethod` with FAILED_PRECONDITION, and the core then stores a payment method without card facts |
 
 ### Router (Go)
 
@@ -46,7 +47,8 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `VAULT_ADDR` | Listen address, default `0.0.0.0:50061` |
 | `VAULT_KEK` | `version:base64key` list, 32-byte keys, last is current. Locally a generated key |
 | `VAULT_FINGERPRINT_KEY` | Base64 key for card fingerprints, so the same card matches across tokens without decryption |
-| `VAULT_TOKENIZE_CALLERS`, `VAULT_FORWARD_CALLERS`, `VAULT_DETOKENIZE_CALLERS`, `VAULT_MANAGE_CALLERS` | Comma lists of caller ids allowed per operation; Detokenize is empty by default |
+| `VAULT_TOKENIZE_CALLERS`, `VAULT_FORWARD_CALLERS`, `VAULT_DETOKENIZE_CALLERS`, `VAULT_MANAGE_CALLERS`, `VAULT_DESCRIBE_CALLERS` | Comma lists of caller ids allowed per operation; Detokenize is empty by default; DescribeToken defaults to `connector-gateway` |
+| `VAULT_BIN_TABLE` | Path of a CSV of `prefix,country,funding` rows; the longest matching prefix gives a card's issuing country and funding. Empty: those facts are empty |
 | `VAULT_FORWARD_HOSTS` | `processor=host1\|host2;processor2=host` allow list for Forward |
 
 ### Risk scoring (Python)

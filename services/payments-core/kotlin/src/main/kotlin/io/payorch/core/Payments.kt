@@ -100,9 +100,36 @@ class Payments(
         return ApiResult(201, view(if (workflow != null) workflow.charge(p) else charge(p, method)))
     }
 
+    /**
+     * Card facts for a vault token, read through the connector gateway (the core never calls the
+     * vault). Null when the gateway has no vault configured; a token the vault does not hold for
+     * this tenant, or a closed card, is refused.
+     */
+    fun cardFacts(tenant: String, token: String): Common.CardFacts? {
+        val res = try {
+            down.connector(2_000).describePaymentMethod(Connector.DescribePaymentMethodRequest.newBuilder().setContext(context(tenant)).setToken(token).build())
+        } catch (e: StatusRuntimeException) {
+            when (e.status.code) {
+                Status.Code.FAILED_PRECONDITION -> return null.also { log.info("no token vault behind the connector gateway; {} stored without card facts", token.take(6)) }
+                Status.Code.NOT_FOUND, Status.Code.INVALID_ARGUMENT ->
+                    throw ProblemException(400, "invalid-argument", "credentialRef is not a vault token of this tenant", extra = mapOf("errors" to listOf(mapOf("field" to "credentialRef"))))
+                else -> throw ProblemException(503, "vault-unavailable", "Card facts could not be read; retry with the same requestId")
+            }
+        }
+        if (res.disabled) {
+            throw ProblemException(400, "invalid-argument", "The card behind this token was closed", extra = mapOf("errors" to listOf(mapOf("field" to "credentialRef"))))
+        }
+        return res.paymentMethod.card
+    }
+
     private fun card(method: MethodRow): Common.PaymentMethodRef {
         val card = Common.CardFacts.newBuilder()
         method.fingerprint?.let { card.setFingerprint(it) }
+        method.brand?.let { b -> Common.CardBrand.entries.firstOrNull { it.name == "CARD_BRAND_" + b.uppercase() }?.let { card.setBrand(it) } }
+        method.bin?.let { card.setBin(it) }
+        method.last4?.let { card.setLast4(it) }
+        method.issuerCountry?.let { card.setIssuerCountry(it) }
+        method.funding?.let { card.setFunding(it) }
         return Common.PaymentMethodRef.newBuilder().setType(Common.PaymentMethodType.PAYMENT_METHOD_TYPE_CARD).setToken(method.credentialRef).setCard(card).build()
     }
 

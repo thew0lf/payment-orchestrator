@@ -5,13 +5,15 @@
 //! | `VAULT_ADDR` | Listen address, default `0.0.0.0:50061` |
 //! | `VAULT_KEK` | Comma list of `version:base64key` (32-byte keys). Last is current. Local only; production uses KMS or HSM. |
 //! | `VAULT_FINGERPRINT_KEY` | Base64 key for card fingerprints |
-//! | `VAULT_TOKENIZE_CALLERS`, `VAULT_FORWARD_CALLERS`, `VAULT_DETOKENIZE_CALLERS`, `VAULT_MANAGE_CALLERS` | Comma lists of caller ids |
+//! | `VAULT_TOKENIZE_CALLERS`, `VAULT_FORWARD_CALLERS`, `VAULT_DETOKENIZE_CALLERS`, `VAULT_MANAGE_CALLERS`, `VAULT_DESCRIBE_CALLERS` | Comma lists of caller ids |
+//! | `VAULT_BIN_TABLE` | Path of a CSV of `prefix,country,funding` rows; empty means no issuing country or funding facts |
 //! | `VAULT_FORWARD_HOSTS` | `processor=host1|host2;processor2=host` |
 
 use std::collections::{HashMap, HashSet};
 
 use base64::Engine;
 
+use crate::bins::BinTable;
 use crate::service::AccessPolicy;
 
 pub struct Config {
@@ -19,6 +21,7 @@ pub struct Config {
     pub kek: Vec<(String, [u8; 32])>,
     pub fingerprint_key: Vec<u8>,
     pub policy: AccessPolicy,
+    pub bins: BinTable,
 }
 
 fn set(var: &str, default: &str) -> HashSet<String> {
@@ -76,7 +79,18 @@ impl Config {
                     .map_err(|_| "VAULT_FINGERPRINT_KEY is required")?,
             )
             .map_err(|e| e.to_string())?;
+        let bins = match std::env::var("VAULT_BIN_TABLE")
+            .unwrap_or_default()
+            .as_str()
+        {
+            "" => BinTable::default(),
+            path => BinTable::parse(
+                &std::fs::read_to_string(path).map_err(|e| format!("VAULT_BIN_TABLE: {e}"))?,
+            )
+            .map_err(|e| format!("VAULT_BIN_TABLE: {e}"))?,
+        };
         Ok(Self {
+            bins,
             addr: std::env::var("VAULT_ADDR").unwrap_or_else(|_| "0.0.0.0:50061".into()),
             kek,
             fingerprint_key,
@@ -85,6 +99,7 @@ impl Config {
                 forward: set("VAULT_FORWARD_CALLERS", "connector-gateway"),
                 detokenize: set("VAULT_DETOKENIZE_CALLERS", ""),
                 manage: set("VAULT_MANAGE_CALLERS", "connector-gateway"),
+                describe: set("VAULT_DESCRIBE_CALLERS", "connector-gateway"),
                 forward_hosts: parse_hosts(
                     &std::env::var("VAULT_FORWARD_HOSTS").unwrap_or_default(),
                 ),

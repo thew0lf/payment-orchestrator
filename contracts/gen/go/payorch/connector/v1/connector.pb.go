@@ -2554,6 +2554,116 @@ func (x *DecryptWalletTokenResponse) GetDecline() *v1.Decline {
 	return nil
 }
 
+// DescribePaymentMethodRequest names a vault token.
+type DescribePaymentMethodRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Request context; the tenant owns the token.
+	Context *v1.RequestContext `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	// Platform vault token.
+	Token         string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DescribePaymentMethodRequest) Reset() {
+	*x = DescribePaymentMethodRequest{}
+	mi := &file_payorch_connector_v1_connector_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DescribePaymentMethodRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DescribePaymentMethodRequest) ProtoMessage() {}
+
+func (x *DescribePaymentMethodRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_payorch_connector_v1_connector_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DescribePaymentMethodRequest.ProtoReflect.Descriptor instead.
+func (*DescribePaymentMethodRequest) Descriptor() ([]byte, []int) {
+	return file_payorch_connector_v1_connector_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *DescribePaymentMethodRequest) GetContext() *v1.RequestContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+func (x *DescribePaymentMethodRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+// DescribePaymentMethodResponse carries the token's card facts.
+type DescribePaymentMethodResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The token with its card facts.
+	PaymentMethod *v1.PaymentMethodRef `protobuf:"bytes,1,opt,name=payment_method,json=paymentMethod,proto3" json:"payment_method,omitempty"`
+	// True when the card was closed by the account updater.
+	Disabled      bool `protobuf:"varint,2,opt,name=disabled,proto3" json:"disabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DescribePaymentMethodResponse) Reset() {
+	*x = DescribePaymentMethodResponse{}
+	mi := &file_payorch_connector_v1_connector_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DescribePaymentMethodResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DescribePaymentMethodResponse) ProtoMessage() {}
+
+func (x *DescribePaymentMethodResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_payorch_connector_v1_connector_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DescribePaymentMethodResponse.ProtoReflect.Descriptor instead.
+func (*DescribePaymentMethodResponse) Descriptor() ([]byte, []int) {
+	return file_payorch_connector_v1_connector_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *DescribePaymentMethodResponse) GetPaymentMethod() *v1.PaymentMethodRef {
+	if x != nil {
+		return x.PaymentMethod
+	}
+	return nil
+}
+
+func (x *DescribePaymentMethodResponse) GetDisabled() bool {
+	if x != nil {
+		return x.Disabled
+	}
+	return false
+}
+
 // LineItem is one line of Level 3 data.
 type Level2Level3_LineItem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2573,7 +2683,7 @@ type Level2Level3_LineItem struct {
 
 func (x *Level2Level3_LineItem) Reset() {
 	*x = Level2Level3_LineItem{}
-	mi := &file_payorch_connector_v1_connector_proto_msgTypes[25]
+	mi := &file_payorch_connector_v1_connector_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2585,7 +2695,7 @@ func (x *Level2Level3_LineItem) String() string {
 func (*Level2Level3_LineItem) ProtoMessage() {}
 
 func (x *Level2Level3_LineItem) ProtoReflect() protoreflect.Message {
-	mi := &file_payorch_connector_v1_connector_proto_msgTypes[25]
+	mi := &file_payorch_connector_v1_connector_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2868,7 +2978,13 @@ const file_payorch_connector_v1_connector_proto_rawDesc = "" +
 	"\aoutcome\x18\x01 \x01(\x0e2\x1d.payorch.connector.v1.OutcomeR\aoutcome\x12J\n" +
 	"\x0epayment_method\x18\x02 \x01(\v2#.payorch.common.v1.PaymentMethodRefR\rpaymentMethod\x12%\n" +
 	"\x0ecryptogram_ref\x18\x03 \x01(\tR\rcryptogramRef\x124\n" +
-	"\adecline\x18\x04 \x01(\v2\x1a.payorch.common.v1.DeclineR\adecline*\x95\x01\n" +
+	"\adecline\x18\x04 \x01(\v2\x1a.payorch.common.v1.DeclineR\adecline\"q\n" +
+	"\x1cDescribePaymentMethodRequest\x12;\n" +
+	"\acontext\x18\x01 \x01(\v2!.payorch.common.v1.RequestContextR\acontext\x12\x14\n" +
+	"\x05token\x18\x02 \x01(\tR\x05token\"\x87\x01\n" +
+	"\x1dDescribePaymentMethodResponse\x12J\n" +
+	"\x0epayment_method\x18\x01 \x01(\v2#.payorch.common.v1.PaymentMethodRefR\rpaymentMethod\x12\x1a\n" +
+	"\bdisabled\x18\x02 \x01(\bR\bdisabled*\x95\x01\n" +
 	"\aOutcome\x12\x17\n" +
 	"\x13OUTCOME_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10OUTCOME_APPROVED\x10\x01\x12\x14\n" +
@@ -2881,7 +2997,7 @@ const file_payorch_connector_v1_connector_proto_rawDesc = "" +
 	"\x19WALLET_PROVIDER_APPLE_PAY\x10\x01\x12\x1e\n" +
 	"\x1aWALLET_PROVIDER_GOOGLE_PAY\x10\x02\x12\x1e\n" +
 	"\x1aWALLET_PROVIDER_AMAZON_PAY\x10\x03\x12\x1a\n" +
-	"\x16WALLET_PROVIDER_PAYPAL\x10\x042\xe8\a\n" +
+	"\x16WALLET_PROVIDER_PAYPAL\x10\x042\xeb\b\n" +
 	"\x19ProcessorConnectorService\x12Y\n" +
 	"\bDescribe\x12%.payorch.connector.v1.DescribeRequest\x1a&.payorch.connector.v1.DescribeResponse\x12\\\n" +
 	"\tAuthorize\x12&.payorch.connector.v1.AuthorizeRequest\x1a'.payorch.connector.v1.AuthorizeResponse\x12V\n" +
@@ -2892,7 +3008,8 @@ const file_payorch_connector_v1_connector_proto_rawDesc = "" +
 	"\bTokenize\x12%.payorch.connector.v1.TokenizeRequest\x1a&.payorch.connector.v1.TokenizeResponse\x12h\n" +
 	"\rVerifyWebhook\x12*.payorch.connector.v1.VerifyWebhookRequest\x1a+.payorch.connector.v1.VerifyWebhookResponse\x12z\n" +
 	"\x13CreateWalletSession\x120.payorch.connector.v1.CreateWalletSessionRequest\x1a1.payorch.connector.v1.CreateWalletSessionResponse\x12w\n" +
-	"\x12DecryptWalletToken\x12/.payorch.connector.v1.DecryptWalletTokenRequest\x1a0.payorch.connector.v1.DecryptWalletTokenResponseb\x06proto3"
+	"\x12DecryptWalletToken\x12/.payorch.connector.v1.DecryptWalletTokenRequest\x1a0.payorch.connector.v1.DecryptWalletTokenResponse\x12\x80\x01\n" +
+	"\x15DescribePaymentMethod\x122.payorch.connector.v1.DescribePaymentMethodRequest\x1a3.payorch.connector.v1.DescribePaymentMethodResponseb\x06proto3"
 
 var (
 	file_payorch_connector_v1_connector_proto_rawDescOnce sync.Once
@@ -2907,7 +3024,7 @@ func file_payorch_connector_v1_connector_proto_rawDescGZIP() []byte {
 }
 
 var file_payorch_connector_v1_connector_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_payorch_connector_v1_connector_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_payorch_connector_v1_connector_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_payorch_connector_v1_connector_proto_goTypes = []any{
 	(Outcome)(0),                           // 0: payorch.connector.v1.Outcome
 	(WalletProvider)(0),                    // 1: payorch.connector.v1.WalletProvider
@@ -2941,115 +3058,121 @@ var file_payorch_connector_v1_connector_proto_goTypes = []any{
 	(*CreateWalletSessionResponse)(nil),    // 29: payorch.connector.v1.CreateWalletSessionResponse
 	(*DecryptWalletTokenRequest)(nil),      // 30: payorch.connector.v1.DecryptWalletTokenRequest
 	(*DecryptWalletTokenResponse)(nil),     // 31: payorch.connector.v1.DecryptWalletTokenResponse
-	(*Level2Level3_LineItem)(nil),          // 32: payorch.connector.v1.Level2Level3.LineItem
-	nil,                                    // 33: payorch.connector.v1.AuthorizeRequest.ProcessorMetadataEntry
-	nil,                                    // 34: payorch.connector.v1.VerifyWebhookRequest.HeadersEntry
-	(v1.PaymentMethodType)(0),              // 35: payorch.common.v1.PaymentMethodType
-	(v1.CardBrand)(0),                      // 36: payorch.common.v1.CardBrand
-	(*v1.Money)(nil),                       // 37: payorch.common.v1.Money
-	(*v1.RequestContext)(nil),              // 38: payorch.common.v1.RequestContext
-	(*v1.PaymentMethodRef)(nil),            // 39: payorch.common.v1.PaymentMethodRef
-	(*v1.Decline)(nil),                     // 40: payorch.common.v1.Decline
-	(*timestamppb.Timestamp)(nil),          // 41: google.protobuf.Timestamp
-	(v1.TokenScope)(0),                     // 42: payorch.common.v1.TokenScope
+	(*DescribePaymentMethodRequest)(nil),   // 32: payorch.connector.v1.DescribePaymentMethodRequest
+	(*DescribePaymentMethodResponse)(nil),  // 33: payorch.connector.v1.DescribePaymentMethodResponse
+	(*Level2Level3_LineItem)(nil),          // 34: payorch.connector.v1.Level2Level3.LineItem
+	nil,                                    // 35: payorch.connector.v1.AuthorizeRequest.ProcessorMetadataEntry
+	nil,                                    // 36: payorch.connector.v1.VerifyWebhookRequest.HeadersEntry
+	(v1.PaymentMethodType)(0),              // 37: payorch.common.v1.PaymentMethodType
+	(v1.CardBrand)(0),                      // 38: payorch.common.v1.CardBrand
+	(*v1.Money)(nil),                       // 39: payorch.common.v1.Money
+	(*v1.RequestContext)(nil),              // 40: payorch.common.v1.RequestContext
+	(*v1.PaymentMethodRef)(nil),            // 41: payorch.common.v1.PaymentMethodRef
+	(*v1.Decline)(nil),                     // 42: payorch.common.v1.Decline
+	(*timestamppb.Timestamp)(nil),          // 43: google.protobuf.Timestamp
+	(v1.TokenScope)(0),                     // 44: payorch.common.v1.TokenScope
 }
 var file_payorch_connector_v1_connector_proto_depIdxs = []int32{
-	35, // 0: payorch.connector.v1.Capabilities.methods:type_name -> payorch.common.v1.PaymentMethodType
-	36, // 1: payorch.connector.v1.Capabilities.card_brands:type_name -> payorch.common.v1.CardBrand
+	37, // 0: payorch.connector.v1.Capabilities.methods:type_name -> payorch.common.v1.PaymentMethodType
+	38, // 1: payorch.connector.v1.Capabilities.card_brands:type_name -> payorch.common.v1.CardBrand
 	1,  // 2: payorch.connector.v1.Capabilities.wallets:type_name -> payorch.connector.v1.WalletProvider
 	7,  // 3: payorch.connector.v1.DescribeResponse.capabilities:type_name -> payorch.connector.v1.Capabilities
 	2,  // 4: payorch.connector.v1.CredentialOnFile.initiator:type_name -> payorch.connector.v1.CredentialOnFile.Initiator
 	3,  // 5: payorch.connector.v1.CredentialOnFile.reason:type_name -> payorch.connector.v1.CredentialOnFile.MitReason
-	37, // 6: payorch.connector.v1.Level2Level3.tax:type_name -> payorch.common.v1.Money
-	32, // 7: payorch.connector.v1.Level2Level3.line_items:type_name -> payorch.connector.v1.Level2Level3.LineItem
-	38, // 8: payorch.connector.v1.AuthorizeRequest.context:type_name -> payorch.common.v1.RequestContext
+	39, // 6: payorch.connector.v1.Level2Level3.tax:type_name -> payorch.common.v1.Money
+	34, // 7: payorch.connector.v1.Level2Level3.line_items:type_name -> payorch.connector.v1.Level2Level3.LineItem
+	40, // 8: payorch.connector.v1.AuthorizeRequest.context:type_name -> payorch.common.v1.RequestContext
 	8,  // 9: payorch.connector.v1.AuthorizeRequest.merchant_account:type_name -> payorch.connector.v1.MerchantAccountRef
-	39, // 10: payorch.connector.v1.AuthorizeRequest.payment_method:type_name -> payorch.common.v1.PaymentMethodRef
-	37, // 11: payorch.connector.v1.AuthorizeRequest.amount:type_name -> payorch.common.v1.Money
+	41, // 10: payorch.connector.v1.AuthorizeRequest.payment_method:type_name -> payorch.common.v1.PaymentMethodRef
+	39, // 11: payorch.connector.v1.AuthorizeRequest.amount:type_name -> payorch.common.v1.Money
 	11, // 12: payorch.connector.v1.AuthorizeRequest.credential_on_file:type_name -> payorch.connector.v1.CredentialOnFile
 	12, // 13: payorch.connector.v1.AuthorizeRequest.level2_level3:type_name -> payorch.connector.v1.Level2Level3
-	37, // 14: payorch.connector.v1.AuthorizeRequest.surcharge:type_name -> payorch.common.v1.Money
-	33, // 15: payorch.connector.v1.AuthorizeRequest.processor_metadata:type_name -> payorch.connector.v1.AuthorizeRequest.ProcessorMetadataEntry
+	39, // 14: payorch.connector.v1.AuthorizeRequest.surcharge:type_name -> payorch.common.v1.Money
+	35, // 15: payorch.connector.v1.AuthorizeRequest.processor_metadata:type_name -> payorch.connector.v1.AuthorizeRequest.ProcessorMetadataEntry
 	0,  // 16: payorch.connector.v1.AuthorizeResponse.outcome:type_name -> payorch.connector.v1.Outcome
-	40, // 17: payorch.connector.v1.AuthorizeResponse.decline:type_name -> payorch.common.v1.Decline
+	42, // 17: payorch.connector.v1.AuthorizeResponse.decline:type_name -> payorch.common.v1.Decline
 	15, // 18: payorch.connector.v1.AuthorizeResponse.action:type_name -> payorch.connector.v1.CustomerAction
-	41, // 19: payorch.connector.v1.AuthorizeResponse.processed_at:type_name -> google.protobuf.Timestamp
+	43, // 19: payorch.connector.v1.AuthorizeResponse.processed_at:type_name -> google.protobuf.Timestamp
 	4,  // 20: payorch.connector.v1.CustomerAction.kind:type_name -> payorch.connector.v1.CustomerAction.Kind
-	38, // 21: payorch.connector.v1.CaptureRequest.context:type_name -> payorch.common.v1.RequestContext
+	40, // 21: payorch.connector.v1.CaptureRequest.context:type_name -> payorch.common.v1.RequestContext
 	8,  // 22: payorch.connector.v1.CaptureRequest.merchant_account:type_name -> payorch.connector.v1.MerchantAccountRef
-	37, // 23: payorch.connector.v1.CaptureRequest.amount:type_name -> payorch.common.v1.Money
+	39, // 23: payorch.connector.v1.CaptureRequest.amount:type_name -> payorch.common.v1.Money
 	0,  // 24: payorch.connector.v1.CaptureResponse.outcome:type_name -> payorch.connector.v1.Outcome
-	40, // 25: payorch.connector.v1.CaptureResponse.decline:type_name -> payorch.common.v1.Decline
-	41, // 26: payorch.connector.v1.CaptureResponse.processed_at:type_name -> google.protobuf.Timestamp
-	38, // 27: payorch.connector.v1.VoidRequest.context:type_name -> payorch.common.v1.RequestContext
+	42, // 25: payorch.connector.v1.CaptureResponse.decline:type_name -> payorch.common.v1.Decline
+	43, // 26: payorch.connector.v1.CaptureResponse.processed_at:type_name -> google.protobuf.Timestamp
+	40, // 27: payorch.connector.v1.VoidRequest.context:type_name -> payorch.common.v1.RequestContext
 	8,  // 28: payorch.connector.v1.VoidRequest.merchant_account:type_name -> payorch.connector.v1.MerchantAccountRef
 	0,  // 29: payorch.connector.v1.VoidResponse.outcome:type_name -> payorch.connector.v1.Outcome
-	40, // 30: payorch.connector.v1.VoidResponse.decline:type_name -> payorch.common.v1.Decline
-	41, // 31: payorch.connector.v1.VoidResponse.processed_at:type_name -> google.protobuf.Timestamp
-	38, // 32: payorch.connector.v1.RefundRequest.context:type_name -> payorch.common.v1.RequestContext
+	42, // 30: payorch.connector.v1.VoidResponse.decline:type_name -> payorch.common.v1.Decline
+	43, // 31: payorch.connector.v1.VoidResponse.processed_at:type_name -> google.protobuf.Timestamp
+	40, // 32: payorch.connector.v1.RefundRequest.context:type_name -> payorch.common.v1.RequestContext
 	8,  // 33: payorch.connector.v1.RefundRequest.merchant_account:type_name -> payorch.connector.v1.MerchantAccountRef
-	37, // 34: payorch.connector.v1.RefundRequest.amount:type_name -> payorch.common.v1.Money
+	39, // 34: payorch.connector.v1.RefundRequest.amount:type_name -> payorch.common.v1.Money
 	0,  // 35: payorch.connector.v1.RefundResponse.outcome:type_name -> payorch.connector.v1.Outcome
-	40, // 36: payorch.connector.v1.RefundResponse.decline:type_name -> payorch.common.v1.Decline
-	41, // 37: payorch.connector.v1.RefundResponse.processed_at:type_name -> google.protobuf.Timestamp
-	38, // 38: payorch.connector.v1.GetStatusRequest.context:type_name -> payorch.common.v1.RequestContext
+	42, // 36: payorch.connector.v1.RefundResponse.decline:type_name -> payorch.common.v1.Decline
+	43, // 37: payorch.connector.v1.RefundResponse.processed_at:type_name -> google.protobuf.Timestamp
+	40, // 38: payorch.connector.v1.GetStatusRequest.context:type_name -> payorch.common.v1.RequestContext
 	8,  // 39: payorch.connector.v1.GetStatusRequest.merchant_account:type_name -> payorch.connector.v1.MerchantAccountRef
 	5,  // 40: payorch.connector.v1.GetStatusResponse.state:type_name -> payorch.connector.v1.GetStatusResponse.ProcessorState
-	37, // 41: payorch.connector.v1.GetStatusResponse.authorized:type_name -> payorch.common.v1.Money
-	37, // 42: payorch.connector.v1.GetStatusResponse.captured:type_name -> payorch.common.v1.Money
-	37, // 43: payorch.connector.v1.GetStatusResponse.refunded:type_name -> payorch.common.v1.Money
-	40, // 44: payorch.connector.v1.GetStatusResponse.decline:type_name -> payorch.common.v1.Decline
-	41, // 45: payorch.connector.v1.GetStatusResponse.updated_at:type_name -> google.protobuf.Timestamp
-	38, // 46: payorch.connector.v1.TokenizeRequest.context:type_name -> payorch.common.v1.RequestContext
+	39, // 41: payorch.connector.v1.GetStatusResponse.authorized:type_name -> payorch.common.v1.Money
+	39, // 42: payorch.connector.v1.GetStatusResponse.captured:type_name -> payorch.common.v1.Money
+	39, // 43: payorch.connector.v1.GetStatusResponse.refunded:type_name -> payorch.common.v1.Money
+	42, // 44: payorch.connector.v1.GetStatusResponse.decline:type_name -> payorch.common.v1.Decline
+	43, // 45: payorch.connector.v1.GetStatusResponse.updated_at:type_name -> google.protobuf.Timestamp
+	40, // 46: payorch.connector.v1.TokenizeRequest.context:type_name -> payorch.common.v1.RequestContext
 	8,  // 47: payorch.connector.v1.TokenizeRequest.merchant_account:type_name -> payorch.connector.v1.MerchantAccountRef
-	42, // 48: payorch.connector.v1.TokenizeRequest.source_scope:type_name -> payorch.common.v1.TokenScope
+	44, // 48: payorch.connector.v1.TokenizeRequest.source_scope:type_name -> payorch.common.v1.TokenScope
 	0,  // 49: payorch.connector.v1.TokenizeResponse.outcome:type_name -> payorch.connector.v1.Outcome
-	39, // 50: payorch.connector.v1.TokenizeResponse.payment_method:type_name -> payorch.common.v1.PaymentMethodRef
-	40, // 51: payorch.connector.v1.TokenizeResponse.decline:type_name -> payorch.common.v1.Decline
-	34, // 52: payorch.connector.v1.VerifyWebhookRequest.headers:type_name -> payorch.connector.v1.VerifyWebhookRequest.HeadersEntry
+	41, // 50: payorch.connector.v1.TokenizeResponse.payment_method:type_name -> payorch.common.v1.PaymentMethodRef
+	42, // 51: payorch.connector.v1.TokenizeResponse.decline:type_name -> payorch.common.v1.Decline
+	36, // 52: payorch.connector.v1.VerifyWebhookRequest.headers:type_name -> payorch.connector.v1.VerifyWebhookRequest.HeadersEntry
 	6,  // 53: payorch.connector.v1.VerifyWebhookResponse.kind:type_name -> payorch.connector.v1.VerifyWebhookResponse.WebhookKind
 	23, // 54: payorch.connector.v1.VerifyWebhookResponse.status:type_name -> payorch.connector.v1.GetStatusResponse
-	41, // 55: payorch.connector.v1.VerifyWebhookResponse.occurred_at:type_name -> google.protobuf.Timestamp
-	38, // 56: payorch.connector.v1.CreateWalletSessionRequest.context:type_name -> payorch.common.v1.RequestContext
+	43, // 55: payorch.connector.v1.VerifyWebhookResponse.occurred_at:type_name -> google.protobuf.Timestamp
+	40, // 56: payorch.connector.v1.CreateWalletSessionRequest.context:type_name -> payorch.common.v1.RequestContext
 	8,  // 57: payorch.connector.v1.CreateWalletSessionRequest.merchant_account:type_name -> payorch.connector.v1.MerchantAccountRef
 	1,  // 58: payorch.connector.v1.CreateWalletSessionRequest.provider:type_name -> payorch.connector.v1.WalletProvider
-	37, // 59: payorch.connector.v1.CreateWalletSessionRequest.amount:type_name -> payorch.common.v1.Money
+	39, // 59: payorch.connector.v1.CreateWalletSessionRequest.amount:type_name -> payorch.common.v1.Money
 	0,  // 60: payorch.connector.v1.CreateWalletSessionResponse.outcome:type_name -> payorch.connector.v1.Outcome
-	41, // 61: payorch.connector.v1.CreateWalletSessionResponse.expires_at:type_name -> google.protobuf.Timestamp
-	40, // 62: payorch.connector.v1.CreateWalletSessionResponse.decline:type_name -> payorch.common.v1.Decline
-	38, // 63: payorch.connector.v1.DecryptWalletTokenRequest.context:type_name -> payorch.common.v1.RequestContext
+	43, // 61: payorch.connector.v1.CreateWalletSessionResponse.expires_at:type_name -> google.protobuf.Timestamp
+	42, // 62: payorch.connector.v1.CreateWalletSessionResponse.decline:type_name -> payorch.common.v1.Decline
+	40, // 63: payorch.connector.v1.DecryptWalletTokenRequest.context:type_name -> payorch.common.v1.RequestContext
 	8,  // 64: payorch.connector.v1.DecryptWalletTokenRequest.merchant_account:type_name -> payorch.connector.v1.MerchantAccountRef
 	1,  // 65: payorch.connector.v1.DecryptWalletTokenRequest.provider:type_name -> payorch.connector.v1.WalletProvider
 	0,  // 66: payorch.connector.v1.DecryptWalletTokenResponse.outcome:type_name -> payorch.connector.v1.Outcome
-	39, // 67: payorch.connector.v1.DecryptWalletTokenResponse.payment_method:type_name -> payorch.common.v1.PaymentMethodRef
-	40, // 68: payorch.connector.v1.DecryptWalletTokenResponse.decline:type_name -> payorch.common.v1.Decline
-	37, // 69: payorch.connector.v1.Level2Level3.LineItem.unit_cost:type_name -> payorch.common.v1.Money
-	37, // 70: payorch.connector.v1.Level2Level3.LineItem.total:type_name -> payorch.common.v1.Money
-	9,  // 71: payorch.connector.v1.ProcessorConnectorService.Describe:input_type -> payorch.connector.v1.DescribeRequest
-	13, // 72: payorch.connector.v1.ProcessorConnectorService.Authorize:input_type -> payorch.connector.v1.AuthorizeRequest
-	16, // 73: payorch.connector.v1.ProcessorConnectorService.Capture:input_type -> payorch.connector.v1.CaptureRequest
-	18, // 74: payorch.connector.v1.ProcessorConnectorService.Void:input_type -> payorch.connector.v1.VoidRequest
-	20, // 75: payorch.connector.v1.ProcessorConnectorService.Refund:input_type -> payorch.connector.v1.RefundRequest
-	22, // 76: payorch.connector.v1.ProcessorConnectorService.GetStatus:input_type -> payorch.connector.v1.GetStatusRequest
-	24, // 77: payorch.connector.v1.ProcessorConnectorService.Tokenize:input_type -> payorch.connector.v1.TokenizeRequest
-	26, // 78: payorch.connector.v1.ProcessorConnectorService.VerifyWebhook:input_type -> payorch.connector.v1.VerifyWebhookRequest
-	28, // 79: payorch.connector.v1.ProcessorConnectorService.CreateWalletSession:input_type -> payorch.connector.v1.CreateWalletSessionRequest
-	30, // 80: payorch.connector.v1.ProcessorConnectorService.DecryptWalletToken:input_type -> payorch.connector.v1.DecryptWalletTokenRequest
-	10, // 81: payorch.connector.v1.ProcessorConnectorService.Describe:output_type -> payorch.connector.v1.DescribeResponse
-	14, // 82: payorch.connector.v1.ProcessorConnectorService.Authorize:output_type -> payorch.connector.v1.AuthorizeResponse
-	17, // 83: payorch.connector.v1.ProcessorConnectorService.Capture:output_type -> payorch.connector.v1.CaptureResponse
-	19, // 84: payorch.connector.v1.ProcessorConnectorService.Void:output_type -> payorch.connector.v1.VoidResponse
-	21, // 85: payorch.connector.v1.ProcessorConnectorService.Refund:output_type -> payorch.connector.v1.RefundResponse
-	23, // 86: payorch.connector.v1.ProcessorConnectorService.GetStatus:output_type -> payorch.connector.v1.GetStatusResponse
-	25, // 87: payorch.connector.v1.ProcessorConnectorService.Tokenize:output_type -> payorch.connector.v1.TokenizeResponse
-	27, // 88: payorch.connector.v1.ProcessorConnectorService.VerifyWebhook:output_type -> payorch.connector.v1.VerifyWebhookResponse
-	29, // 89: payorch.connector.v1.ProcessorConnectorService.CreateWalletSession:output_type -> payorch.connector.v1.CreateWalletSessionResponse
-	31, // 90: payorch.connector.v1.ProcessorConnectorService.DecryptWalletToken:output_type -> payorch.connector.v1.DecryptWalletTokenResponse
-	81, // [81:91] is the sub-list for method output_type
-	71, // [71:81] is the sub-list for method input_type
-	71, // [71:71] is the sub-list for extension type_name
-	71, // [71:71] is the sub-list for extension extendee
-	0,  // [0:71] is the sub-list for field type_name
+	41, // 67: payorch.connector.v1.DecryptWalletTokenResponse.payment_method:type_name -> payorch.common.v1.PaymentMethodRef
+	42, // 68: payorch.connector.v1.DecryptWalletTokenResponse.decline:type_name -> payorch.common.v1.Decline
+	40, // 69: payorch.connector.v1.DescribePaymentMethodRequest.context:type_name -> payorch.common.v1.RequestContext
+	41, // 70: payorch.connector.v1.DescribePaymentMethodResponse.payment_method:type_name -> payorch.common.v1.PaymentMethodRef
+	39, // 71: payorch.connector.v1.Level2Level3.LineItem.unit_cost:type_name -> payorch.common.v1.Money
+	39, // 72: payorch.connector.v1.Level2Level3.LineItem.total:type_name -> payorch.common.v1.Money
+	9,  // 73: payorch.connector.v1.ProcessorConnectorService.Describe:input_type -> payorch.connector.v1.DescribeRequest
+	13, // 74: payorch.connector.v1.ProcessorConnectorService.Authorize:input_type -> payorch.connector.v1.AuthorizeRequest
+	16, // 75: payorch.connector.v1.ProcessorConnectorService.Capture:input_type -> payorch.connector.v1.CaptureRequest
+	18, // 76: payorch.connector.v1.ProcessorConnectorService.Void:input_type -> payorch.connector.v1.VoidRequest
+	20, // 77: payorch.connector.v1.ProcessorConnectorService.Refund:input_type -> payorch.connector.v1.RefundRequest
+	22, // 78: payorch.connector.v1.ProcessorConnectorService.GetStatus:input_type -> payorch.connector.v1.GetStatusRequest
+	24, // 79: payorch.connector.v1.ProcessorConnectorService.Tokenize:input_type -> payorch.connector.v1.TokenizeRequest
+	26, // 80: payorch.connector.v1.ProcessorConnectorService.VerifyWebhook:input_type -> payorch.connector.v1.VerifyWebhookRequest
+	28, // 81: payorch.connector.v1.ProcessorConnectorService.CreateWalletSession:input_type -> payorch.connector.v1.CreateWalletSessionRequest
+	30, // 82: payorch.connector.v1.ProcessorConnectorService.DecryptWalletToken:input_type -> payorch.connector.v1.DecryptWalletTokenRequest
+	32, // 83: payorch.connector.v1.ProcessorConnectorService.DescribePaymentMethod:input_type -> payorch.connector.v1.DescribePaymentMethodRequest
+	10, // 84: payorch.connector.v1.ProcessorConnectorService.Describe:output_type -> payorch.connector.v1.DescribeResponse
+	14, // 85: payorch.connector.v1.ProcessorConnectorService.Authorize:output_type -> payorch.connector.v1.AuthorizeResponse
+	17, // 86: payorch.connector.v1.ProcessorConnectorService.Capture:output_type -> payorch.connector.v1.CaptureResponse
+	19, // 87: payorch.connector.v1.ProcessorConnectorService.Void:output_type -> payorch.connector.v1.VoidResponse
+	21, // 88: payorch.connector.v1.ProcessorConnectorService.Refund:output_type -> payorch.connector.v1.RefundResponse
+	23, // 89: payorch.connector.v1.ProcessorConnectorService.GetStatus:output_type -> payorch.connector.v1.GetStatusResponse
+	25, // 90: payorch.connector.v1.ProcessorConnectorService.Tokenize:output_type -> payorch.connector.v1.TokenizeResponse
+	27, // 91: payorch.connector.v1.ProcessorConnectorService.VerifyWebhook:output_type -> payorch.connector.v1.VerifyWebhookResponse
+	29, // 92: payorch.connector.v1.ProcessorConnectorService.CreateWalletSession:output_type -> payorch.connector.v1.CreateWalletSessionResponse
+	31, // 93: payorch.connector.v1.ProcessorConnectorService.DecryptWalletToken:output_type -> payorch.connector.v1.DecryptWalletTokenResponse
+	33, // 94: payorch.connector.v1.ProcessorConnectorService.DescribePaymentMethod:output_type -> payorch.connector.v1.DescribePaymentMethodResponse
+	84, // [84:95] is the sub-list for method output_type
+	73, // [73:84] is the sub-list for method input_type
+	73, // [73:73] is the sub-list for extension type_name
+	73, // [73:73] is the sub-list for extension extendee
+	0,  // [0:73] is the sub-list for field type_name
 }
 
 func init() { file_payorch_connector_v1_connector_proto_init() }
@@ -3063,7 +3186,7 @@ func file_payorch_connector_v1_connector_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_payorch_connector_v1_connector_proto_rawDesc), len(file_payorch_connector_v1_connector_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   28,
+			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
