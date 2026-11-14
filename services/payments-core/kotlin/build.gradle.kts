@@ -79,5 +79,9 @@ protobuf {
 
 tasks.test {
     useJUnitPlatform()
-    testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    // A test that hangs fails with its thread dump instead of holding the build.
+    systemProperty("junit.jupiter.execution.timeout.default", "3m")
+    systemProperty("junit.jupiter.execution.timeout.thread.mode.default", "SEPARATE_THREAD")
+    timeout.set(java.time.Duration.ofMinutes(20))
+    testLogging { events("started", "failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
