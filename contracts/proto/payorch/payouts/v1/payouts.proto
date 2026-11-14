@@ -1,0 +1,216 @@
+syntax = "proto3";
+
+package payorch.payouts.v1;
+
+import "payorch/common/v1/common.proto";
+import "payorch/payout/v1/payout.proto";
+
+// PayoutsService is the payout gateway's internal API. The payments core calls it for the public
+// payee and payout endpoints, with the tenant and idempotency key in the request context. The
+// gateway owns payees, destinations, payouts and batches; providers sit behind it (payout.v1).
+service PayoutsService {
+  // CreatePayee registers an individual or business payee.
+  rpc CreatePayee(CreatePayeeRequest) returns (CreatePayeeResponse);
+  // GetPayee returns a payee with its destinations.
+  rpc GetPayee(GetPayeeRequest) returns (GetPayeeResponse);
+  // AddDestination adds a tokenized destination; account numbers never reach this API.
+  rpc AddDestination(AddDestinationRequest) returns (AddDestinationResponse);
+  // SchedulePayout checks remittance and places the payout in the batch for its next cutoff.
+  rpc SchedulePayout(SchedulePayoutRequest) returns (SchedulePayoutResponse);
+  // GetPayout returns one payout.
+  rpc GetPayout(GetPayoutRequest) returns (GetPayoutResponse);
+  // CancelPayout cancels a payout whose batch has not been released.
+  rpc CancelPayout(CancelPayoutRequest) returns (CancelPayoutResponse);
+}
+
+// Speed is what the tenant asks for; the gateway maps it to a rail.
+enum Speed {
+  // Not set.
+  SPEED_UNSPECIFIED = 0;
+  // Next-day ACH.
+  SPEED_STANDARD = 1;
+  // Same-day ACH.
+  SPEED_SAME_DAY = 2;
+  // RTP or FedNow to a bank account, push to card for a card.
+  SPEED_INSTANT = 3;
+}
+
+// DestinationKind is where the money lands.
+enum DestinationKind {
+  // Not set.
+  DESTINATION_KIND_UNSPECIFIED = 0;
+  // A bank account held by the provider as a token.
+  DESTINATION_KIND_BANK_ACCOUNT = 1;
+  // A debit card held by the provider as a token.
+  DESTINATION_KIND_CARD = 2;
+}
+
+// Payee is someone the tenant pays.
+message Payee {
+  // Payee id.
+  string id = 1;
+  // Individual or business.
+  payorch.payout.v1.PayeeKind kind = 2;
+  // Name shown on remittance advice.
+  string display_name = 3;
+  // ISO 3166-1 alpha-2 country.
+  string country = 4;
+  // Tenant's own id for the payee.
+  string external_id = 5;
+  // active or blocked.
+  string status = 6;
+  // Destinations, default first.
+  repeated Destination destinations = 7;
+}
+
+// Destination is a tokenized place to send money.
+message Destination {
+  // Destination id.
+  string id = 1;
+  // Bank account or card.
+  DestinationKind kind = 2;
+  // ISO 4217 currency.
+  string currency = 3;
+  // Last four digits, for display.
+  string last4 = 4;
+  // active or disabled.
+  string status = 5;
+}
+
+// Payout is one payment to a payee.
+message Payout {
+  // Payout id.
+  string id = 1;
+  // Payee id.
+  string payee_id = 2;
+  // Destination id.
+  string destination_id = 3;
+  // Amount.
+  payorch.common.v1.Money amount = 4;
+  // Requested speed.
+  Speed speed = 5;
+  // Rail chosen for the speed and destination.
+  payorch.common.v1.Rail rail = 6;
+  // Provider id.
+  string provider_id = 7;
+  // scheduled, batched, submitted, in_transit, paid, returned, failed or canceled.
+  string state = 8;
+  // Batch id.
+  string batch_id = 9;
+  // Effective (settlement) date of the batch, RFC 3339 date.
+  string effective_date = 10;
+  // PPD, CCD or CTX for ACH payouts.
+  string sec_code = 11;
+  // ACH return code when returned.
+  string return_code = 12;
+  // Remittance as given.
+  payorch.payout.v1.Remittance remittance = 13;
+}
+
+// CreatePayeeRequest creates a payee.
+message CreatePayeeRequest {
+  // Tenant and idempotency key.
+  payorch.common.v1.RequestContext context = 1;
+  // Individual or business.
+  payorch.payout.v1.PayeeKind kind = 2;
+  // Name shown on remittance advice.
+  string display_name = 3;
+  // ISO 3166-1 alpha-2 country.
+  string country = 4;
+  // Tenant's own id for the payee.
+  string external_id = 5;
+}
+
+// CreatePayeeResponse returns the payee.
+message CreatePayeeResponse {
+  // The payee.
+  Payee payee = 1;
+}
+
+// GetPayeeRequest names a payee.
+message GetPayeeRequest {
+  // Tenant scope.
+  payorch.common.v1.RequestContext context = 1;
+  // Payee id.
+  string payee_id = 2;
+}
+
+// GetPayeeResponse returns the payee.
+message GetPayeeResponse {
+  // The payee.
+  Payee payee = 1;
+}
+
+// AddDestinationRequest adds a destination from a provider token.
+message AddDestinationRequest {
+  // Tenant and idempotency key.
+  payorch.common.v1.RequestContext context = 1;
+  // Payee id.
+  string payee_id = 2;
+  // Bank account or card.
+  DestinationKind kind = 3;
+  // Provider token for the account or card. Never an account number.
+  string destination_token = 4;
+  // ISO 4217 currency.
+  string currency = 5;
+  // Last four digits, for display.
+  string last4 = 6;
+  // Make this the payee's default destination.
+  bool set_default = 7;
+}
+
+// AddDestinationResponse returns the destination.
+message AddDestinationResponse {
+  // The destination.
+  Destination destination = 1;
+}
+
+// SchedulePayoutRequest schedules a payout.
+message SchedulePayoutRequest {
+  // Tenant and idempotency key; the same key returns the same payout.
+  payorch.common.v1.RequestContext context = 1;
+  // Payee id.
+  string payee_id = 2;
+  // Destination id; the payee's default when empty.
+  string destination_id = 3;
+  // Amount.
+  payorch.common.v1.Money amount = 4;
+  // Speed.
+  Speed speed = 5;
+  // Remittance for business payees.
+  payorch.payout.v1.Remittance remittance = 6;
+}
+
+// SchedulePayoutResponse returns the payout.
+message SchedulePayoutResponse {
+  // The payout.
+  Payout payout = 1;
+}
+
+// GetPayoutRequest names a payout.
+message GetPayoutRequest {
+  // Tenant scope.
+  payorch.common.v1.RequestContext context = 1;
+  // Payout id.
+  string payout_id = 2;
+}
+
+// GetPayoutResponse returns the payout.
+message GetPayoutResponse {
+  // The payout.
+  Payout payout = 1;
+}
+
+// CancelPayoutRequest cancels a payout.
+message CancelPayoutRequest {
+  // Tenant scope.
+  payorch.common.v1.RequestContext context = 1;
+  // Payout id.
+  string payout_id = 2;
+}
+
+// CancelPayoutResponse returns the canceled payout.
+message CancelPayoutResponse {
+  // The payout.
+  Payout payout = 1;
+}

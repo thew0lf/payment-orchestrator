@@ -37,7 +37,13 @@ class PayoutGatewayApplication {
         BankingCalendar(CutoffTable.load(loader.getResource(cutoffs).getContentAsString(Charsets.UTF_8)))
 
     @Bean
-    fun grpcServer(calendar: BankingCalendar, @Value("\${payorch.grpc-port:50064}") port: Int): GrpcServer = GrpcServer(port, BankingCalendarGrpc(calendar))
+    fun payees(db: JdbcClient) = PayeesRepo(db)
+
+    @Bean
+    fun grpcServer(
+        calendar: BankingCalendar, store: JdbcPayoutStore, payees: PayeesRepo, batches: Batches,
+        @Value("\${payorch.grpc-port:50064}") port: Int,
+    ): GrpcServer = GrpcServer(port, BankingCalendarGrpc(calendar), PayoutsGrpc(store, payees, batches, DEFAULT_PROVIDERS))
 }
 
 /** The gRPC listener, with the standard health service. mTLS terminates at the mesh. */
@@ -85,6 +91,9 @@ class SimulatedProvider : Provider {
     override fun create(p: Payout, idempotencyKey: String, effectiveDate: java.time.LocalDate): String =
         "simpo_" + java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(idempotencyKey.toByteArray())).take(24)
 }
+
+/** Rail to provider id. The simulated provider serves every rail until provider adapters are configured. */
+val DEFAULT_PROVIDERS = listOf("ACH_STANDARD", "ACH_SAME_DAY", "RTP", "FEDNOW", "PUSH_TO_CARD").associateWith { "prov_sim" }
 
 private val ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
 private val random = java.security.SecureRandom()
