@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use token_vault::config::Config;
-use token_vault::crypto::LocalKeyProvider;
+use token_vault::crypto::{KeyProvider, LocalKeyProvider};
 use token_vault::forward::ReqwestSender;
+use token_vault::kms::{AwsKms, KmsKeyProvider};
 use token_vault::pb::vault::token_vault_service_server::TokenVaultServiceServer;
 use token_vault::service::Vault;
 use token_vault::store::MemoryStore;
@@ -20,9 +21,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr = cfg.addr.parse()?;
     // The in-memory store is for laptops and tests; it is per process and lost on restart, so the
     // Helm values run a single replica until the PostgreSQL store lands (backlog D5).
+    let local = (!cfg.kek.is_empty()).then(|| LocalKeyProvider::new(cfg.kek));
+    let keys: Arc<dyn KeyProvider> = match (cfg.kms_key_id, local) {
+        (Some(id), local) => Arc::new(KmsKeyProvider::new(
+            Arc::new(AwsKms::from_env().await),
+            id,
+            local,
+        )),
+        (None, Some(local)) => Arc::new(local),
+        (None, None) => unreachable!("config requires a key"),
+    };
     let vault = Vault {
         store: Arc::new(MemoryStore::default()),
-        keys: Arc::new(LocalKeyProvider::new(cfg.kek)),
+        keys,
         http: Arc::new(ReqwestSender::new()),
         fingerprint_key: Zeroizing::new(cfg.fingerprint_key),
         policy: cfg.policy,

@@ -3,7 +3,8 @@
 //! | Variable | Meaning |
 //! |---|---|
 //! | `VAULT_ADDR` | Listen address, default `0.0.0.0:50061` |
-//! | `VAULT_KEK` | Comma list of `version:base64key` (32-byte keys). Last is current. Local only; production uses KMS or HSM. |
+//! | `VAULT_KMS_KEY_ID` | KMS key ARN or alias; when set, new data keys are wrapped by KMS with the pod's role |
+//! | `VAULT_KEK` | Comma list of `version:base64key` (32-byte keys). Last is current. Required without `VAULT_KMS_KEY_ID`; with it, opens records wrapped before the move to KMS |
 //! | `VAULT_FINGERPRINT_KEY` | Base64 key for card fingerprints |
 //! | `VAULT_TOKENIZE_CALLERS`, `VAULT_FORWARD_CALLERS`, `VAULT_DETOKENIZE_CALLERS`, `VAULT_MANAGE_CALLERS`, `VAULT_DESCRIBE_CALLERS` | Comma lists of caller ids |
 //! | `VAULT_BIN_TABLE` | Path of a CSV of `prefix,country,funding` rows; empty means no issuing country or funding facts |
@@ -19,6 +20,7 @@ use crate::service::AccessPolicy;
 pub struct Config {
     pub addr: String,
     pub kek: Vec<(String, [u8; 32])>,
+    pub kms_key_id: Option<String>,
     pub fingerprint_key: Vec<u8>,
     pub policy: AccessPolicy,
     pub bins: BinTable,
@@ -69,9 +71,12 @@ pub fn parse_hosts(spec: &str) -> HashMap<String, Vec<String>> {
 
 impl Config {
     pub fn from_env() -> Result<Self, String> {
-        let kek = parse_kek(&std::env::var("VAULT_KEK").map_err(|_| "VAULT_KEK is required")?)?;
-        if kek.is_empty() {
-            return Err("VAULT_KEK has no keys".into());
+        let kms_key_id = std::env::var("VAULT_KMS_KEY_ID")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
+        let kek = parse_kek(&std::env::var("VAULT_KEK").unwrap_or_default())?;
+        if kek.is_empty() && kms_key_id.is_none() {
+            return Err("VAULT_KEK or VAULT_KMS_KEY_ID is required".into());
         }
         let fingerprint_key = base64::engine::general_purpose::STANDARD
             .decode(
@@ -91,6 +96,7 @@ impl Config {
         };
         Ok(Self {
             bins,
+            kms_key_id,
             addr: std::env::var("VAULT_ADDR").unwrap_or_else(|_| "0.0.0.0:50061".into()),
             kek,
             fingerprint_key,

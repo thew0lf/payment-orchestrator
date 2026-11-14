@@ -145,3 +145,100 @@ output "vault_security_group_id" {
 output "processor_secret_arns" {
   value = { for k, v in aws_secretsmanager_secret.processor : k => v.arn }
 }
+
+# --------------------------------------------------------------------------- vault KEK in KMS
+
+variable "cluster_name" {
+  type        = string
+  description = "EKS cluster whose token-vault service account gets the vault role through Pod Identity."
+}
+
+variable "namespace" {
+  type    = string
+  default = "payorch"
+}
+
+data "aws_caller_identity" "this" {}
+data "aws_partition" "this" {}
+
+data "aws_iam_policy_document" "vault_assume" {
+  statement {
+    actions = ["sts:AssumeRole", "sts:TagSession"]
+    principals {
+      type        = "Service"
+      identifiers = ["pods.eks.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "vault" {
+  name               = "${var.name}-token-vault"
+  assume_role_policy = data.aws_iam_policy_document.vault_assume.json
+  tags               = merge(var.tags, var.ctrl.access_control, var.ctrl.key_management)
+}
+
+resource "aws_eks_pod_identity_association" "vault" {
+  cluster_name    = var.cluster_name
+  namespace       = var.namespace
+  service_account = "token-vault"
+  role_arn        = aws_iam_role.vault.arn
+  tags            = merge(var.tags, var.ctrl.access_control)
+}
+
+# The account administers the key but cannot use it: only the vault role may encrypt or decrypt,
+# and only with the vault_token encryption context, so a wrapped data key opens for its own record.
+data "aws_iam_policy_document" "vault_kek" {
+  #checkov:skip=CKV_AWS_111:Key administration only; "*" in a key policy means this key.
+  #checkov:skip=CKV_AWS_356:"*" in a key policy means this key.
+  #checkov:skip=CKV_AWS_109:Account-root administration statement required so the key never becomes unmanageable; it excludes encrypt and decrypt.
+  statement {
+    sid = "AccountAdministersWithoutUse"
+    actions = [
+      "kms:Create*", "kms:Describe*", "kms:Enable*", "kms:List*", "kms:Put*", "kms:Update*", "kms:Revoke*",
+      "kms:Disable*", "kms:Get*", "kms:Delete*", "kms:TagResource", "kms:UntagResource",
+      "kms:ScheduleKeyDeletion", "kms:CancelKeyDeletion", "kms:RotateKeyOnDemand",
+    ]
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:${data.aws_partition.this.partition}:iam::${data.aws_caller_identity.this.account_id}:root"]
+    }
+  }
+  statement {
+    sid       = "VaultWrapsDataKeys"
+    actions   = ["kms:Encrypt", "kms:Decrypt"]
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = [aws_iam_role.vault.arn]
+    }
+    condition {
+      test     = "Null"
+      variable = "kms:EncryptionContext:vault_token"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_kms_key" "vault_kek" {
+  description             = "${var.name} token vault key-encryption key"
+  enable_key_rotation     = true
+  rotation_period_in_days = 365
+  deletion_window_in_days = 30
+  policy                  = data.aws_iam_policy_document.vault_kek.json
+  tags                    = merge(var.tags, var.ctrl.key_management, var.ctrl.encryption_at_rest, { "data-class" = "pci" })
+}
+
+resource "aws_kms_alias" "vault_kek" {
+  name          = "alias/${var.name}-vault-kek"
+  target_key_id = aws_kms_key.vault_kek.key_id
+}
+
+output "vault_kek_alias" {
+  value       = aws_kms_alias.vault_kek.name
+  description = "VAULT_KMS_KEY_ID for the token vault."
+}
+
+output "vault_role_arn" {
+  value = aws_iam_role.vault.arn
+}

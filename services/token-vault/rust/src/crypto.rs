@@ -2,7 +2,7 @@
 //!
 //! Every stored card gets its own random 256-bit data key. The card is sealed with AES-256-GCM under
 //! that data key, and the data key is sealed under the key-encryption key (KEK) held by a
-//! [`KeyProvider`]. In production the provider is a KMS or HSM and the KEK never leaves it; in local
+//! [`KeyProvider`]. In production the provider is AWS KMS and the KEK never leaves it; in local
 //! runs it is a key from the environment. Rotating the KEK re-wraps data keys without touching cards.
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
@@ -21,14 +21,21 @@ pub struct Sealed {
     pub ciphertext: Vec<u8>,
 }
 
-/// Wraps and unwraps data keys. Implemented by KMS or HSM clients in production.
+/// Wraps and unwraps data keys: [`crate::kms::KmsKeyProvider`] in production, [`LocalKeyProvider`]
+/// on laptops and in tests.
+#[async_trait::async_trait]
 pub trait KeyProvider: Send + Sync {
     /// Identifier of the key version used for new wraps; stored beside each record.
     fn current_version(&self) -> String;
     /// Seals a data key under the KEK version `version`.
-    fn wrap(&self, version: &str, data_key: &[u8; 32], aad: &[u8]) -> Result<Sealed, VaultError>;
+    async fn wrap(
+        &self,
+        version: &str,
+        data_key: &[u8; 32],
+        aad: &[u8],
+    ) -> Result<Sealed, VaultError>;
     /// Opens a data key sealed under `version`.
-    fn unwrap(
+    async fn unwrap(
         &self,
         version: &str,
         sealed: &Sealed,
@@ -63,16 +70,22 @@ impl LocalKeyProvider {
     }
 }
 
+#[async_trait::async_trait]
 impl KeyProvider for LocalKeyProvider {
     fn current_version(&self) -> String {
         self.keys.last().expect("non-empty").0.clone()
     }
 
-    fn wrap(&self, version: &str, data_key: &[u8; 32], aad: &[u8]) -> Result<Sealed, VaultError> {
+    async fn wrap(
+        &self,
+        version: &str,
+        data_key: &[u8; 32],
+        aad: &[u8],
+    ) -> Result<Sealed, VaultError> {
         seal(self.key(version)?, data_key, aad)
     }
 
-    fn unwrap(
+    async fn unwrap(
         &self,
         version: &str,
         sealed: &Sealed,
@@ -221,13 +234,13 @@ mod tests {
         assert!(!a.contains("4111"));
     }
 
-    #[test]
-    fn key_rotation_keeps_old_versions_readable() {
+    #[tokio::test]
+    async fn key_rotation_keeps_old_versions_readable() {
         let p = LocalKeyProvider::new(vec![("v1".into(), [1u8; 32]), ("v2".into(), [2u8; 32])]);
         assert_eq!(p.current_version(), "v2");
         let dk = new_data_key();
-        let wrapped_v1 = p.wrap("v1", &dk, b"t").unwrap();
-        assert_eq!(*p.unwrap("v1", &wrapped_v1, b"t").unwrap(), *dk);
-        assert!(p.unwrap("v2", &wrapped_v1, b"t").is_err());
+        let wrapped_v1 = p.wrap("v1", &dk, b"t").await.unwrap();
+        assert_eq!(*p.unwrap("v1", &wrapped_v1, b"t").await.unwrap(), *dk);
+        assert!(p.unwrap("v2", &wrapped_v1, b"t").await.is_err());
     }
 }

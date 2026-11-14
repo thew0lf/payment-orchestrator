@@ -79,12 +79,12 @@
 <section class="pb">
   <div class="eyebrow">SECTION 05</div>
   <h2>The vault</h2>
-  <p>Implemented in <code>services/token-vault/rust</code>, with the contract in <code>contracts/proto/payorch/vault/v1</code>. Storage and key wrapping sit behind traits: this repository ships an in-memory store and an environment key provider for laptops and tests; production uses PostgreSQL in the PCI subnets and KMS (backlog D3 and D5).</p>
+  <p>Implemented in <code>services/token-vault/rust</code>, with the contract in <code>contracts/proto/payorch/vault/v1</code>. Storage and key wrapping sit behind traits. Key wrapping uses AWS KMS when <code>VAULT_KMS_KEY_ID</code> is set: each data key is encrypted by the vault KEK with the token as encryption context, through the vault's Pod Identity role, which the key policy alone allows to encrypt and decrypt. Laptops and tests use a key from the environment. The store is in memory (backlog D5).</p>
   <table>
     <thead><tr><th style="width:26%">Mechanism</th><th>How</th></tr></thead>
     <tbody>
       <tr><td class="lab">Envelope encryption</td><td>A fresh 256-bit data key per card; the card sealed with AES-256-GCM under it; the data key sealed under a versioned key-encryption key. The token is the additional authenticated data, so a ciphertext moved to another record fails to open</td></tr>
-      <tr><td class="lab">Rotation</td><td>A new KEK version wraps new data keys immediately while older versions stay readable (tested). Re-wrapping old data keys under the new version is a resumable background job (backlog D6). Card ciphertext is never re-encrypted, so rotation is cheap</td></tr>
+      <tr><td class="lab">Rotation</td><td>A new KEK version wraps new data keys immediately while older versions stay readable (tested). With KMS, AWS keeps every backing key version, so automatic rotation needs no re-wrap; records wrapped by an environment key still open while that key is configured. Card ciphertext is never re-encrypted, so rotation is cheap</td></tr>
       <tr><td class="lab">Fingerprints</td><td>HMAC-SHA256 of the card number under a separate key. The same card matches across tokens and tenants' duplicate checks work, but the fingerprint reveals nothing without the key</td></tr>
       <tr><td class="lab">Validation</td><td>Luhn and length checks at Tokenize; brand from the number's prefix; last four and BIN kept as facts beside the token</td></tr>
       <tr><td class="lab">Forward</td><td>The connector sends a request template with <code>{{pan}}</code>, <code>{{exp_month}}</code> and <code>{{exp_year}}</code> placeholders and a processor id. The vault checks the destination host against that processor's allow list, fills the template in a zeroized buffer, sends it over TLS and returns the processor's response. A template with a CVV placeholder is rejected</td></tr>

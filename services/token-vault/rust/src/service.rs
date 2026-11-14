@@ -125,7 +125,7 @@ fn card_plaintext(pan: &str, month: i32, year: i32) -> Zeroizing<Vec<u8>> {
 }
 
 impl Vault {
-    fn seal_record(
+    async fn seal_record(
         &self,
         token: &str,
         tenant_id: &str,
@@ -141,7 +141,10 @@ impl Vault {
             token.as_bytes(),
         )?;
         let version = self.keys.current_version();
-        let wrapped_key = self.keys.wrap(&version, &data_key, token.as_bytes())?;
+        let wrapped_key = self
+            .keys
+            .wrap(&version, &data_key, token.as_bytes())
+            .await?;
         Ok(CardRecord {
             token: token.to_string(),
             tenant_id: tenant_id.to_string(),
@@ -161,10 +164,14 @@ impl Vault {
     }
 
     /// Opens a record. The returned values are zeroized on drop.
-    fn open_record(&self, r: &CardRecord) -> Result<(Zeroizing<String>, i32, i32), VaultError> {
+    async fn open_record(
+        &self,
+        r: &CardRecord,
+    ) -> Result<(Zeroizing<String>, i32, i32), VaultError> {
         let data_key = self
             .keys
-            .unwrap(&r.key_version, &r.wrapped_key, r.token.as_bytes())?;
+            .unwrap(&r.key_version, &r.wrapped_key, r.token.as_bytes())
+            .await?;
         let plain = Zeroizing::new(crypto::open(&data_key, &r.sealed_card, r.token.as_bytes())?);
         let text =
             std::str::from_utf8(&plain).map_err(|_| VaultError::Crypto("corrupt record".into()))?;
@@ -222,14 +229,16 @@ impl TokenVaultService for Vault {
                 }
             }
             let token = format!("vt_{}", ulid::Ulid::new().to_string().to_lowercase());
-            let record = self.seal_record(
-                &token,
-                &tenant_id,
-                &req.customer_id,
-                &pan,
-                req.exp_month,
-                req.exp_year,
-            )?;
+            let record = self
+                .seal_record(
+                    &token,
+                    &tenant_id,
+                    &req.customer_id,
+                    &pan,
+                    req.exp_month,
+                    req.exp_year,
+                )
+                .await?;
             let response = TokenizeResponse {
                 payment_method: Some(method_ref(&self.bins, &record)),
                 created_at: Some(now()),
@@ -274,7 +283,7 @@ impl TokenVaultService for Vault {
             if record.disabled {
                 return Err(VaultError::InvalidRequest("token is disabled".into()));
             }
-            let (pan, month, year) = self.open_record(&record)?;
+            let (pan, month, year) = self.open_record(&record).await?;
             let body = Zeroizing::new(forward::render(&req.body_template, &pan, month, year)?);
             let timeout = Duration::from_millis(if req.timeout_ms > 0 {
                 req.timeout_ms as u64
@@ -325,7 +334,7 @@ impl TokenVaultService for Vault {
             }
             let tenant_id = tenant(&req.context)?;
             let record = self.store.get(&tenant_id, &req.token).await?;
-            let (pan, month, year) = self.open_record(&record)?;
+            let (pan, month, year) = self.open_record(&record).await?;
             Ok(DetokenizeResponse {
                 pan: pan.to_string(),
                 exp_month: month,
@@ -379,7 +388,7 @@ impl TokenVaultService for Vault {
                 self.store.put(record).await?;
                 return Ok(response);
             }
-            let (old_pan, old_month, old_year) = self.open_record(&record)?;
+            let (old_pan, old_month, old_year) = self.open_record(&record).await?;
             let pan = if req.new_pan.is_empty() {
                 old_pan.to_string()
             } else {
@@ -400,14 +409,16 @@ impl TokenVaultService for Vault {
             }
             validate_expiry(month, year)?;
             // The token stays the same, so subscriptions keep working; the record is re-sealed with a new data key.
-            let updated = self.seal_record(
-                &record.token,
-                &tenant_id,
-                &record.customer_id,
-                &pan,
-                month,
-                year,
-            )?;
+            let updated = self
+                .seal_record(
+                    &record.token,
+                    &tenant_id,
+                    &record.customer_id,
+                    &pan,
+                    month,
+                    year,
+                )
+                .await?;
             let response = UpdateCardResponse {
                 payment_method: Some(method_ref(&self.bins, &updated)),
                 disabled: false,

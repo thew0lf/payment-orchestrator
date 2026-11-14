@@ -10,6 +10,7 @@ pub mod config;
 pub mod crypto;
 pub mod error;
 pub mod forward;
+pub mod kms;
 pub mod service;
 pub mod store;
 

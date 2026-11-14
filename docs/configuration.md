@@ -45,7 +45,8 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | Variable | Meaning |
 |---|---|
 | `VAULT_ADDR` | Listen address, default `0.0.0.0:50061` |
-| `VAULT_KEK` | `version:base64key` list, 32-byte keys, last is current. Locally a generated key |
+| `VAULT_KMS_KEY_ID` | KMS key ARN or alias of the KEK (Terraform output `vault_kek_alias`); when set, each data key is wrapped by KMS with the token as encryption context, using the pod's role. Empty: `VAULT_KEK` wraps |
+| `VAULT_KEK` | `version:base64key` list, 32-byte keys, last is current. Locally a generated key. Required without `VAULT_KMS_KEY_ID`; with it, opens records wrapped by these keys before the move to KMS |
 | `VAULT_FINGERPRINT_KEY` | Base64 key for card fingerprints, so the same card matches across tokens without decryption |
 | `VAULT_TOKENIZE_CALLERS`, `VAULT_FORWARD_CALLERS`, `VAULT_DETOKENIZE_CALLERS`, `VAULT_MANAGE_CALLERS`, `VAULT_DESCRIBE_CALLERS` | Comma lists of caller ids allowed per operation; Detokenize is empty by default; DescribeToken defaults to `connector-gateway` |
 | `VAULT_BIN_TABLE` | Path of a CSV of `prefix,country,funding` rows; the longest matching prefix gives a card's issuing country and funding. Empty: those facts are empty |

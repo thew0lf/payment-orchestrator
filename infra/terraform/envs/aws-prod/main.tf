@@ -201,6 +201,7 @@ module "pci_zone" {
   pci_subnet_ids  = module.network.subnet_ids["pci"]
   processor_ids   = var.processor_ids
   enable_cloudhsm = var.enable_cloudhsm
+  cluster_name    = module.eks.cluster_name
   ctrl            = local.ctrl
   kms_key_arns    = module.kms.key_arns
 }

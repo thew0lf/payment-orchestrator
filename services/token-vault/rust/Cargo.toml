@@ -29,6 +29,8 @@ thiserror = "2"
 ulid = "1"
 url = "2"
 async-trait = "0.1"
+aws-config = { version = "1", features = ["behavior-version-latest"] }
+aws-sdk-kms = "1"
 
 [build-dependencies]
 tonic-build = "0.12"
