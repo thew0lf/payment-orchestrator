@@ -443,6 +443,15 @@
       "partition_key": "aggregate_id"
     },
     {
+      "type": "routing.weight_proposed",
+      "aggregate": "routing",
+      "schema_version": 1,
+      "schema": "routing/routing.weight_proposed.v1.json",
+      "description": "A routing config version proposed after a ratio crossed a threshold; effective after two approvals.",
+      "topic": "payorch.routing.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
       "type": "rule.fired",
       "aggregate": "rule",
       "schema_version": 1,

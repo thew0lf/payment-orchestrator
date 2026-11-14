@@ -126,7 +126,7 @@ See `../design/fraud-and-ai.md` and ADR 14.
 | J3 | Score explanations | DONE | Top contributions returned with every score and shown on the payment |
 | J4 | Streaming detectors | DONE | Card testing, enumeration, refund abuse and payout to a new destination as shadow-first detectors on the event stream, emitting `rule.fired` (`risk_scoring.detectors`) |
 | J4b | Account takeover detector | TODO | New device plus changed email or address, then a high-value charge; needs session and profile-change events in the catalog |
-| J5 | Dispute and fraud ratio monitoring | IN PROGRESS | Ratios per tenant and merchant account against network program thresholds; alerts and routing weight shifts. Done: rolling 30-day dispute ratio per merchant account with an early-warning alert. Left: fraud ratios and routing weight shifts |
+| J5 | Dispute and fraud ratio monitoring | DONE | Monthly dispute and fraud amount ratios per merchant account against configured early-warning and excessive thresholds (`rules/ratio-thresholds.yaml`); a `merchant_account.chargeback_ratio` event per account; a `routing.weight_proposed` event per affected routing config that halves (early warning) or removes (excessive) the account's weight and gives it to healthy accounts in the same config; two approvals required; a breaching account never gains weight |
 | J6 | Case management | TODO | Reviews and alerts become cases; analyst decisions become labels |
 | J7 | Champion and challenger models | TODO | Challenger scores in shadow on live traffic; two-person promotion; drift alerts |
 

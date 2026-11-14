@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/routing/routing.weight_proposed.v1.json",
+  "title": "routing.weight_proposed",
+  "description": "A routing config version proposed because a merchant account's dispute or fraud ratio crossed a threshold. It takes effect only after two people approve it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "proposal_id",
+    "config_name",
+    "from_version",
+    "merchant_account_id",
+    "reason",
+    "weights_before",
+    "weights_after"
+  ],
+  "properties": {
+    "proposal_id": {
+      "type": "string"
+    },
+    "config_name": {
+      "type": "string"
+    },
+    "from_version": {
+      "type": "integer"
+    },
+    "merchant_account_id": {
+      "type": "string",
+      "description": "The account whose ratio crossed the threshold."
+    },
+    "reason": {
+      "enum": [
+        "dispute_ratio_early_warning",
+        "dispute_ratio_excessive",
+        "fraud_ratio_early_warning",
+        "fraud_ratio_excessive"
+      ]
+    },
+    "ratio": {
+      "type": "number"
+    },
+    "threshold": {
+      "type": "number"
+    },
+    "weights_before": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "weights_after": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "approvals_required": {
+      "type": "integer",
+      "minimum": 2
+    }
+  }
+}
