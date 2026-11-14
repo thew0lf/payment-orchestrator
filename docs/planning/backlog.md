@@ -69,9 +69,10 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | ID | Ticket | Status | Acceptance criteria |
 |---|---|---|---|
 | E1 | Banking calendar service | DONE | `calendar.v1` in the payout gateway: Federal Reserve holidays as rules for any year, Saturday and Sunday observance included; cutoffs per rail that a provider can only tighten; settlement, clearing and arrival dates; ACH return windows by SEC code |
-| E2 | Payees and remittance | TODO | CCD+ with one invoice, CTX with many; validated before batching |
-| E3 | Payout batches | TODO | Batch to a cutoff, release, settle, partial returns |
-| E4 | ACH debits and returns | TODO | Return codes normalized; R-code driven retries; NOC updates the payee |
+| E2 | Payees and remittance | DONE | Individuals paid as PPD without addenda; businesses as CCD, CCD+ (one RMR segment in one 80-character record) or CTX (X12 820 in up to 9,999 records); lines must net to the payout and carry no delimiters; checked before a payout joins a batch |
+| E3 | Payout batches | DONE | Batched per tenant, provider, rail and cutoff from the calendar; release submits each payout with the key batch/payout so a second release pays nothing twice; a late batch rolls to the next window and payees are told; settlement and per-payout returns |
+| E4 | ACH debits and returns | DONE | Return codes normalized; R01 and R09 presented again at most twice within 180 days of settlement; unauthorized, stop and account returns block the method; notifications of change record the fields the next entry must use |
+| E5 | Payout persistence and API | TODO | PostgreSQL store for payees, payouts and batches with an outbox; the payout API in the core; provider adapters over `payout.v1`; release on a schedule at each cutoff |
 
 ## Epic F: Operator console
 
