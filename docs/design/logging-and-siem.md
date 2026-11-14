@@ -67,7 +67,7 @@ restores the control, records the gap and its cause, and assesses what went unre
 | Automated review (PCI 10.4.1.1; SOC 2 CC7.2, CC7.3; ISO A.8.16) | Security Hub with AWS foundational and PCI DSS standards; high and critical findings routed to on-call | Yes |
 | Detections as code | Sigma rules in `infra/detections` over OCSF and audit records, each with replay cases that must fire and must stay quiet, run in CI | Yes |
 | Platform detections | Card testing, enumeration and payout fraud from the fraud design feed the same alert groups | J4 |
-| Daily human review | On-call reviews open findings and alerts each day; reviews recorded | Process |
+| Daily human review | On-call reviews open findings and alerts each day and records it at `/v1/security/reviews`; the list shows days without a review; incidents keep findings, actions and evidence at `/v1/security/incidents`; both append-only | Yes |
 
 ## The SIEM layer
 

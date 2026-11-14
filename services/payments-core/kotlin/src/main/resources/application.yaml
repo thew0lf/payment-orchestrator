@@ -40,6 +40,7 @@ payorch:
     finance: payments:read payees:read payees:write payouts:read payouts:write merchant_accounts:read events:read
     risk: payments:read routing:read merchant_accounts:read events:read
     viewer: payments:read merchant_accounts:read
+    security: security:review events:read
 logging:
   structured:
     format:

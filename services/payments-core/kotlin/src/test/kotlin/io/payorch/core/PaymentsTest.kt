@@ -437,6 +437,47 @@ class PaymentsTest {
         assertEquals(400, call("POST", "/v1/payouts", body + ("speed" to "warp")).response.status)
     }
 
+    private fun sec(method: String, path: String, body: Any? = null, token: String = operatorToken("security")): MvcResult {
+        val b = (if (method == "POST") post(path) else get(path)).header("Authorization", "Bearer $token")
+        if (body != null) b.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))
+        return mvc.perform(b).andReturn()
+    }
+
+    @Test
+    fun `daily reviews are recorded once per reviewer and day, and the gaps show`() {
+        // A random past day, so the test passes again on a database that keeps earlier runs.
+        val today = java.time.LocalDate.now().minusDays(java.util.concurrent.ThreadLocalRandom.current().nextLong(30, 3000))
+        val r = sec("POST", "/v1/security/reviews", mapOf("reviewDate" to today.toString(), "findingsReviewed" to 4, "alertsReviewed" to 11, "notes" to "No high findings open"))
+        assertEquals(201, r.response.status)
+        assertEquals(409, sec("POST", "/v1/security/reviews", mapOf("reviewDate" to today.toString(), "findingsReviewed" to 1, "alertsReviewed" to 1)).response.status)
+        val list = json(sec("GET", "/v1/security/reviews?from=${today.minusDays(2)}&to=$today"))
+        assertEquals(listOf(today.minusDays(2).toString(), today.minusDays(1).toString()), list["daysWithoutReview"])
+        // Only operators with security:review keep these records; API keys and other roles cannot.
+        assertEquals(403, call("GET", "/v1/security/reviews?from=$today&to=$today").response.status)
+        assertEquals(403, sec("GET", "/v1/security/reviews?from=$today&to=$today", token = operatorToken("ops")).response.status)
+    }
+
+    @Test
+    fun `an incident links findings, actions and evidence, closes only with evidence, and its timeline cannot be edited`() {
+        val inc = json(sec("POST", "/v1/security/incidents", mapOf("title" to "Card testing on ma_a", "severity" to "high", "summary" to "card-testing detector fired")))
+        val id = inc["id"] as String
+        assertEquals(200, sec("POST", "/v1/security/incidents/$id:addEntry", mapOf("kind" to "finding", "body" to mapOf("source" to "rule.fired", "reference" to "card-testing/ma_a"))).response.status)
+        assertEquals(200, sec("POST", "/v1/security/incidents/$id:addEntry", mapOf("kind" to "action", "body" to mapOf("description" to "Step-up for the BIN", "owner" to "usr_ops"))).response.status)
+        assertEquals(400, sec("POST", "/v1/security/incidents/$id:addEntry", mapOf("kind" to "evidence", "body" to mapOf("uri" to "https://x", "sha256" to "abc"))).response.status)
+        assertEquals(200, sec("POST", "/v1/security/incidents/$id:transition", mapOf("state" to "contained")).response.status)
+        assertEquals(200, sec("POST", "/v1/security/incidents/$id:transition", mapOf("state" to "resolved")).response.status)
+        assertEquals(409, sec("POST", "/v1/security/incidents/$id:transition", mapOf("state" to "closed")).response.status)
+        sec("POST", "/v1/security/incidents/$id:addEntry", mapOf("kind" to "evidence", "body" to mapOf("uri" to "s3://payorch-evidence/inc/$id/timeline.json", "sha256" to "a".repeat(64))))
+        val closed = json(sec("POST", "/v1/security/incidents/$id:transition", mapOf("state" to "closed", "note" to "Contained in 14 minutes")))
+        assertEquals("closed", closed["state"])
+        @Suppress("UNCHECKED_CAST")
+        val kinds = (closed["timeline"] as List<Map<String, Any?>>).map { it["kind"] }
+        assertEquals(listOf("state", "finding", "action", "state", "state", "evidence", "state"), kinds)
+        assertEquals(409, sec("POST", "/v1/security/incidents/$id:addEntry", mapOf("kind" to "note", "body" to mapOf("text" to "late"))).response.status)
+        assertTrue(runCatching { db.sql("update incident_entries set actor = 'someone' where incident_id = ?").param(id).update() }.isFailure)
+        assertTrue(runCatching { db.sql("delete from incident_entries where incident_id = ?").param(id).update() }.isFailure)
+    }
+
     @Test
     fun `the database refuses an unbalanced journal entry`() {
         val id = json(charge(3000))["id"] as String
