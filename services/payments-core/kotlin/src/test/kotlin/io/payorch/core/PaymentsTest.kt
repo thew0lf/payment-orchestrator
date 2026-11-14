@@ -595,7 +595,7 @@ class PaymentsTest {
     private fun start(activities: PaymentActivities) {
         env = TestWorkflowEnvironment.newInstance()
         val worker = env.newWorker(settings.taskQueue)
-        worker.registerWorkflowImplementationTypes(PaymentWorkflowImpl::class.java, AuthorizationExpiryWorkflowImpl::class.java)
+        worker.registerWorkflowImplementationTypes(PaymentWorkflowImpl::class.java)
         worker.registerActivitiesImplementations(activities)
         env.start()
         workflows = PaymentWorkflows(env.workflowClient, settings, payments)
@@ -630,8 +630,8 @@ class PaymentsTest {
         try {
             val p = workflows.charge(created(10000, capture = false))
             assertEquals(PaymentState.AUTHORIZED, p.state)
-            env.sleep(Duration.ofDays(8))
-            assertEquals("voided", env.workflowClient.newUntypedWorkflowStub("payment-expiry-${p.id}").getResult(String::class.java))
+            // Waiting on the workflow lets the test server skip the seven days.
+            assertEquals("voided", env.workflowClient.newUntypedWorkflowStub("payment-${p.id}").getResult(String::class.java))
             val after = payments.payment("TENANT", p.id)
             assertEquals(PaymentState.VOIDED, after.state)
             assertEquals("authorization_expired", after.decline?.get("code"))
@@ -647,8 +647,7 @@ class PaymentsTest {
         try {
             val p = workflows.charge(created(12000, capture = false))
             payments.capture(Principal("key_wf", "TENANT", setOf("payments:write")), p.id, null, "req_wf_capture")
-            env.sleep(Duration.ofDays(8))
-            assertEquals("captured", env.workflowClient.newUntypedWorkflowStub("payment-expiry-${p.id}").getResult(String::class.java))
+            assertEquals("captured", env.workflowClient.newUntypedWorkflowStub("payment-${p.id}").getResult(String::class.java))
             assertEquals(12000L, receivableOf(p.id))
         } finally {
             env.close()

@@ -2,16 +2,14 @@ package io.payorch.core
 
 import io.temporal.activity.ActivityInterface
 import io.temporal.activity.ActivityOptions
-import io.temporal.api.enums.v1.ParentClosePolicy
 import io.temporal.client.WorkflowClient
 import io.temporal.client.WorkflowClientOptions
 import io.temporal.client.WorkflowOptions
+import io.temporal.client.WorkflowStub
 import io.temporal.common.RetryOptions
 import io.temporal.serviceclient.WorkflowServiceStubs
 import io.temporal.serviceclient.WorkflowServiceStubsOptions
 import io.temporal.worker.WorkerFactory
-import io.temporal.workflow.Async
-import io.temporal.workflow.ChildWorkflowOptions
 import io.temporal.workflow.Workflow
 import io.temporal.workflow.WorkflowInterface
 import io.temporal.workflow.WorkflowMethod
@@ -55,15 +53,9 @@ class PaymentActivitiesImpl(private val payments: Payments) : PaymentActivities 
 
 @WorkflowInterface
 interface PaymentWorkflow {
-    /** Returns the payment's state once the charge has finished. */
+    /** Returns the payment's final state: the charge outcome, or for an authorization, its state at expiry. */
     @WorkflowMethod
     fun charge(tenantId: String, paymentId: String, expirySeconds: Long): String
-}
-
-@WorkflowInterface
-interface AuthorizationExpiryWorkflow {
-    @WorkflowMethod
-    fun expire(tenantId: String, paymentId: String, afterSeconds: Long): String
 }
 
 private fun activities(): PaymentActivities = Workflow.newActivityStub(
@@ -84,42 +76,37 @@ class PaymentWorkflowImpl : PaymentWorkflow {
             }
         }
         val state = acts.state(tenantId, paymentId)
-        if (state == PaymentState.AUTHORIZED.wire) {
-            // The expiry timer outlives this workflow, which returns to the API caller now.
-            val expiry = Workflow.newChildWorkflowStub(
-                AuthorizationExpiryWorkflow::class.java,
-                ChildWorkflowOptions.newBuilder().setWorkflowId("payment-expiry-$paymentId").setParentClosePolicy(ParentClosePolicy.PARENT_CLOSE_POLICY_ABANDON).build(),
-            )
-            Async.function(expiry::expire, tenantId, paymentId, expirySeconds)
-            Workflow.getWorkflowExecution(expiry).get()
-        }
-        return state
+        if (state != PaymentState.AUTHORIZED.wire) return state
+        // Held until it is captured or voided through the API, or until it expires and is voided here.
+        Workflow.sleep(Duration.ofSeconds(expirySeconds))
+        return acts.expire(tenantId, paymentId)
     }
 }
 
-class AuthorizationExpiryWorkflowImpl : AuthorizationExpiryWorkflow {
-    override fun expire(tenantId: String, paymentId: String, afterSeconds: Long): String {
-        Workflow.sleep(Duration.ofSeconds(afterSeconds))
-        return activities().expire(tenantId, paymentId)
-    }
-}
-
-/** Starts the charge workflow for a payment and waits for its answer, which the API returns. */
+/**
+ * Starts the charge workflow for a payment and answers once the charge has an outcome: the payment
+ * has left CREATED and AUTHORIZING, or the charge timeout passed. The workflow keeps running after
+ * that to hold an authorization until it expires.
+ */
 class PaymentWorkflows(private val client: WorkflowClient, private val settings: TemporalSettings, private val payments: Payments) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     fun charge(p: PaymentRow): PaymentRow {
         val stub = client.newWorkflowStub(
             PaymentWorkflow::class.java,
-            WorkflowOptions.newBuilder().setWorkflowId("payment-${p.id}").setTaskQueue(settings.taskQueue).setWorkflowExecutionTimeout(settings.chargeTimeout).build(),
+            WorkflowOptions.newBuilder().setWorkflowId("payment-${p.id}").setTaskQueue(settings.taskQueue).build(),
         )
-        try {
-            stub.charge(p.tenantId, p.id, settings.authorizationExpiry.seconds)
-        } catch (e: Exception) {
-            // The workflow keeps running; the API answers with the payment as it stands.
-            log.warn("charge workflow for {} did not answer: {}", p.id, e.message)
+        WorkflowStub.fromTyped(stub).start(p.tenantId, p.id, settings.authorizationExpiry.seconds)
+        val deadline = System.nanoTime() + settings.chargeTimeout.toNanos()
+        while (true) {
+            val now = payments.payment(p.tenantId, p.id)
+            if (now.state != PaymentState.CREATED && now.state != PaymentState.AUTHORIZING) return now
+            if (System.nanoTime() > deadline) {
+                log.warn("charge workflow for {} has no outcome after {}; answering with the payment as it stands", p.id, settings.chargeTimeout)
+                return now
+            }
+            Thread.sleep(20)
         }
-        return payments.payment(p.tenantId, p.id)
     }
 }
 
@@ -131,14 +118,14 @@ data class TemporalSettings(
     val taskQueue: String = "payments-core",
     /** How long an uncaptured authorization is held before it is voided. */
     val authorizationExpiry: Duration = Duration.ofDays(7),
-    /** How long the API waits for a charge before answering with the payment as it stands. */
+    /** How long the API waits for a charge outcome before answering with the payment as it stands. */
     val chargeTimeout: Duration = Duration.ofSeconds(60),
 )
 
 object PaymentWorker {
     fun register(factory: WorkerFactory, settings: TemporalSettings, payments: Payments) {
         val worker = factory.newWorker(settings.taskQueue)
-        worker.registerWorkflowImplementationTypes(PaymentWorkflowImpl::class.java, AuthorizationExpiryWorkflowImpl::class.java)
+        worker.registerWorkflowImplementationTypes(PaymentWorkflowImpl::class.java)
         worker.registerActivitiesImplementations(PaymentActivitiesImpl(payments))
     }
 }
