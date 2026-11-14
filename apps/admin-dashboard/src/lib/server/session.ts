@@ -30,7 +30,7 @@ export const PERSONAS: Record<string, Omit<Session, "exp">> = {
 /** What each role may do. Mirrors permission codes in the API; the core enforces them again. */
 export const PERMISSIONS: Record<Role, ReadonlySet<string>> = {
   ops: new Set(["payments:read", "payments:write", "payments:refund", "merchant_accounts:read", "routing:read", "payouts:read", "webhooks:read", "webhooks:manage", "events:read"]),
-  finance: new Set(["payments:read", "payouts:read", "payouts:write", "merchant_accounts:read", "events:read"]),
+  finance: new Set(["payments:read", "payees:read", "payees:write", "payouts:read", "payouts:write", "merchant_accounts:read", "events:read"]),
   risk: new Set(["payments:read", "routing:read", "merchant_accounts:read", "events:read"]),
   viewer: new Set(["payments:read", "merchant_accounts:read"]),
 };

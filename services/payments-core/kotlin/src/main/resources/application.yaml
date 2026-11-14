@@ -21,6 +21,7 @@ payorch:
   router-target: ${ROUTER_TARGET:localhost:50062}
   connector-target: ${CONNECTOR_TARGET:localhost:50063}
   risk-target: ${RISK_TARGET:localhost:50071}
+  payout-target: ${PAYOUT_TARGET:localhost:50064}
   # Below this amount a risk outage lets the payment continue; at or above it, the payment fails
   # closed. The choice is recorded on the payment.
   risk-fail-open-below-minor: ${RISK_FAIL_OPEN_BELOW_MINOR:5000}
@@ -36,7 +37,7 @@ payorch:
   # Permissions per operator role. Tokens name a role; the core decides what it may do.
   operator-roles:
     ops: payments:read payments:write payments:refund merchant_accounts:read routing:read payouts:read webhooks:read webhooks:manage events:read
-    finance: payments:read payouts:read payouts:write merchant_accounts:read events:read
+    finance: payments:read payees:read payees:write payouts:read payouts:write merchant_accounts:read events:read
     risk: payments:read routing:read merchant_accounts:read events:read
     viewer: payments:read merchant_accounts:read
 logging:

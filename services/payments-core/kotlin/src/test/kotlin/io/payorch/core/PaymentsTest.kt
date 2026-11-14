@@ -44,8 +44,9 @@ class PaymentsTest {
         val risk = FakeRisk()
         val router = FakeRouter()
         val connector = FakeConnector()
+        val payoutsFake = FakePayouts()
         private val name = InProcessServerBuilder.generateName()
-        private val server = InProcessServerBuilder.forName(name).directExecutor().addService(risk).addService(router).addService(connector).build().start()
+        private val server = InProcessServerBuilder.forName(name).directExecutor().addService(risk).addService(router).addService(connector).addService(payoutsFake).build().start()
 
         // TEST_DATABASE_URL points at an existing PostgreSQL (useful where tests run as root, which
         // embedded PostgreSQL refuses). Otherwise an embedded PostgreSQL runs natively: no Docker.
@@ -59,7 +60,7 @@ class PaymentsTest {
             r.add("spring.datasource.password") { System.getenv("TEST_DATABASE_PASSWORD") ?: "" }
             r.add("payorch.reconcile-every") { "1h" }
             r.add("payorch.api-keys") {
-                "${sha256(KEY_ALL)}:TENANT:payments:read payments:write payments:refund payment_methods:write," +
+                "${sha256(KEY_ALL)}:TENANT:payments:read payments:write payments:refund payment_methods:write payees:read payees:write payouts:read payouts:write," +
                     "${sha256(KEY_READ)}:TENANT:payments:read"
             }
             r.add("payorch.operator-issuers[0].issuer") { "payorch-console" }
@@ -97,7 +98,7 @@ class PaymentsTest {
         @Primary
         fun downstream(): Downstream {
             val ch = InProcessChannelBuilder.forName(name).directExecutor().build()
-            return Downstream(RiskScoringServiceGrpc.newBlockingStub(ch), RouterServiceGrpc.newBlockingStub(ch), ProcessorConnectorServiceGrpc.newBlockingStub(ch))
+            return Downstream(RiskScoringServiceGrpc.newBlockingStub(ch), RouterServiceGrpc.newBlockingStub(ch), ProcessorConnectorServiceGrpc.newBlockingStub(ch), payorch.payouts.v1.PayoutsServiceGrpc.newBlockingStub(ch))
         }
 
         @Bean
@@ -404,6 +405,36 @@ class PaymentsTest {
         assertEquals("payments-core", env["producer"])
         assertEquals(id, (env["body"] as Map<*, *>)["paymentId"])
         assertEquals(0, outbox.drain())
+    }
+
+    @Test
+    fun `payees and payouts go through the gateway with receipts, permissions and the tenant`() {
+        val payee = json(call("POST", "/v1/payees", mapOf("kind" to "business", "displayName" to "Acme Supply", "country" to "US")))
+        val pid = payee["id"] as String
+        assertEquals(201, call("POST", "/v1/payees/$pid:addDestination", mapOf("kind" to "bank_account", "credentialRef" to "tok_bank_1", "currency" to "USD", "last4" to "6789")).response.status)
+        val body = mapOf("payeeId" to pid, "amount" to mapOf("amountMinor" to 125000, "currency" to "USD"), "speed" to "standard",
+            "remittance" to mapOf("invoices" to listOf(mapOf("invoiceNumber" to "INV-1", "amount" to mapOf("amountMinor" to 125000, "currency" to "USD")))))
+        val rid = rid()
+        // The gateway is down: 503, and the requestId is free to retry.
+        payoutsFake.down = true
+        assertEquals(503, call("POST", "/v1/payouts", body, rid).response.status)
+        payoutsFake.down = false
+        val created = call("POST", "/v1/payouts", body, rid)
+        assertEquals(201, created.response.status)
+        val payout = json(created)
+        assertEquals(listOf("batched", "CCD", "ach_standard"), listOf(payout["state"], payout["secCode"], payout["rail"]))
+        // The same requestId again is a replay, not a second payout.
+        val replay = call("POST", "/v1/payouts", body, rid)
+        assertEquals("true", replay.response.getHeader("Idempotency-Replayed"))
+        assertEquals(payout["id"], json(replay)["id"])
+        assertEquals(1, payoutsFake.calls.count { it == "schedulePayout" } - 1) // one attempt while down, one that created it
+        assertEquals(200, call("GET", "/v1/payouts/${payout["id"]}").response.status)
+        assertEquals(403, call("POST", "/v1/payouts", body, key = KEY_READ).response.status)
+        assertEquals("canceled", json(call("POST", "/v1/payouts/${payout["id"]}:cancel"))["state"])
+        // Remittance that does not add up is the gateway's 400, passed through.
+        val bad = body + ("amount" to mapOf("amountMinor" to 1, "currency" to "USD"))
+        assertEquals(400, call("POST", "/v1/payouts", bad).response.status)
+        assertEquals(400, call("POST", "/v1/payouts", body + ("speed" to "warp")).response.status)
     }
 
     @Test

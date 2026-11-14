@@ -115,3 +115,76 @@ class FakeConnector : ProcessorConnectorServiceGrpc.ProcessorConnectorServiceImp
         )
     }
 }
+
+/** The payout gateway as the core sees it: idempotent on the context key, tenant scoped, can be taken down. */
+class FakePayouts : payorch.payouts.v1.PayoutsServiceGrpc.PayoutsServiceImplBase() {
+    var down = false
+    val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+    private val byKey = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val payees = java.util.concurrent.ConcurrentHashMap<String, Pair<String, payorch.payouts.v1.Payouts.Payee>>()
+    private val payouts = java.util.concurrent.ConcurrentHashMap<String, Pair<String, payorch.payouts.v1.Payouts.Payout>>()
+    private var n = 0
+
+    private fun <T> guard(out: io.grpc.stub.StreamObserver<T>, name: String, block: () -> T) {
+        calls += name
+        if (down) return out.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException())
+        try {
+            out.onNext(block()); out.onCompleted()
+        } catch (e: io.grpc.StatusRuntimeException) {
+            out.onError(e)
+        }
+    }
+
+    private fun nf(): Nothing = throw io.grpc.Status.NOT_FOUND.withDescription("not found").asRuntimeException()
+
+    override fun createPayee(req: payorch.payouts.v1.Payouts.CreatePayeeRequest, out: io.grpc.stub.StreamObserver<payorch.payouts.v1.Payouts.CreatePayeeResponse>) = guard(out, "createPayee") {
+        val t = req.context.tenant.tenantId
+        val id = byKey.getOrPut("$t/${req.context.idempotencyKey}") { "pye_${n++}" }
+        val p = payees.getOrPut(id) { t to payorch.payouts.v1.Payouts.Payee.newBuilder().setId(id).setKind(req.kind).setDisplayName(req.displayName).setCountry(req.country).setStatus("active").build() }.second
+        payorch.payouts.v1.Payouts.CreatePayeeResponse.newBuilder().setPayee(p).build()
+    }
+
+    override fun getPayee(req: payorch.payouts.v1.Payouts.GetPayeeRequest, out: io.grpc.stub.StreamObserver<payorch.payouts.v1.Payouts.GetPayeeResponse>) = guard(out, "getPayee") {
+        val (t, p) = payees[req.payeeId] ?: nf()
+        if (t != req.context.tenant.tenantId) nf()
+        payorch.payouts.v1.Payouts.GetPayeeResponse.newBuilder().setPayee(p).build()
+    }
+
+    override fun addDestination(req: payorch.payouts.v1.Payouts.AddDestinationRequest, out: io.grpc.stub.StreamObserver<payorch.payouts.v1.Payouts.AddDestinationResponse>) = guard(out, "addDestination") {
+        val (t, p) = payees[req.payeeId] ?: nf()
+        if (t != req.context.tenant.tenantId) nf()
+        val d = payorch.payouts.v1.Payouts.Destination.newBuilder().setId("dst_${n++}").setKind(req.kind).setCurrency(req.currency).setLast4(req.last4).setStatus("active").build()
+        payees[p.id] = t to p.toBuilder().addDestinations(d).build()
+        payorch.payouts.v1.Payouts.AddDestinationResponse.newBuilder().setDestination(d).build()
+    }
+
+    override fun schedulePayout(req: payorch.payouts.v1.Payouts.SchedulePayoutRequest, out: io.grpc.stub.StreamObserver<payorch.payouts.v1.Payouts.SchedulePayoutResponse>) = guard(out, "schedulePayout") {
+        val t = req.context.tenant.tenantId
+        val (pt, payee) = payees[req.payeeId] ?: nf()
+        if (pt != t) nf()
+        if (req.remittance.invoicesCount > 0 && req.remittance.invoicesList.sumOf { it.amount.amountMinor } != req.amount.amountMinor) {
+            throw io.grpc.Status.INVALID_ARGUMENT.withDescription("invoices: lines do not add up").asRuntimeException()
+        }
+        val id = byKey.getOrPut("$t/${req.context.idempotencyKey}") { "po_${n++}" }
+        val p = payouts.getOrPut(id) {
+            t to payorch.payouts.v1.Payouts.Payout.newBuilder().setId(id).setPayeeId(payee.id).setDestinationId(payee.getDestinations(0).id).setAmount(req.amount).setSpeed(req.speed)
+                .setRail(payorch.common.v1.Common.Rail.RAIL_ACH_STANDARD).setProviderId("prov_sim").setState("batched").setBatchId("pb_1").setEffectiveDate("2026-12-09").setSecCode("CCD").setRemittance(req.remittance).build()
+        }.second
+        payorch.payouts.v1.Payouts.SchedulePayoutResponse.newBuilder().setPayout(p).build()
+    }
+
+    override fun getPayout(req: payorch.payouts.v1.Payouts.GetPayoutRequest, out: io.grpc.stub.StreamObserver<payorch.payouts.v1.Payouts.GetPayoutResponse>) = guard(out, "getPayout") {
+        val (t, p) = payouts[req.payoutId] ?: nf()
+        if (t != req.context.tenant.tenantId) nf()
+        payorch.payouts.v1.Payouts.GetPayoutResponse.newBuilder().setPayout(p).build()
+    }
+
+    override fun cancelPayout(req: payorch.payouts.v1.Payouts.CancelPayoutRequest, out: io.grpc.stub.StreamObserver<payorch.payouts.v1.Payouts.CancelPayoutResponse>) = guard(out, "cancelPayout") {
+        val (t, p) = payouts[req.payoutId] ?: nf()
+        if (t != req.context.tenant.tenantId) nf()
+        if (p.state != "batched" && p.state != "canceled") throw io.grpc.Status.FAILED_PRECONDITION.withDescription("already released").asRuntimeException()
+        val c = p.toBuilder().setState("canceled").build()
+        payouts[p.id] = t to c
+        payorch.payouts.v1.Payouts.CancelPayoutResponse.newBuilder().setPayout(c).build()
+    }
+}

@@ -6,6 +6,7 @@
 #   4. a signed processor webhook, accepted once and deduplicated on replay
 #   5. the same flows through the payments core's public API: charge, replay, cascade,
 #      manual capture with If-Match, partial refund, and the ledger behind them
+#   6. a business payee paid by standard ACH with CCD+ remittance, replayed and canceled
 # Needs the stack from process-compose.yaml, curl, jq and openssl.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -122,6 +123,20 @@ out=$(api POST "/payments/$id:refund?requestId=$(uuid)" '{"amount":{"amountMinor
 [ "$(head -1 <<<"$(api POST "/payments/$id:void?requestId=$(uuid)" '{}')")" = 409 ] && pass "void after capture: 409" || fail "void accepted"
 psql -h 127.0.0.1 -U payorch -d payorch -tAc "select coalesce(sum(debit_minor - credit_minor),0) from journal_lines" 2>/dev/null \
   | grep -qx 0 && pass "ledger balances" || printf '        ledger check skipped (psql not reachable)\n'
+
+echo "6 · payouts"
+out=$(api POST "/payees?requestId=$(uuid)" '{"kind":"business","displayName":"Acme Supply","country":"US"}')
+[ "$(head -1 <<<"$out")" = 201 ] || fail "payee: $out"
+payee=$(tail -n +2 <<<"$out" | jq -r .id)
+[ "$(head -1 <<<"$(api POST "/payees/$payee:addDestination?requestId=$(uuid)" '{"kind":"bank_account","credentialRef":"tok_bank_smoke","currency":"USD","last4":"6789"}')")" = 201 ] || fail "destination"
+[ "$(head -1 <<<"$(api POST "/payees/$payee:addDestination?requestId=$(uuid)" '{"kind":"bank_account","credentialRef":"000123456789","currency":"USD"}')")" = 400 ] \
+  && pass "a raw account number is refused" || fail "raw account accepted"
+rid=$(uuid)
+body=$(jq -nc --arg p "$payee" '{payeeId:$p,amount:{amountMinor:125000,currency:"USD"},speed:"standard",remittance:{invoices:[{invoiceNumber:"INV-1001",amount:{amountMinor:125000,currency:"USD"}}]}}')
+out=$(api POST "/payouts?requestId=$rid" "$body"); po=$(tail -n +2 <<<"$out")
+[ "$(jq -r .state <<<"$po")/$(jq -r .secCode <<<"$po")" = batched/CCD ] && pass "payout batched for $(jq -r .effectiveDate <<<"$po") as CCD+" || fail "payout: $out"
+[ "$(api POST "/payouts?requestId=$rid" "$body" | tail -n +2 | jq -r .id)" = "$(jq -r .id <<<"$po")" ] && pass "same requestId, same payout" || fail "payout replay"
+[ "$(api POST "/payouts/$(jq -r .id <<<"$po"):cancel?requestId=$(uuid)" '{}' | tail -n +2 | jq -r .state)" = canceled ] && pass "batched payout canceled" || fail "cancel"
 
 echo "health"
 call "$ROUTER" payorch.router.v1.RouterService/GetMerchantAccountHealth "{\"tenant\":$TENANT}" \

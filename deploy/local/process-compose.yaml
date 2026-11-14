@@ -77,13 +77,33 @@ processes:
       - ROUTER_TARGET=127.0.0.1:50062
       - CONNECTOR_TARGET=127.0.0.1:50063
       - RISK_TARGET=127.0.0.1:50071
+      - PAYOUT_TARGET=127.0.0.1:50064
+      - EVENTS_FILE=${ROOT}/deploy/local/.logs/core-events.jsonl
     depends_on:
       postgres: { condition: process_healthy }
+      payout-gateway: { condition: process_healthy }
       router: { condition: process_healthy }
       connector-gateway: { condition: process_healthy }
       risk-scoring: { condition: process_healthy }
     readiness_probe:
       http_get: { host: 127.0.0.1, port: 8080, path: /actuator/health/readiness }
+      initial_delay_seconds: 10
+      period_seconds: 3
+    availability: { restart: on_failure }
+
+  payout-gateway:
+    working_dir: ${ROOT}/services/payout-gateway/kotlin
+    command: sh -c 'createdb -h 127.0.0.1 -U payorch payouts 2>/dev/null; exec ./gradlew -q --no-daemon bootRun'
+    environment:
+      - DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/payouts
+      - DATABASE_USER=payorch
+      - DATABASE_PASSWORD=
+      - PORT=50064
+      - EVENTS_FILE=${ROOT}/deploy/local/.logs/payout-events.jsonl
+    depends_on:
+      postgres: { condition: process_healthy }
+    readiness_probe:
+      exec: { command: "python3 -c \"import socket; socket.create_connection(('127.0.0.1', 50064), 1)\"" }
       initial_delay_seconds: 10
       period_seconds: 3
     availability: { restart: on_failure }

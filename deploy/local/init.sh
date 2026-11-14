@@ -25,7 +25,7 @@ SIM_WEBHOOK_KEY=$(openssl rand -hex 32)
 SESSION_SECRET=$(openssl rand -hex 32)
 WEBHOOK_CREDENTIALS=proc_atlas/main=cred_atlas,proc_beacon/main=cred_beacon,proc_cobalt/main=cred_cobalt
 CORE_API_KEY=$core_key
-API_KEYS="$core_hash:ten_demo:payments:read payments:write payments:refund payment_methods:write"
+API_KEYS="$core_hash:ten_demo:payments:read payments:write payments:refund payment_methods:write payees:read payees:write payouts:read payouts:write"
 CONSOLE_TOKEN_KEY=$console_key
 OPERATOR_TOKEN_PUBLIC_KEY=$operator_public
 ENV

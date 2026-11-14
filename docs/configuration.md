@@ -71,7 +71,7 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `OPERATOR_TOKEN_ISSUER` | `payorch-console` | Expected `iss` of operator tokens |
 | `KAFKA_BROKERS`, `KAFKA_TOPIC` | empty, `payorch.events.v1` | Outbox events are published here, keyed by aggregate; empty writes `EVENTS_FILE` (`events.jsonl`) instead |
 | `KAFKA_TLS`, `KAFKA_USERNAME`, `KAFKA_PASSWORD` | `true`, empty, empty | TLS, and SCRAM-SHA-512 when a username is set |
-| `ROUTER_TARGET`, `CONNECTOR_TARGET`, `RISK_TARGET` | `localhost:50062`, `localhost:50063`, `localhost:50071` | gRPC targets |
+| `ROUTER_TARGET`, `CONNECTOR_TARGET`, `RISK_TARGET`, `PAYOUT_TARGET` | `localhost:50062`, `localhost:50063`, `localhost:50071`, `localhost:50064` | gRPC targets |
 
 ### Payout gateway (Kotlin)
 
