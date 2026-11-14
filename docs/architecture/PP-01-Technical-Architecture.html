@@ -52,7 +52,7 @@
     <ul>
       <li><b>Contracts are the constant.</b> OpenAPI, Protobuf and JSON Schema define every boundary. Code is generated from them, never the other way round.</li>
       <li><b>Correct by construction.</b> Idempotency end to end, an explicit payment state machine with an UNKNOWN state, processor calls outside database transactions, a double-entry ledger with a transactional outbox, verified webhooks, an automated reconciler.</li>
-      <li><b>Polyglot by design.</b> Each service in the language that fits its problem; the payments core itself implemented three times against one contract so the architecture, not the language, is what is being judged.</li>
+      <li><b>Polyglot by design.</b> Each service in the language that fits its problem; the payments core is defined by one contract and one test suite that any implementation must pass, so the architecture, not the language, is what is being judged.</li>
       <li><b>AI assists, people and policy decide.</b> Models score, rank and draft. They never move money, they are versioned, and every one has a kill switch.</li>
     </ul>
   </div>
@@ -70,7 +70,7 @@
     <thead><tr><th style="width:22%">Level</th><th>Meaning</th><th style="width:34%">Evidence in the repository</th></tr></thead>
     <tbody>
       <tr><td class="lab">Across the system</td><td>Each service in the language that fits the problem.</td><td>Service map in Section 03</td></tr>
-      <tr><td class="lab">Within the core</td><td>The payments core implemented three times against one contract: Kotlin (primary), Go and TypeScript. All three pass the same contract tests and the same simulator runs.</td><td><span class="mono">services/payments-core/{kotlin,go,typescript}</span></td></tr>
+      <tr><td class="lab">Within the core</td><td>The payments core behind one contract, in Kotlin. Another implementation replaces it by passing the same contract tests and simulator runs.</td><td><span class="mono">services/payments-core/kotlin</span></td></tr>
       <tr><td class="lab">Data</td><td>Each data shape in the store that fits it: PostgreSQL ledger, Redis hot state, Kafka events, a columnar store for analytics.</td><td>Section 11</td></tr>
       <tr><td class="lab">Delivery</td><td>One AI-assisted workflow and one set of golden paths in every language; one CI matrix.</td><td><span class="mono">.github/workflows</span>, PP-04</td></tr>
     </tbody>
@@ -210,7 +210,7 @@
 <section>
   <div class="eyebrow">SECTION 05</div>
   <h2>The payments core</h2>
-  <p>The core owns the public API, the payment orchestrator, the state machine, the ledger, subscriptions and invoicing. It is the one service built three times. Each implementation is a thin shell around the same design: the contract defines the surface, Temporal owns the long-running flows, PostgreSQL owns the truth.</p>
+  <p>The core owns the public API, the payment orchestrator, the state machine, the ledger, subscriptions and invoicing. It is the one service designed to be replaced by an implementation in another language. Any implementation is a thin shell around the same design: the contract defines the surface, Temporal owns the long-running flows, PostgreSQL owns the truth.</p>
 
   <h3>Payment state machine</h3>
   <figure class="keep">
@@ -478,18 +478,18 @@
     <li><b>Local development without Docker Desktop.</b> Native runtimes pinned in <span class="mono">.mise.toml</span>, or a cloud development environment. Testcontainers runs against any container runtime.</li>
     <li><b>Later experiment.</b> GraalVM polyglot: the JVM core calling Python risk rules in process, measured against the gRPC path.</li>
   </ul>
-  <h3>The CI matrix</h3>
+  <h3>The core test suites</h3>
   <table>
-    <thead><tr><th>Suite</th><th class="c">Kotlin core</th><th class="c">Go core</th><th class="c">TypeScript core</th></tr></thead>
+    <thead><tr><th>Suite</th><th>What it checks</th><th>Where it runs</th></tr></thead>
     <tbody>
-      <tr><td class="lab">OpenAPI contract (Schemathesis)</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
-      <tr><td class="lab">State machine property tests</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
-      <tr><td class="lab">Ledger balance invariants</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
-      <tr><td class="lab">Simulator end-to-end (charge, cascade, UNKNOWN, ACH return, payout)</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
-      <tr><td class="lab">Dashboard e2e (Playwright) against this core</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
+      <tr><td class="lab">State machine property tests</td><td>Random sequences of capture, void, refund and request replays against a model of the state machine</td><td>CI, every commit</td></tr>
+      <tr><td class="lab">Ledger balance invariants</td><td>Every journal nets to zero after every step; the database refuses an unbalanced entry</td><td>CI, every commit</td></tr>
+      <tr><td class="lab">Payment workflow</td><td>Authorize, cascade, capture and authorization expiry on Temporal's test server; a worker killed mid-hop never authorizes twice</td><td>CI, every commit</td></tr>
+      <tr><td class="lab">Simulator end-to-end</td><td>Charge, cascade, UNKNOWN resolved by the reconciler, signed webhooks, capture and refund through the public API, ACH payouts</td><td><span class="mono">deploy/local/smoke.sh</span> against the local stack</td></tr>
+      <tr><td class="lab">Dashboard journeys (Playwright)</td><td>Operator flows in the console, including capture, void and refund with <span class="mono">requestId</span> and <span class="mono">If-Match</span></td><td>CI, every commit, against demo data</td></tr>
     </tbody>
   </table>
-  <p>One deploy setting selects the core. The dashboard, SDK, router, connectors and every other service are unchanged whichever core is running. The README shows the matrix on every commit; a core that falls behind the contract fails the build, which is the point.</p>
+  <p>The dashboard, SDK, router, connectors and every other service reach the core only through its public API and the shared contracts, so a core in another language replaces it without a change anywhere else. A core that falls behind the contract fails these suites.</p>
 
   <h3>Compliance footprint: one control set, four frameworks</h3>
   <p>The platform is a payments service provider and is designed to be assessed as one. The same controls, with evidence produced by the repository itself, satisfy four frameworks; there is one control matrix, not four programs. PP-06 holds the matrix.</p>
