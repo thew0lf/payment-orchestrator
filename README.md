@@ -9,6 +9,8 @@
 
 **A polyglot payment orchestration platform: many processors, one contract, no double charges.**
 
+Designed and architected by Bill Cuevas
+
 Multi-merchant routing · soft-decline cascades · idempotency end to end · a Rust token vault · risk scoring · ACH and payouts · compliance as code
 
 [![contracts](https://github.com/thew0lf/payment-orchestrator/actions/workflows/contracts.yml/badge.svg)](https://github.com/thew0lf/payment-orchestrator/actions/workflows/contracts.yml)
@@ -170,6 +172,7 @@ The [backlog](docs/planning/backlog.md) has every ticket with its acceptance cri
 | [PP-04 Enterprise Standard](docs/pdf/PP-04-Enterprise-Standard.pdf) | Conventions every language follows |
 | [PP-05 PCI and Vault Research](docs/pdf/PP-05-PCI-and-Vault-Research.pdf) | Scope, the vault, tenant scope options |
 | [PP-06 Compliance Controls Matrix](docs/pdf/PP-06-Compliance-Controls-Matrix.pdf) | Generated from `infra/terraform/controls/matrix.yaml` |
+| [Architecture decisions](docs/DECISIONS.md) | Every decision and the reason behind it |
 | [Architecture portfolio](docs/pdf/Payment-Orchestrator-Architecture-Portfolio.pdf) | PP-01 to PP-06 in one PDF |
 | [Getting started](docs/getting-started.md) · [Configuration and security](docs/configuration.md) | Running, testing, every setting |
 | [Fraud monitoring and AI](docs/design/fraud-and-ai.md) · [Logging and SIEM](docs/design/logging-and-siem.md) · [Process](docs/architecture/process.md) · [Wireframes](docs/design/wireframes.md) · [Backlog](docs/planning/backlog.md) | How the work is done and what is next |
