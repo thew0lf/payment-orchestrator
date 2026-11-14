@@ -77,6 +77,8 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 |---|---|---|
 | `PORT` | `50064` | gRPC port; serves `calendar.v1` and the gRPC health service |
 | `CUTOFFS` | `classpath:cutoffs.yaml` | Cutoffs per rail and per provider; a provider entry applies only when it is earlier |
+| `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` | local PostgreSQL | Payouts, batches and the outbox |
+| `RELEASE_LEAD`, `RELEASE_EVERY` | `10m`, `60s` | Batches are released this long before their cutoff, checked this often; a release a crash interrupted is finished by the next run |
 
 ### Assistant (Python)
 

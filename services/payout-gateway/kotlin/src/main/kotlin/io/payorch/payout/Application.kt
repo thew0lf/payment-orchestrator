@@ -11,10 +11,27 @@ import org.springframework.boot.runApplication
 import org.springframework.context.SmartLifecycle
 import org.springframework.context.annotation.Bean
 import org.springframework.core.io.ResourceLoader
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.scheduling.annotation.EnableScheduling
+import org.springframework.scheduling.annotation.Scheduled
+import org.springframework.transaction.support.TransactionTemplate
 import java.util.concurrent.TimeUnit
 
 @SpringBootApplication
+@EnableScheduling
 class PayoutGatewayApplication {
+    @Bean
+    fun payoutStore(db: JdbcClient, tx: TransactionTemplate): JdbcPayoutStore = JdbcPayoutStore(db, tx)
+
+    @Bean
+    fun provider(): Provider = SimulatedProvider()
+
+    @Bean
+    fun batches(calendar: BankingCalendar, provider: Provider, store: JdbcPayoutStore): Batches = Batches(calendar, provider, store) { newId() }
+
+    @Bean
+    fun releaser(batches: Batches, @Value("\${payorch.release-lead:10m}") lead: java.time.Duration): Releaser = Releaser(batches, lead)
+
     @Bean
     fun calendar(loader: ResourceLoader, @Value("\${payorch.cutoffs:classpath:cutoffs.yaml}") cutoffs: String): BankingCalendar =
         BankingCalendar(CutoffTable.load(loader.getResource(cutoffs).getContentAsString(Charsets.UTF_8)))
@@ -45,6 +62,34 @@ class GrpcServer(private val port: Int, private vararg val services: io.grpc.Bin
 
     override fun isRunning() = server != null
 }
+
+/** Releases batches as their cutoffs approach, and finishes releases a crash interrupted. */
+class Releaser(private val batches: Batches, private val lead: java.time.Duration) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    @Scheduled(fixedDelayString = "\${payorch.release-every:60s}")
+    fun run() {
+        try {
+            batches.releaseDue(java.time.Instant.now(), lead).takeIf { it.isNotEmpty() }?.let { log.info("released {}", it) }
+        } catch (e: Exception) {
+            log.warn("release run failed; the next run continues it: {}", e.message)
+        }
+    }
+}
+
+/**
+ * Stands in for a payout provider until adapters over payout.v1 exist: answers Create with an id
+ * derived from the idempotency key, so the same key always gets the same payout.
+ */
+class SimulatedProvider : Provider {
+    override fun create(p: Payout, idempotencyKey: String, effectiveDate: java.time.LocalDate): String =
+        "simpo_" + java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(idempotencyKey.toByteArray())).take(24)
+}
+
+private val ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
+private val random = java.security.SecureRandom()
+
+fun newId(): String = (1..20).map { ALPHABET[random.nextInt(ALPHABET.length)] }.joinToString("")
 
 fun main(args: Array<String>) {
     java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"))

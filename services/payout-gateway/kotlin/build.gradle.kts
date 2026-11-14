@@ -38,6 +38,10 @@ dependencies {
     implementation(platform(SpringBootPlugin.BOM_COORDINATES))
     implementation(platform("io.grpc:grpc-bom:$grpcVersion"))
     implementation("org.springframework.boot:spring-boot-starter")
+    implementation("org.springframework.boot:spring-boot-starter-jdbc")
+    implementation("org.springframework.boot:spring-boot-starter-flyway")
+    implementation("org.flywaydb:flyway-database-postgresql")
+    runtimeOnly("org.postgresql:postgresql")
     implementation("org.springframework.boot:spring-boot-starter-jackson")
     implementation("tools.jackson.dataformat:jackson-dataformat-yaml")
     implementation("tools.jackson.module:jackson-module-kotlin")
@@ -50,6 +54,7 @@ dependencies {
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("io.grpc:grpc-inprocess")
+    testImplementation("io.zonky.test:embedded-postgres:2.2.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

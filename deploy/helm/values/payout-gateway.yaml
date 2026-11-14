@@ -4,8 +4,10 @@ controls: [configuration_monitoring, audit_logging, availability_redundancy, egr
 ports:
   - { name: grpc, port: 50064, appProtocol: grpc }
 probe: { kind: grpc, port: 50064 }
+# DATABASE_URL, DATABASE_USER and DATABASE_PASSWORD for the payouts database.
 secretEnvFrom: [payout-gateway-config]
 networkPolicy:
   ingressFrom: [{ app: payments-core }]
   # Payout providers' APIs, through the egress allow list.
   egressInternet: true
+  egressCidrs: [{ cidr: 10.40.96.0/20, ports: [5432] }, { cidr: 10.40.112.0/20, ports: [5432] }, { cidr: 10.40.128.0/20, ports: [5432] }]
