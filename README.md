@@ -138,14 +138,11 @@ covers the simulator's scenarios, calling services by hand, and every test suite
 | Router | Go | Built; PP-01 Section 07 end to end on Redis |
 | Webhook ingester | Go | Built |
 | Token vault | Rust | Built; envelope encryption, Forward, caller allow lists |
-| Risk scoring | Python | Built; rules with shadow mode, LightGBM model, kill switch |
+| Risk scoring | Python | Built; rules with shadow mode, LightGBM model with per-feature contributions, kill switch, velocity windows shared across replicas in Redis, card-testing and BIN-enumeration rules |
 | Operator console | TypeScript | Built; runs on a demo backend that honours the API profile |
 | Terraform: AWS primary, GCP edge | HCL | Built; four frameworks encoded as control tags |
 | Helm chart and images | YAML, Dockerfile | Built; rendered and checked in CI |
-| Payments core | Kotlin | Built; state machine, `requestId` receipts, double-entry ledger, outbox, cascade, a reconciler that also recovers charges a dead process left behind; drives `smoke.sh` through its public API. Temporal workflow next (C4) |
-| Payout gateway | Kotlin | Next (backlog Epic E) |
-| Fraud monitoring layers, Bedrock assistant, PySpark jobs | Python, PySpark | Designed ([fraud and AI](docs/design/fraud-and-ai.md), ADRs 13 and 14); backlog Epics J, K, L |
-| Go and TypeScript cores | Go, TypeScript | Planned (backlog Epic I) |
+| Payments core | Kotlin | Built; state machine, `requestId` receipts, double-entry ledger, outbox, cascade, a reconciler that also recovers charges a dead process left behind; drives `smoke.sh` through its public API |
 
 The [backlog](docs/planning/backlog.md) has every ticket with its acceptance criteria and status.
 
@@ -187,8 +184,7 @@ services/
   webhook-ingester/go    inbound processor webhooks
   token-vault/rust       card data, envelope encryption, Forward
   risk-scoring/python    rules and model
-  payments-core/         Kotlin core (next)
-  payout-gateway/        Kotlin payouts (next)
+  payments-core/kotlin   payments core: state machine, ledger, outbox, reconciler
 apps/admin-dashboard  operator console
 infra/terraform       AWS and GCP, control matrix, policy tests
 deploy/               Helm chart, images, native local stack

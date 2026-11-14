@@ -45,6 +45,8 @@ def req(**kw) -> r.ScoreRequest:
         email_hash=kw.pop("email", "h_good"),
         billing_country=kw.pop("billing", "US"),
         attempt_kind=kw.pop("kind", c.ATTEMPT_KIND_INITIAL),
+        ip_address=kw.pop("ip_address", ""),
+        device_fingerprint=kw.pop("device", ""),
     )
 
 
@@ -126,3 +128,42 @@ def test_rule_validation_rejects_deep_nesting_and_unknown_actions():
     deep = "rules: [{id: x, action: review, when: {op: all, children: [{op: any, children: [{op: all, children: []}]}]}}]"
     with pytest.raises(ValueError):
         RuleSet.from_yaml(deep)
+
+
+def test_redis_velocity_is_shared_across_replicas_and_feeds_card_testing_rules():
+    import fakeredis
+
+    from risk_scoring.features import RedisVelocity
+    from risk_scoring.rules import RuleSet
+    from risk_scoring.service import RiskService, Settings
+
+    shared = fakeredis.FakeRedis()
+    rules = RuleSet.from_yaml((ROOT / "rules/default.yaml").read_text())
+    a = RiskService(rules, None, Settings(model_enabled=False), RedisVelocity(shared))
+    b = RiskService(rules, None, Settings(model_enabled=False), RedisVelocity(shared))
+    # Seven different cards from one IP, alternating replicas: the second replica sees all of them.
+    resp = None
+    for i in range(7):
+        svc = a if i % 2 == 0 else b
+        resp = svc.Score(req(fp=f"fp_{i}", ip_address="203.0.113.9", payment_id=f"pay_{i}"), None)
+    hits = [h.rule_id for h in resp.rule_hits]
+    assert "card-testing-ip (shadow)" in hits
+    # Shadow rules are reported but change nothing.
+    assert resp.decision == r.RISK_DECISION_APPROVE
+
+
+def test_redis_outage_degrades_velocity_and_still_scores():
+    import redis
+
+    from risk_scoring.features import RedisVelocity, build_facts
+
+    from redis.backoff import NoBackoff
+    from redis.retry import Retry
+
+    dead = RedisVelocity(redis.Redis(host="127.0.0.1", port=1, socket_timeout=0.02, socket_connect_timeout=0.02, retry=Retry(NoBackoff(), 0), retry_on_error=[]))
+    started = time.perf_counter()
+    facts = build_facts(req(ip_address="203.0.113.9"), dead, set())
+    assert facts["velocity_degraded"] is True
+    assert facts["velocity_card_1h"] == 0
+    # One failed call opens the breaker; the rest of the request skips Redis.
+    assert time.perf_counter() - started < 0.2

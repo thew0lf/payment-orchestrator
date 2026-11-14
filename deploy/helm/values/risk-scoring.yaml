@@ -7,8 +7,12 @@ probe: { kind: grpc, port: 50071 }
 env:
   RISK_ADDR: 0.0.0.0:50071
   RISK_MODEL_ENABLED: "true"
+  RISK_REDIS_TIMEOUT_MS: "20"
+# REDIS_URL: rediss:// URL with the ElastiCache auth token; velocity windows shared by every replica.
+secretEnvFrom: [risk-redis]
 resources:
   requests: { cpu: 500m, memory: 512Mi }
   limits: { cpu: "2", memory: 1Gi }
 networkPolicy:
   ingressFrom: [{ app: payments-core }]
+  egressCidrs: [{ cidr: 10.40.96.0/20, ports: [6379] }, { cidr: 10.40.112.0/20, ports: [6379] }, { cidr: 10.40.128.0/20, ports: [6379] }]

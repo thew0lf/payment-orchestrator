@@ -43,7 +43,7 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | Variable | Meaning |
 |---|---|
 | `VAULT_ADDR` | Listen address, default `0.0.0.0:50061` |
-| `VAULT_KEK` | `version:base64key` list, 32-byte keys, last is current. Locally a generated key. A KMS key provider is planned (backlog D3) |
+| `VAULT_KEK` | `version:base64key` list, 32-byte keys, last is current. Locally a generated key |
 | `VAULT_FINGERPRINT_KEY` | Base64 key for card fingerprints, so the same card matches across tokens without decryption |
 | `VAULT_TOKENIZE_CALLERS`, `VAULT_FORWARD_CALLERS`, `VAULT_DETOKENIZE_CALLERS`, `VAULT_MANAGE_CALLERS` | Comma lists of caller ids allowed per operation; Detokenize is empty by default |
 | `VAULT_FORWARD_HOSTS` | `processor=host1\|host2;processor2=host` allow list for Forward |

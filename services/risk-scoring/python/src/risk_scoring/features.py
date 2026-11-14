@@ -5,11 +5,15 @@ facts, hashed email, IP, amounts, attempt kind. No card number ever reaches this
 """
 from __future__ import annotations
 
+import logging
 import math
 import threading
 import time
+import uuid
 from collections import defaultdict, deque
-from typing import Any
+from typing import Any, Protocol
+
+log = logging.getLogger("risk")
 
 # Order matters: it is the model's input layout. Changing it requires a new model version.
 FEATURES = [
@@ -35,9 +39,18 @@ def amount_usd(amount_minor: int, currency: str) -> float:
     return amount_minor / (10**digits) * USD_RATES.get(currency, 1.0)
 
 
+DAY = 86400.0
+
+
+class VelocityStore(Protocol):
+    def record(self, key: str, member: str = "", now: float | None = None) -> None: ...
+    def count(self, key: str, window_s: float, now: float | None = None) -> int: ...
+    def distinct(self, key: str, window_s: float, now: float | None = None) -> int: ...
+
+
 class Velocity:
-    """Sliding-window counters keyed by tenant. In-process for the slice; the production adapter is
-    Redis sorted sets with the same interface, shared across replicas."""
+    """Sliding-window counters in process: tests and a single local replica. Replicas share
+    `RedisVelocity` instead."""
 
     def __init__(self) -> None:
         self._events: dict[str, deque[tuple[float, str]]] = defaultdict(deque)
@@ -64,7 +77,68 @@ class Velocity:
             return len({m for _, m in q})
 
 
-def build_facts(req: Any, velocity: Velocity, blocklist: set[str], now: float | None = None) -> dict[str, Any]:
+class RedisVelocity:
+    """Sliding windows as Redis sorted sets shared by every replica. Each event is one member scored
+    by its time; members older than a day are trimmed on write and keys expire after a day idle.
+    Timeouts are tight and retries off because scoring has a 30 ms budget. On a Redis error the
+    store reports zero, skips Redis for a cooldown, and rules see `velocity_degraded`."""
+
+    PREFIX = "payorch:risk:vel:"
+
+    def __init__(self, client: Any, timeout_s: float = 0.02, cooldown_s: float = 5.0):
+        self.r = client
+        self.timeout_s = timeout_s
+        self.cooldown_s = cooldown_s
+        self.degraded = False
+        self._open_until = 0.0  # breaker: after a failure, skip Redis until then
+
+    def _closed(self) -> bool:
+        if time.monotonic() < self._open_until:
+            self.degraded = True
+            return False
+        return True
+
+    def record(self, key: str, member: str = "", now: float | None = None) -> None:
+        if not self._closed():
+            return
+        t = now or time.time()
+        k = self.PREFIX + key
+        try:
+            p = self.r.pipeline(transaction=False)
+            p.zadd(k, {f"{uuid.uuid4().hex}|{member}": t})
+            p.zremrangebyscore(k, "-inf", t - DAY)
+            p.expire(k, int(DAY) + 60)
+            p.execute()
+        except Exception as e:  # noqa: BLE001 (any Redis failure degrades, never fails the score)
+            self._degrade(e)
+
+    def count(self, key: str, window_s: float, now: float | None = None) -> int:
+        if not self._closed():
+            return 0
+        try:
+            return int(self.r.zcount(self.PREFIX + key, (now or time.time()) - window_s, "+inf"))
+        except Exception as e:  # noqa: BLE001
+            self._degrade(e)
+            return 0
+
+    def distinct(self, key: str, window_s: float, now: float | None = None) -> int:
+        if not self._closed():
+            return 0
+        try:
+            members = self.r.zrangebyscore(self.PREFIX + key, (now or time.time()) - window_s, "+inf")
+        except Exception as e:  # noqa: BLE001
+            self._degrade(e)
+            return 0
+        return len({(m.decode() if isinstance(m, bytes) else m).split("|", 1)[1] for m in members})
+
+    def _degrade(self, e: Exception) -> None:
+        self._open_until = time.monotonic() + self.cooldown_s
+        if not self.degraded:
+            log.warning('{"event":"risk.velocity_degraded","error":"%s"}', type(e).__name__)
+        self.degraded = True
+
+
+def build_facts(req: Any, velocity: VelocityStore, blocklist: set[str], now: float | None = None) -> dict[str, Any]:
     """Turns a ScoreRequest into rule facts plus model features, and records this attempt."""
     tenant = req.context.tenant.tenant_id if req.HasField("context") else ""
     card = req.payment_method.card if req.HasField("payment_method") else None
@@ -74,11 +148,28 @@ def build_facts(req: Any, velocity: Velocity, blocklist: set[str], now: float | 
     issuer = (card.issuer_country if card else "") or ""
     mismatch = bool(issuer and req.billing_country and issuer.upper() != req.billing_country.upper())
 
-    card_key, email_key = f"{tenant}:card:{fingerprint}", f"{tenant}:email:{req.email_hash}"
-    if fingerprint:
-        velocity.record(card_key, now=now)
-    if req.email_hash:
-        velocity.record(email_key, member=fingerprint, now=now)
+    bin_ = (card.bin if card else "") or ""
+    ip, device, email = req.ip_address, req.device_fingerprint, req.email_hash
+    keys = {
+        "card": f"{tenant}:card:{fingerprint}" if fingerprint else None,
+        "email": f"{tenant}:email:{email}" if email else None,
+        "ip": f"{tenant}:ip:{ip}" if ip else None,
+        "device": f"{tenant}:device:{device}" if device else None,
+        "bin": f"{tenant}:bin:{bin_}" if bin_ else None,
+    }
+    if hasattr(velocity, "degraded"):
+        velocity.degraded = False
+    # Every key records the card fingerprint as its member, so "distinct cards per X" is one query.
+    for k in keys.values():
+        if k:
+            velocity.record(k, member=fingerprint, now=now)
+
+    def cnt(name: str, window: float) -> int:
+        return velocity.count(keys[name], window, now) if keys[name] else 0
+
+    def dist(name: str, window: float) -> int:
+        return velocity.distinct(keys[name], window, now) if keys[name] else 0
+
     t = now or time.time()
     facts = {
         "tenant_id": tenant,
@@ -86,10 +177,17 @@ def build_facts(req: Any, velocity: Velocity, blocklist: set[str], now: float | 
         "attempt_kind": kind,
         "country_mismatch": mismatch,
         "funding": (card.funding if card else "") or "unknown",
-        "email_blocklisted": bool(req.email_hash) and req.email_hash in blocklist,
-        "velocity_card_1h": velocity.count(card_key, 3600, now) if fingerprint else 0,
-        "velocity_email_24h": velocity.count(email_key, 86400, now) if req.email_hash else 0,
-        "distinct_cards_email_24h": velocity.distinct(email_key, 86400, now) if req.email_hash else 0,
+        "email_blocklisted": bool(email) and email in blocklist,
+        "velocity_card_1m": cnt("card", 60),
+        "velocity_card_1h": cnt("card", 3600),
+        "velocity_email_24h": cnt("email", DAY),
+        "distinct_cards_email_24h": dist("email", DAY),
+        "velocity_ip_1h": cnt("ip", 3600),
+        "distinct_cards_ip_1h": dist("ip", 3600),
+        "distinct_cards_device_24h": dist("device", DAY),
+        "velocity_bin_1m": cnt("bin", 60),
+        "distinct_cards_bin_1h": dist("bin", 3600),
+        "velocity_degraded": bool(getattr(velocity, "degraded", False)),
         "hour_of_day": time.gmtime(t).tm_hour,
     }
     facts.update(dict(req.signals))

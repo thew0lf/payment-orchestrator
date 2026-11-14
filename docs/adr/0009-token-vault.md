@@ -20,8 +20,7 @@ ask it to reach a processor.
 - **Forward** is preferred to **Detokenize**: the vault itself sends the card to an allow-listed
   processor host on the connector's behalf, so plaintext never returns to the caller.
 - Callers are allow-listed per operation; Detokenize is off by default.
-- Only the connector gateway can reach the vault (NetworkPolicy now; security groups for pods and
-  mesh identities next, backlog G8 and G9), and both run on a tainted node pool.
+- Only the connector gateway can reach the vault (enforced by NetworkPolicy), and both run on a tainted node pool.
 
 ## Consequences
 

@@ -17,7 +17,7 @@ from google.protobuf.timestamp_pb2 import Timestamp
 
 from payorch.risk.v1 import risk_pb2, risk_pb2_grpc
 
-from .features import Velocity, build_facts, vector
+from .features import Velocity, VelocityStore, build_facts, vector
 from .model import Model
 from .rules import SEVERITY, RuleSet
 
@@ -58,7 +58,7 @@ class Settings:
 
 
 class RiskService(risk_pb2_grpc.RiskScoringServiceServicer):
-    def __init__(self, rules: RuleSet, model: Model | None, settings: Settings, velocity: Velocity | None = None):
+    def __init__(self, rules: RuleSet, model: Model | None, settings: Settings, velocity: VelocityStore | None = None):
         self.rules = rules
         self.model = model
         self.settings = settings

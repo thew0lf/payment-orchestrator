@@ -103,7 +103,7 @@ Permission codes answer "may this principal perform this action at this scope"; 
 The OpenAPI document declares a single bearer scheme today. It should gain:
 
 - Done: `securitySchemes.apiKey` (header `X-API-Key`) with the closed scope list as `x-scopes`; `:describe` on every searchable or filterable resource with field policy.
-- Next: per-operation `x-required-permissions` listing the permission codes, so the generated SDK docs and the permission guard are driven by the same file and a test can diff them.
+- Per-operation `x-required-permissions` listing the permission codes, so the generated SDK docs and the permission guard are driven by the same file and a test can diff them.
 
 ### ADRs to write
 

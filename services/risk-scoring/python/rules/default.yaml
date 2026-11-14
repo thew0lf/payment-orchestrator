@@ -40,3 +40,33 @@ rules:
     reason: More than 3 distinct cards for this email in 24 hours
     mode: shadow
     when: { op: all, children: [ { field: distinct_cards_email_24h, op: is_over, value: 3 } ] }
+
+  # Card testing and enumeration. New rules start in shadow: they are reported with every score
+  # but change no decision until their hit rate and precision are reviewed against labels.
+  - id: card-testing-ip
+    version: 1
+    action: review
+    mode: shadow
+    reason: More than 5 distinct cards from one IP address in one hour
+    when: { op: all, children: [ { field: distinct_cards_ip_1h, op: is_over, value: 5 } ] }
+
+  - id: card-testing-device
+    version: 1
+    action: review
+    mode: shadow
+    reason: More than 3 distinct cards on one device in 24 hours
+    when: { op: all, children: [ { field: distinct_cards_device_24h, op: is_over, value: 3 } ] }
+
+  - id: bin-enumeration
+    version: 1
+    action: review
+    mode: shadow
+    reason: More than 20 distinct cards from one BIN in one hour, a sign of enumeration
+    when: { op: all, children: [ { field: distinct_cards_bin_1h, op: is_over, value: 20 } ] }
+
+  - id: card-burst-1m
+    version: 1
+    action: decline
+    mode: shadow
+    reason: More than 3 attempts on this card in one minute
+    when: { op: all, children: [ { field: velocity_card_1m, op: is_over, value: 3 } ] }

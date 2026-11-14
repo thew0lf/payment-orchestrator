@@ -11,10 +11,11 @@ dependencies = [
   "lightgbm>=4.5",
   "numpy>=2.0",
   "pyyaml>=6.0",
+  "redis>=5.0",
 ]
 
 [project.optional-dependencies]
-dev = ["grpcio-tools>=1.66", "pytest>=8"]
+dev = ["grpcio-tools>=1.66", "pytest>=8", "fakeredis>=2.26"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

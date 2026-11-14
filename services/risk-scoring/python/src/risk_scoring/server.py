@@ -23,6 +23,7 @@ from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 from . import gen  # noqa: F401  (puts generated stubs on the path)
 from payorch.risk.v1 import risk_pb2_grpc
 
+from .features import RedisVelocity
 from .model import Model
 from .rules import RuleSet
 from .service import RiskService, Settings
@@ -40,7 +41,17 @@ def build(env: dict[str, str] | None = None) -> RiskService:
         blocklist={h.strip() for h in env.get("RISK_BLOCKLIST", "").split(",") if h.strip()},
         labels_path=pathlib.Path(env.get("RISK_LABELS_PATH", "labels.jsonl")),
     )
-    return RiskService(rules, model, settings)
+    velocity = None
+    if env.get("REDIS_URL"):
+        import redis  # only needed when replicas share counters
+
+        timeout = float(env.get("RISK_REDIS_TIMEOUT_MS", "20")) / 1000
+        from redis.backoff import NoBackoff
+        from redis.retry import Retry
+
+        client = redis.Redis.from_url(env["REDIS_URL"], socket_timeout=timeout, socket_connect_timeout=timeout, retry=Retry(NoBackoff(), 0), retry_on_error=[])
+        velocity = RedisVelocity(client, timeout)
+    return RiskService(rules, model, settings, velocity)
 
 
 def serve() -> None:

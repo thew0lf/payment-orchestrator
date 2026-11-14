@@ -34,8 +34,10 @@ processes:
 
   risk-scoring:
     working_dir: ${ROOT}/services/risk-scoring/python
-    command: sh -c 'test -d .venv || (python -m venv .venv && .venv/bin/pip install -q -e ".[dev]" && .venv/bin/python scripts/gen_proto.py); exec .venv/bin/python -m risk_scoring.server'
-    environment: ["RISK_ADDR=127.0.0.1:50071", "PYTHONPATH=src"]
+    command: sh -c 'test -d .venv || python -m venv .venv; .venv/bin/pip install -q -e ".[dev]" && .venv/bin/python scripts/gen_proto.py && exec .venv/bin/python -m risk_scoring.server'
+    environment: ["RISK_ADDR=127.0.0.1:50071", "PYTHONPATH=src", "REDIS_URL=redis://127.0.0.1:6379/2"]
+    depends_on:
+      redis: { condition: process_healthy }
     readiness_probe:
       exec: { command: "python3 -c \"import socket; socket.create_connection(('127.0.0.1', 50071), 1)\"" }
       initial_delay_seconds: 3
