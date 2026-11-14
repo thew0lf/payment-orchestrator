@@ -20,7 +20,7 @@ import java.time.ZoneId
 import java.util.concurrent.Executors
 
 /** The payout domain on PostgreSQL: the outbox, the one-open-batch rule, and releases after a crash. */
-@SpringBootTest(properties = ["payorch.grpc-port=0", "payorch.release-every=1h", "spring.main.allow-bean-definition-overriding=true"])
+@SpringBootTest(properties = ["payorch.grpc-port=0", "payorch.release-every=1h", "payorch.outbox-every=1h", "spring.main.allow-bean-definition-overriding=true"])
 class ApplicationTest {
     companion object {
         // Set TEST_DATABASE_URL to use an existing PostgreSQL; otherwise an embedded one runs natively.

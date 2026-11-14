@@ -64,7 +64,7 @@ class OutboxPublisher(private val db: JdbcClient, private val tx: TransactionTem
     private val log = LoggerFactory.getLogger(javaClass)
     private val json = JsonMapper()
 
-    fun publishBatch(limit: Int = 200): Int = tx.execute {
+    fun publishBatch(limit: Int = 200): Int = tx.execute<Int> {
         val rows = db.sql(
             """select id, event_id, tenant_id, aggregate_type, aggregate_id, event_type, payload::text as payload, created_at
                from outbox where published_at is null order by id limit ? for update skip locked""",
@@ -87,7 +87,7 @@ class OutboxPublisher(private val db: JdbcClient, private val tx: TransactionTem
             db.sql("update outbox set published_at = now() where id = any(?)").param(rows.map { it.first }.toTypedArray()).update()
         }
         rows.size
-    } ?: 0
+    }
 
     /** Drains the outbox; a failure leaves the rest for the next run. */
     fun drain(): Int {
