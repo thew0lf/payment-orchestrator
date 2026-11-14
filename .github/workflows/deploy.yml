@@ -48,7 +48,8 @@ jobs:
           - { name: token-vault, file: deploy/docker/token-vault.Dockerfile, args: "" }
           - { name: risk-scoring, file: deploy/docker/risk-scoring.Dockerfile, args: "" }
           - { name: admin-dashboard, file: deploy/docker/admin-dashboard.Dockerfile, args: "" }
-          - { name: payments-core, file: deploy/docker/payments-core.Dockerfile, args: "", jar: true }
+          - { name: payments-core, file: deploy/docker/payments-core.Dockerfile, args: "", jar: services/payments-core/kotlin }
+          - { name: payout-gateway, file: deploy/docker/payout-gateway.Dockerfile, args: "", jar: services/payout-gateway/kotlin }
           - { name: assistant, file: deploy/docker/assistant.Dockerfile, args: "" }
     steps:
       - uses: actions/checkout@v5
@@ -59,11 +60,11 @@ jobs:
       - if: matrix.jar
         uses: gradle/actions/setup-gradle@v5
       - if: matrix.jar
-        working-directory: services/payments-core/kotlin
+        working-directory: ${{ matrix.jar }}
         run: |
           ./gradlew --no-daemon bootJar -x test
-          mkdir -p ../../../deploy/docker/dist
-          cp build/libs/payments-core-*[!n].jar ../../../deploy/docker/dist/payments-core.jar
+          mkdir -p "$GITHUB_WORKSPACE/deploy/docker/dist"
+          cp build/libs/${{ matrix.name }}-*[!n].jar "$GITHUB_WORKSPACE/deploy/docker/dist/${{ matrix.name }}.jar"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:

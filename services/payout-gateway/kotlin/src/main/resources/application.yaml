@@ -1,0 +1,12 @@
+spring:
+  application:
+    name: payout-gateway
+  main:
+    web-application-type: none
+payorch:
+  grpc-port: ${PORT:50064}
+  cutoffs: ${CUTOFFS:classpath:cutoffs.yaml}
+logging:
+  structured:
+    format:
+      console: logstash

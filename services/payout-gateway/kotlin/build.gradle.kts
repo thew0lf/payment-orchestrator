@@ -1,0 +1,69 @@
+import com.google.protobuf.gradle.id
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.springframework.boot.gradle.plugin.SpringBootPlugin
+
+plugins {
+    kotlin("jvm") version "2.4.21"
+    kotlin("plugin.spring") version "2.4.21"
+    id("org.springframework.boot") version "4.1.2"
+    id("com.google.protobuf") version "0.10.1"
+}
+
+group = "io.payorch"
+version = "0.1.0"
+
+// Bytecode for Java 21 so it runs on the JDK 21 or 25 a builder has; CI builds and tests on 25.
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_21)
+        freeCompilerArgs.addAll("-Xjsr305=strict")
+        allWarningsAsErrors.set(true)
+    }
+}
+
+repositories { mavenCentral() }
+
+val grpcVersion = "1.85.1"
+val protobufVersion = "4.36.2"
+
+dependencies {
+    implementation(platform(SpringBootPlugin.BOM_COORDINATES))
+    implementation(platform("io.grpc:grpc-bom:$grpcVersion"))
+    implementation("org.springframework.boot:spring-boot-starter")
+    implementation("org.springframework.boot:spring-boot-starter-jackson")
+    implementation("tools.jackson.dataformat:jackson-dataformat-yaml")
+    implementation("tools.jackson.module:jackson-module-kotlin")
+    implementation("org.jetbrains.kotlin:kotlin-reflect")
+    implementation("io.grpc:grpc-protobuf")
+    implementation("io.grpc:grpc-stub")
+    implementation("io.grpc:grpc-services")
+    runtimeOnly("io.grpc:grpc-netty-shaded")
+    implementation("com.google.protobuf:protobuf-java:$protobufVersion")
+
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("io.grpc:grpc-inprocess")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+// Java and gRPC stubs for the platform's service contracts, straight from contracts/proto.
+sourceSets {
+    main { proto { srcDir("../../../contracts/proto") } }
+}
+
+protobuf {
+    protoc { artifact = "com.google.protobuf:protoc:$protobufVersion" }
+    plugins { id("grpc") { artifact = "io.grpc:protoc-gen-grpc-java:$grpcVersion" } }
+    generateProtoTasks {
+        all().configureEach { plugins { maybeCreate("grpc").option("@generated=omit") } }
+    }
+}
+
+tasks.test {
+    useJUnitPlatform()
+    testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}

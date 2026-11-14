@@ -68,7 +68,7 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 
 | ID | Ticket | Status | Acceptance criteria |
 |---|---|---|---|
-| E1 | Banking calendar service | TODO | Owns cutoffs and settlement dates for every rail, holidays included |
+| E1 | Banking calendar service | DONE | `calendar.v1` in the payout gateway: Federal Reserve holidays as rules for any year, Saturday and Sunday observance included; cutoffs per rail that a provider can only tighten; settlement, clearing and arrival dates; ACH return windows by SEC code |
 | E2 | Payees and remittance | TODO | CCD+ with one invoice, CTX with many; validated before batching |
 | E3 | Payout batches | TODO | Batch to a cutoff, release, settle, partial returns |
 | E4 | ACH debits and returns | TODO | Return codes normalized; R-code driven retries; NOC updates the payee |

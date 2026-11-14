@@ -71,6 +71,13 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `OPERATOR_TOKEN_ISSUER` | `payorch-console` | Expected `iss` of operator tokens |
 | `ROUTER_TARGET`, `CONNECTOR_TARGET`, `RISK_TARGET` | `localhost:50062`, `localhost:50063`, `localhost:50071` | gRPC targets |
 
+### Payout gateway (Kotlin)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `50064` | gRPC port; serves `calendar.v1` and the gRPC health service |
+| `CUTOFFS` | `classpath:cutoffs.yaml` | Cutoffs per rail and per provider; a provider entry applies only when it is earlier |
+
 ### Assistant (Python)
 
 | Variable | Default | Meaning |
