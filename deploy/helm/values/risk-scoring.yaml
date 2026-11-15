@@ -1,6 +1,6 @@
 name: risk-scoring
 zone: connected
-controls: [configuration_monitoring, audit_logging, availability_redundancy, change_management]
+controls: [configuration_monitoring, audit_logging, availability_redundancy, change_management, encryption_in_transit]
 ports:
   - { name: grpc, port: 50071, appProtocol: grpc }
 probe: { kind: grpc, port: 50071 }

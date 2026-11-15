@@ -6,7 +6,9 @@
 //! | `VAULT_KMS_KEY_ID` | KMS key ARN or alias; when set, new data keys are wrapped by KMS with the pod's role |
 //! | `VAULT_KEK` | Comma list of `version:base64key` (32-byte keys). Last is current. Required without `VAULT_KMS_KEY_ID`; with it, opens records wrapped before the move to KMS |
 //! | `VAULT_FINGERPRINT_KEY` | Base64 key for card fingerprints |
-//! | `VAULT_TOKENIZE_CALLERS`, `VAULT_FORWARD_CALLERS`, `VAULT_DETOKENIZE_CALLERS`, `VAULT_MANAGE_CALLERS`, `VAULT_DESCRIBE_CALLERS` | Comma lists of caller ids |
+//! | `VAULT_TOKENIZE_CALLERS`, `VAULT_FORWARD_CALLERS`, `VAULT_DETOKENIZE_CALLERS`, `VAULT_MANAGE_CALLERS`, `VAULT_DESCRIBE_CALLERS` | Comma lists of caller ids (service account names) |
+//! | `VAULT_CALLER_SOURCE` | `mesh` (default): the caller is the service account in the mesh client certificate; `header`: `x-caller-id`, for a laptop without the mesh |
+//! | `VAULT_TRUST_DOMAIN`, `VAULT_CALLER_NAMESPACE` | The SPIFFE trust domain and namespace callers must be in, default `cluster.local` and `payorch` |
 //! | `VAULT_DATABASE_URL` | PostgreSQL URL of the vault's own database; empty keeps records in memory (laptops and tests) |
 //! | `VAULT_DATABASE_CA` | Path of a PEM CA bundle; when set, database connections use TLS and trust only it |
 //! | `VAULT_DATABASE_POOL` | Connections in the pool, default 8 |
@@ -91,7 +93,7 @@ pub fn secret_file(root: &std::path::Path, name: &str) -> Option<String> {
         .find_map(|d| std::fs::read_to_string(d.join(name)).ok())
         .map(|v| v.strip_suffix('\n').map(str::to_string).unwrap_or(v))
 }
-use crate::service::AccessPolicy;
+use crate::service::{AccessPolicy, CallerSource};
 
 pub struct Config {
     pub addr: String,
@@ -181,6 +183,24 @@ impl Config {
             kek,
             fingerprint_key,
             policy: AccessPolicy {
+                callers: match env("VAULT_CALLER_SOURCE").unwrap_or_default().as_str() {
+                    "" | "mesh" => CallerSource::Mesh {
+                        trust_domain: env("VAULT_TRUST_DOMAIN")
+                            .ok()
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or_else(|| "cluster.local".into()),
+                        namespace: env("VAULT_CALLER_NAMESPACE")
+                            .ok()
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or_else(|| "payorch".into()),
+                    },
+                    "header" => CallerSource::Header,
+                    other => {
+                        return Err(format!(
+                            "VAULT_CALLER_SOURCE must be mesh or header, not {other:?}"
+                        ))
+                    }
+                },
                 tokenize: set("VAULT_TOKENIZE_CALLERS", "hosted-fields,connector-gateway"),
                 forward: set("VAULT_FORWARD_CALLERS", "connector-gateway"),
                 detokenize: set("VAULT_DETOKENIZE_CALLERS", ""),

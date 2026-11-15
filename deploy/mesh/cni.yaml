@@ -1,0 +1,4 @@
+# Values for the cni chart. Chained after the Amazon VPC CNI.
+cni:
+  chained: true
+  excludeNamespaces: [istio-system, kube-system]

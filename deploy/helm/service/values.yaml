@@ -8,7 +8,7 @@ image:
 
 replicas: 3
 # Control ids from infra/terraform/controls/matrix.yaml, rendered as labels for evidence queries.
-controls: [access_control, configuration_monitoring, audit_logging, availability_redundancy]
+controls: [access_control, configuration_monitoring, audit_logging, availability_redundancy, encryption_in_transit]
 
 # cde: in the card data environment (PCI node pool, tainted). connected: talks to the CDE.
 # out: out of PCI scope. The zone label drives NetworkPolicy selectors and evidence reports.
@@ -45,9 +45,16 @@ serviceAccount:
 # Security groups for pods (aws-pci-zone module); empty for workloads outside the CDE.
 securityGroupIds: []
 
+# The Istio sidecar (deploy/mesh): mTLS on every call into and out of the pod, with callers
+# identified by their service account; the AuthorizationPolicy admits only ingressFrom peers.
+mesh:
+  enabled: true
+  trustDomain: cluster.local
+
 networkPolicy:
   enabled: true
-  # Who may call this service: { app } in this namespace, or { app, namespace, labels } elsewhere.
+  # Who may call this service: { app } in this namespace, or { app, namespace, labels, serviceAccount }
+  # elsewhere. The mesh identifies a peer by its service account, which is the app name unless set.
   ingressFrom: []          # e.g. [{ app: payments-core }]
   # Where this service may go besides DNS: pod selectors, plus CIDRs for managed data stores.
   egressTo: []             # e.g. [{ app: router, port: 50062 }]

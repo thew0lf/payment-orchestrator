@@ -69,6 +69,7 @@ async fn start(
         http,
         fingerprint_key: Zeroizing::new(b"fingerprint-test-key".to_vec()),
         policy: AccessPolicy {
+            callers: Default::default(),
             tokenize: set(&["hosted-fields"]),
             forward: set(&["connector-gateway"]),
             detokenize: set(&["break-glass"]),
@@ -107,8 +108,12 @@ fn ctx(tenant: &str) -> Option<RequestContext> {
 
 fn as_caller<T>(msg: T, caller: &str) -> tonic::Request<T> {
     let mut r = tonic::Request::new(msg);
+    // What the mesh sidecar sets from the verified client certificate.
+    let xfcc = format!(
+        "By=spiffe://cluster.local/ns/payorch/sa/token-vault;Hash=00;URI=spiffe://cluster.local/ns/payorch/sa/{caller}"
+    );
     r.metadata_mut()
-        .insert("x-caller-id", caller.parse().unwrap());
+        .insert("x-forwarded-client-cert", xfcc.parse().unwrap());
     r
 }
 

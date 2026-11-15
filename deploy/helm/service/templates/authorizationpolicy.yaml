@@ -1,0 +1,23 @@
+{{- if .Values.mesh.enabled }}
+# Only the peers in ingressFrom, identified by the service account in their mesh certificate, may
+# call this service, and only on its ports. With no peers the policy admits nobody.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: {{ include "svc.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "svc.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "svc.selector" . | nindent 6 }}
+  action: ALLOW
+  rules:
+    {{- range .Values.networkPolicy.ingressFrom }}
+    - from:
+        - source:
+            principals: [{{ printf "%s/ns/%s/sa/%s" $.Values.mesh.trustDomain (.namespace | default $.Release.Namespace) (.serviceAccount | default .app) | quote }}]
+      to:
+        - operation:
+            ports: [{{- range $i, $p := $.Values.ports }}{{ if $i }}, {{ end }}{{ $p.port | quote }}{{- end }}]
+    {{- end }}
+{{- end }}

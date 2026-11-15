@@ -22,3 +22,19 @@ metadata: { name: debug-elsewhere, namespace: payorch }
 spec:
   containers: [{ name: app, image: "ghcr.io/thew0lf/payorch-router@sha256:0000000000000000000000000000000000000000000000000000000000000000" }]
   ephemeralContainers: [{ name: debug, image: "docker.io/library/busybox:1.37" }]
+---
+# A pod after sidecar injection with the upstream proxy image: refused.
+apiVersion: v1
+kind: Pod
+metadata: { name: sidecar-upstream, namespace: payorch }
+spec:
+  initContainers: [{ name: istio-proxy, image: "docker.io/istio/proxyv2:1.31.4", restartPolicy: Always }]
+  containers: [{ name: app, image: "ghcr.io/thew0lf/payorch-router@sha256:0000000000000000000000000000000000000000000000000000000000000000" }]
+---
+# A pod after sidecar injection with the copied proxy image by digest: admitted.
+apiVersion: v1
+kind: Pod
+metadata: { name: sidecar-mirrored, namespace: payorch }
+spec:
+  initContainers: [{ name: istio-proxy, image: "ghcr.io/thew0lf/payorch-istio-proxyv2@sha256:0000000000000000000000000000000000000000000000000000000000000000", restartPolicy: Always }]
+  containers: [{ name: app, image: "ghcr.io/thew0lf/payorch-router@sha256:0000000000000000000000000000000000000000000000000000000000000000" }]

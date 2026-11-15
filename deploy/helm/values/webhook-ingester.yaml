@@ -11,6 +11,6 @@ env:
 secretFiles: [webhook-ingester-config]
 networkPolicy:
   # Processors reach it through the public load balancer and WAF; the ingress controller is the caller.
-  ingressFrom: [{ app: ingress-nginx, namespace: ingress-nginx, labels: { app.kubernetes.io/name: ingress-nginx } }]
+  ingressFrom: [{ app: ingress-nginx, namespace: ingress-nginx, labels: { app.kubernetes.io/name: ingress-nginx }, serviceAccount: ingress-nginx }]
   egressTo: [{ app: connector-gateway, port: 50063 }]
   egressCidrs: [{ cidr: 10.40.96.0/20, ports: [6379, 9096] }, { cidr: 10.40.112.0/20, ports: [6379, 9096] }, { cidr: 10.40.128.0/20, ports: [6379, 9096] }]

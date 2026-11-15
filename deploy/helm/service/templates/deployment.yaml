@@ -17,9 +17,15 @@ spec:
     matchLabels: {{- include "svc.selector" . | nindent 6 }}
   template:
     metadata:
-      labels: {{- include "svc.labels" . | nindent 8 }}
+      labels:
+        {{- include "svc.labels" . | nindent 8 }}
+        sidecar.istio.io/inject: {{ .Values.mesh.enabled | quote }}
       annotations:
         checksum/config: {{ toJson .Values.configFiles | sha256sum }}
+        {{- if .Values.mesh.enabled }}
+        # The app starts only after the sidecar holds its certificate, so no call leaves without mTLS.
+        proxy.istio.io/config: '{"holdApplicationUntilProxyStarts": true}'
+        {{- end }}
     spec:
       serviceAccountName: {{ include "svc.name" . }}
       automountServiceAccountToken: false

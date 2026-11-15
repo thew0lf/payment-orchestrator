@@ -27,7 +27,8 @@ type Gateway struct {
 }
 
 // VaultClient speaks gRPC over cleartext HTTP/2 to the vault at baseURL (for example
-// http://token-vault:50061); in the cluster NetworkPolicy admits only the connector gateway to the vault.
+// http://token-vault:50061); in the cluster the mesh sidecars carry the call over mTLS, and NetworkPolicy
+// and the vault's AuthorizationPolicy admit only the connector gateway.
 func VaultClient(baseURL string) vaultv1connect.TokenVaultServiceClient {
 	var protocols http.Protocols
 	protocols.SetUnencryptedHTTP2(true)
@@ -35,7 +36,9 @@ func VaultClient(baseURL string) vaultv1connect.TokenVaultServiceClient {
 	return vaultv1connect.NewTokenVaultServiceClient(client, baseURL, connect.WithGRPC(), connect.WithInterceptors(AsCaller()))
 }
 
-// AsCaller presents the gateway's identity to the vault on every call.
+// AsCaller sends the gateway's identity as x-caller-id, which the vault reads only in header mode
+// (a laptop without the mesh). In the cluster the vault takes the caller from the mesh client
+// certificate and ignores this header.
 func AsCaller() connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {

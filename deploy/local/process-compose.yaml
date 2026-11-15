@@ -29,7 +29,7 @@ processes:
     working_dir: ${ROOT}/services/token-vault/rust
     command: cargo run --release --quiet
     env_file: ${ROOT}/deploy/local/.env.vault
-    environment: ["VAULT_ADDR=127.0.0.1:50061"]
+    environment: ["VAULT_ADDR=127.0.0.1:50061", "VAULT_CALLER_SOURCE=header"]
     availability: { restart: on_failure }
 
   risk-scoring:

@@ -17,6 +17,12 @@ The chart's defaults are the strict ones and a values file loosens only what it 
   `deploy/policy/verify-images.yaml` is a Kyverno policy that admits pods in `payorch`, and ephemeral containers added to them,
   only when every image is from that registry, referenced by digest, signed by that workflow and carries the
   SBOM attestation. Every pull request that touches `deploy/`, `services/`, `apps/` or `contracts/` builds each image and uploads its SBOM; a push to main that touches them publishes and signs.
+- `mesh.enabled` (default true) labels the pod for Istio sidecar injection (`deploy/mesh`). The
+  mesh accepts only mTLS between workloads, and the chart renders an AuthorizationPolicy from
+  `ingressFrom`: each peer is admitted by the service account in its certificate
+  (`<trustDomain>/ns/<namespace>/sa/<serviceAccount or app>`) and only on the service's ports.
+  NetworkPolicy then admits monitoring only on the sidecar's merged metrics port 15020 and lets
+  the sidecar reach istiod on 15012.
 - Labels `ctrl.payorch.io/<control>` tie each workload to `infra/terraform/controls/matrix.yaml`,
   the same control ids the Terraform tags use.
 - PodDisruptionBudget, CPU autoscaling, zone spread and a preStop delay for clean rollouts.
@@ -36,3 +42,19 @@ from AWS Secrets Manager. Each Secret is mounted read-only at `/run/secrets/<sec
 (mode 0440, group 65532), and each service reads the `<KEY>` files under `SECRETS_DIR` as settings
 of the same name at startup (see docs/configuration.md). A variable set in the environment takes
 precedence over a file. A rotated Secret takes effect after a pod restart.
+
+## Mesh
+
+`deploy/mesh` installs Istio at the version in `ISTIO_VERSION` from the upstream charts:
+
+```sh
+helm upgrade --install istio-base base -n istio-system --create-namespace --repo https://istio-release.storage.googleapis.com/charts --version "$(cat deploy/mesh/ISTIO_VERSION)"
+helm upgrade --install istio-cni cni -n istio-system --repo https://istio-release.storage.googleapis.com/charts --version "$(cat deploy/mesh/ISTIO_VERSION)" -f deploy/mesh/cni.yaml
+helm upgrade --install istiod istiod -n istio-system --repo https://istio-release.storage.googleapis.com/charts --version "$(cat deploy/mesh/ISTIO_VERSION)" -f deploy/mesh/istiod.yaml --set global.proxy.image=ghcr.io/thew0lf/payorch-istio-proxyv2@sha256:<digest>
+kubectl apply -f deploy/mesh/policy.yaml
+```
+
+The digest is the one the deploy workflow's `mesh-proxy` job writes to its summary after it copies
+`istio/proxyv2` into `ghcr.io/thew0lf/payorch-istio-proxyv2`, signs it and attaches its SBOM.
+`deploy/mesh/ingress-nginx.yaml` puts the ingress controller in the mesh as the `ingress-nginx`
+service account that the public services' policies name.

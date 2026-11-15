@@ -1,6 +1,6 @@
 name: connector-gateway
 zone: cde
-controls: [network_segmentation, configuration_monitoring, audit_logging, availability_redundancy, egress_control]
+controls: [network_segmentation, configuration_monitoring, audit_logging, availability_redundancy, egress_control, encryption_in_transit]
 ports:
   - { name: grpc, port: 50063, appProtocol: grpc }
 probe: { kind: grpc, port: 50063 }

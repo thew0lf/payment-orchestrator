@@ -1,0 +1,20 @@
+# Mesh-wide policy. Applied once per cluster after istiod is up.
+#
+# Every workload in the mesh accepts only mTLS (PCI DSS 4.2.1 inside the cluster).
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: istio-system
+spec:
+  mtls:
+    mode: STRICT
+---
+# In payorch nothing is allowed unless a service's own AuthorizationPolicy (the service chart)
+# names the caller.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-nothing
+  namespace: payorch
+spec: {}

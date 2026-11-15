@@ -1,6 +1,6 @@
 name: token-vault
 zone: cde
-controls: [encryption_at_rest, key_management, access_control, network_segmentation, configuration_monitoring, audit_logging, availability_redundancy]
+controls: [encryption_at_rest, key_management, access_control, network_segmentation, configuration_monitoring, audit_logging, availability_redundancy, encryption_in_transit]
 ports:
   - { name: grpc, port: 50061, appProtocol: grpc }
 probe: { kind: grpc, port: 50061 }

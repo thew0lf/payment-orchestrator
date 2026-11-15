@@ -19,11 +19,114 @@ use crate::pb::vault::token_vault_service_server::TokenVaultService;
 use crate::pb::vault::*;
 use crate::store::{CardRecord, CardStore};
 
-/// Who may do what. In production the caller identity is the mTLS client certificate's SAN, set by
-/// the mesh sidecar into `x-caller-id`; the vault never trusts a caller-supplied value from outside
-/// the zone because the sidecar strips it at ingress.
+/// Where the caller's identity comes from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CallerSource {
+    /// The mesh sidecar terminates mTLS and sets `x-forwarded-client-cert` from the verified client
+    /// certificate, replacing any value the client sent. The caller is the service account in the
+    /// certificate's SPIFFE ID `spiffe://<trust_domain>/ns/<namespace>/sa/<caller>`; any other
+    /// trust domain or namespace, or a header with more than one certificate, is anonymous.
+    Mesh {
+        trust_domain: String,
+        namespace: String,
+    },
+    /// `x-caller-id` as sent by the client. Only for a laptop without the mesh.
+    Header,
+}
+
+impl Default for CallerSource {
+    fn default() -> Self {
+        CallerSource::Mesh {
+            trust_domain: "cluster.local".into(),
+            namespace: "payorch".into(),
+        }
+    }
+}
+
+impl CallerSource {
+    pub fn identify(&self, md: &tonic::metadata::MetadataMap) -> String {
+        let found = match self {
+            CallerSource::Header => md
+                .get(CALLER_HEADER)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string),
+            CallerSource::Mesh {
+                trust_domain,
+                namespace,
+            } => md
+                .get(XFCC_HEADER)
+                .and_then(|v| v.to_str().ok())
+                .and_then(xfcc_uri)
+                .and_then(|uri| {
+                    let prefix = format!("spiffe://{trust_domain}/ns/{namespace}/sa/");
+                    uri.strip_prefix(&prefix).map(str::to_string)
+                }),
+        };
+        found
+            .filter(|c| {
+                !c.is_empty()
+                    && c.chars()
+                        .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '.')
+            })
+            .unwrap_or_else(|| "anonymous".into())
+    }
+}
+
+/// The `URI` of the only certificate in an `x-forwarded-client-cert` value, or None when the value
+/// holds no URI, several URIs, or more than one certificate.
+fn xfcc_uri(value: &str) -> Option<String> {
+    let mut elements: Vec<Vec<(String, String)>> = vec![vec![]];
+    let (mut key, mut val, mut in_key, mut quoted) = (String::new(), String::new(), true, false);
+    let push = |elements: &mut Vec<Vec<(String, String)>>, key: &mut String, val: &mut String| {
+        if !key.is_empty() {
+            elements
+                .last_mut()
+                .unwrap()
+                .push((std::mem::take(key), std::mem::take(val)));
+        }
+        key.clear();
+        val.clear();
+    };
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if quoted => val.extend(chars.next()),
+            '"' if !in_key => quoted = !quoted,
+            '=' if in_key => in_key = false,
+            ';' if !quoted => {
+                push(&mut elements, &mut key, &mut val);
+                in_key = true;
+            }
+            ',' if !quoted => {
+                push(&mut elements, &mut key, &mut val);
+                elements.push(vec![]);
+                in_key = true;
+            }
+            _ if in_key => key.push(c),
+            _ => val.push(c),
+        }
+    }
+    if quoted {
+        return None;
+    }
+    push(&mut elements, &mut key, &mut val);
+    if elements.len() != 1 {
+        return None;
+    }
+    let mut uris = elements[0]
+        .iter()
+        .filter(|(k, _)| k.trim().eq_ignore_ascii_case("URI"));
+    match (uris.next(), uris.next()) {
+        (Some((_, v)), None) => Some(v.trim().to_string()),
+        _ => None,
+    }
+}
+
+/// Who may do what. Caller ids are service account names (see [`CallerSource`]).
 #[derive(Clone, Debug, Default)]
 pub struct AccessPolicy {
+    /// How the caller is identified.
+    pub callers: CallerSource,
     pub tokenize: HashSet<String>,
     pub forward: HashSet<String>,
     pub detokenize: HashSet<String>,
@@ -45,14 +148,7 @@ pub struct Vault {
 }
 
 const CALLER_HEADER: &str = "x-caller-id";
-
-fn caller<T>(req: &Request<T>) -> String {
-    req.metadata()
-        .get(CALLER_HEADER)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("anonymous")
-        .to_string()
-}
+const XFCC_HEADER: &str = "x-forwarded-client-cert";
 
 fn tenant(ctx: &Option<RequestContext>) -> Result<String, VaultError> {
     ctx.as_ref()
@@ -195,7 +291,7 @@ impl TokenVaultService for Vault {
         &self,
         request: Request<TokenizeRequest>,
     ) -> Result<Response<TokenizeResponse>, Status> {
-        let who = caller(&request);
+        let who = self.policy.callers.identify(request.metadata());
         let req = request.into_inner();
         let result: Result<TokenizeResponse, VaultError> = async {
             allow(&self.policy.tokenize, &who, "tokenize")?;
@@ -262,7 +358,7 @@ impl TokenVaultService for Vault {
         &self,
         request: Request<ForwardRequest>,
     ) -> Result<Response<ForwardResponse>, Status> {
-        let who = caller(&request);
+        let who = self.policy.callers.identify(request.metadata());
         let req = request.into_inner();
         let result: Result<ForwardResponse, VaultError> = async {
             allow(&self.policy.forward, &who, "forward")?;
@@ -323,7 +419,7 @@ impl TokenVaultService for Vault {
         &self,
         request: Request<DetokenizeRequest>,
     ) -> Result<Response<DetokenizeResponse>, Status> {
-        let who = caller(&request);
+        let who = self.policy.callers.identify(request.metadata());
         let req = request.into_inner();
         let result: Result<DetokenizeResponse, VaultError> = async {
             allow(&self.policy.detokenize, &who, "detokenize")?;
@@ -350,7 +446,7 @@ impl TokenVaultService for Vault {
         &self,
         request: Request<DeleteRequest>,
     ) -> Result<Response<DeleteResponse>, Status> {
-        let who = caller(&request);
+        let who = self.policy.callers.identify(request.metadata());
         let req = request.into_inner();
         let result: Result<DeleteResponse, VaultError> = async {
             allow(&self.policy.manage, &who, "delete")?;
@@ -369,7 +465,7 @@ impl TokenVaultService for Vault {
         &self,
         request: Request<UpdateCardRequest>,
     ) -> Result<Response<UpdateCardResponse>, Status> {
-        let who = caller(&request);
+        let who = self.policy.callers.identify(request.metadata());
         let req = request.into_inner();
         let result: Result<UpdateCardResponse, VaultError> = async {
             allow(&self.policy.manage, &who, "update_card")?;
@@ -438,7 +534,7 @@ impl TokenVaultService for Vault {
         &self,
         request: Request<DescribeTokenRequest>,
     ) -> Result<Response<DescribeTokenResponse>, Status> {
-        let who = caller(&request);
+        let who = self.policy.callers.identify(request.metadata());
         let req = request.into_inner();
         let result: Result<DescribeTokenResponse, VaultError> = async {
             allow(&self.policy.describe, &who, "describe_token")?;
@@ -457,5 +553,57 @@ impl TokenVaultService for Vault {
             &result,
         ));
         result.map(Response::new).map_err(Into::into)
+    }
+}
+
+#[cfg(test)]
+mod caller_tests {
+    use super::*;
+
+    fn md(pairs: &[(&'static str, &str)]) -> tonic::metadata::MetadataMap {
+        let mut m = tonic::metadata::MetadataMap::new();
+        for (k, v) in pairs {
+            m.insert(*k, v.parse().unwrap());
+        }
+        m
+    }
+
+    const BY: &str = "By=spiffe://cluster.local/ns/payorch/sa/token-vault;Hash=ab12";
+
+    #[test]
+    fn mesh_identity_is_the_service_account_in_the_client_certificate() {
+        let mesh = CallerSource::default();
+        let ok =
+            format!("{BY};Subject=\"\";URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway");
+        assert_eq!(
+            mesh.identify(&md(&[("x-forwarded-client-cert", &ok)])),
+            "connector-gateway"
+        );
+        // The client-supplied header means nothing in mesh mode.
+        assert_eq!(
+            mesh.identify(&md(&[("x-caller-id", "connector-gateway")])),
+            "anonymous"
+        );
+        for bad in [
+            format!("{BY};URI=spiffe://cluster.local/ns/other/sa/connector-gateway"),
+            format!("{BY};URI=spiffe://evil.example/ns/payorch/sa/connector-gateway"),
+            format!("{BY};URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway/x"),
+            format!("{BY};URI=spiffe://cluster.local/ns/payorch/sa/a,{BY};URI=spiffe://cluster.local/ns/payorch/sa/b"),
+            format!("{BY};URI=spiffe://cluster.local/ns/payorch/sa/a;URI=spiffe://cluster.local/ns/payorch/sa/b"),
+            format!("{BY};Subject=\"CN=x;URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway\""),
+            format!("{BY};Subject=\"unterminated;URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway"),
+            BY.to_string(),
+        ] {
+            assert_eq!(mesh.identify(&md(&[("x-forwarded-client-cert", &bad)])), "anonymous", "{bad}");
+        }
+    }
+
+    #[test]
+    fn header_mode_reads_the_caller_header() {
+        assert_eq!(
+            CallerSource::Header.identify(&md(&[("x-caller-id", "connector-gateway")])),
+            "connector-gateway"
+        );
+        assert_eq!(CallerSource::Header.identify(&md(&[])), "anonymous");
     }
 }

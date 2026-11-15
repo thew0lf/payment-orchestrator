@@ -1,0 +1,22 @@
+# Values for the istiod chart (https://istio-release.storage.googleapis.com/charts), at the version
+# in ISTIO_VERSION. The base and cni charts install with cni.yaml and their defaults.
+global:
+  proxy:
+    # The sidecar image from this repository's registry, by digest: the deploy workflow's mesh-proxy
+    # job copies istio/proxyv2 there, signs it and attaches an SBOM, so the payorch admission policy
+    # admits it. Left empty, injection uses docker.io and admission refuses the pod.
+    image: ""
+pilot:
+  # The CNI plugin sets up traffic redirection, so pods need no NET_ADMIN init container.
+  cni:
+    enabled: true
+  env:
+    # The sidecar runs as a native sidecar container: it starts before the app and stops after it.
+    ENABLE_NATIVE_SIDECARS: "true"
+meshConfig:
+  defaultConfig:
+    holdApplicationUntilProxyStarts: true
+  # Outbound calls to hosts outside the mesh pass through the sidecar; NetworkPolicy and the egress
+  # firewall's domain allow list decide where they may go.
+  outboundTrafficPolicy:
+    mode: ALLOW_ANY

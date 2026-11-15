@@ -1,6 +1,6 @@
 name: admin-dashboard
 zone: out
-controls: [authentication, configuration_monitoring, audit_logging, availability_redundancy]
+controls: [authentication, configuration_monitoring, audit_logging, availability_redundancy, encryption_in_transit]
 ports:
   - { name: http, port: 3000 }
 probe: { kind: http, port: 3000, path: /login }
@@ -12,7 +12,7 @@ env:
 secretFiles: [admin-dashboard-config]
 autoscaling: { enabled: true, min: 2, max: 6, cpuPercent: 65 }
 networkPolicy:
-  ingressFrom: [{ app: ingress-nginx, namespace: ingress-nginx, labels: { app.kubernetes.io/name: ingress-nginx } }]
+  ingressFrom: [{ app: ingress-nginx, namespace: ingress-nginx, labels: { app.kubernetes.io/name: ingress-nginx }, serviceAccount: ingress-nginx }]
   egressTo: [{ app: payments-core, port: 8080 }, { app: assistant, port: 8090 }]
   # The identity provider's OIDC endpoints, through the egress allow list.
   egressInternet: true
