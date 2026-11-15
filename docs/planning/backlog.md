@@ -93,7 +93,7 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | G3 | Hardened Helm chart per service | DONE | Non-root, read-only, default-deny NetworkPolicy; check.py verifies flows; Checkov on rendered manifests |
 | G4 | Native local stack | DONE | `process-compose up` with no containers; smoke test passes |
 | G5 | Observability | IN PROGRESS | RPC metrics on every Go service; OpenTelemetry traces across languages next |
-| G6 | Image signing and SBOM | TODO | Cosign signatures and SBOMs; admission refuses unsigned images |
+| G6 | Image signing and SBOM | DONE | Every pull request builds each image and uploads an SPDX SBOM; on main each image is pushed to GHCR by digest, signed keylessly with Cosign under the deploy workflow's identity, its SBOM attached as a signed attestation, and the signature verified in the job; a Kyverno policy admits pods in `payorch` only with images from that registry, by digest, signed by that workflow and carrying the SBOM attestation, tested offline in CI for the registry and digest rule |
 | G7 | Secrets as mounted files | TODO | Services read secrets from files under /run/secrets; the Checkov skip for CKV_K8S_35 is removed |
 | G8 | Service mesh with mTLS | TODO | Workload identities replace the vault's caller header; mTLS on every in-cluster call; `encryption_in_transit` labels return to workloads |
 | G9 | Security groups for pods in the CDE | TODO | Pod ENI on the PCI node pool; SecurityGroupPolicy for vault and connector using the aws-pci-zone groups |

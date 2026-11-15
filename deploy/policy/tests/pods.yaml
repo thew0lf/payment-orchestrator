@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Pod
+metadata: { name: from-elsewhere, namespace: payorch }
+spec:
+  containers: [{ name: app, image: "docker.io/library/nginx:1.27" }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: by-tag, namespace: payorch }
+spec:
+  containers: [{ name: app, image: "ghcr.io/thew0lf/payorch-router:main" }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: other-namespace, namespace: kube-system }
+spec:
+  containers: [{ name: app, image: "docker.io/library/nginx:1.27" }]

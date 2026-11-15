@@ -12,17 +12,23 @@ The chart's defaults are the strict ones and a values file loosens only what it 
   That list is the data-flow diagram PCI DSS 1.2.3 and 1.2.4 ask for, kept in code.
   Internet egress is port 443 only and still passes the egress firewall's domain allow list.
 - Images deploy by digest. Probes are native gRPC where the service speaks gRPC.
+- On main, the deploy workflow pushes each image to `ghcr.io/thew0lf/payorch-<service>`, signs it
+  keylessly with Cosign under the workflow's GitHub identity, and attaches a signed SPDX SBOM.
+  `deploy/policy/verify-images.yaml` is a Kyverno policy that admits pods in `payorch` only when
+  every image is from that registry, referenced by digest, signed by that workflow and carries the
+  SBOM attestation. Every pull request builds each image and uploads its SBOM.
 - Labels `ctrl.payorch.io/<control>` tie each workload to `infra/terraform/controls/matrix.yaml`,
   the same control ids the Terraform tags use.
 - PodDisruptionBudget, CPU autoscaling, zone spread and a preStop delay for clean rollouts.
 
 `check.py` enforces the contract without Helm: control ids exist, zones are valid, and every
 egress flow is matched by the destination's ingress rule. CI also runs `helm lint --strict`,
-`helm template`, kubeconform and Checkov's Kubernetes checks on every service.
+`helm template`, kubeconform and Checkov's Kubernetes checks on every service, and `kyverno test`
+on the admission policy (`deploy/policy/tests`).
 
 ```sh
 helm upgrade --install router deploy/helm/service -f deploy/helm/values/router.yaml \
-  --set image.repository=$ECR/payorch/router --set image.digest=$DIGEST -n payorch
+  --set image.repository=ghcr.io/thew0lf/payorch-router --set image.digest=$DIGEST -n payorch
 ```
 
 Secrets never appear here. `secretEnvFrom` names Kubernetes Secrets that External Secrets

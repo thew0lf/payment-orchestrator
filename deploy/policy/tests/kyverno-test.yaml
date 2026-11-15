@@ -1,0 +1,19 @@
+# Offline checks of the admission policy in CI: images from another registry or by tag are refused
+# in payorch, and other namespaces are not touched. Signature checks need the registry and Rekor,
+# so they are not exercised here. Run: kyverno test deploy/policy/tests
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata: { name: payorch-verify-images }
+policies: [../verify-images.yaml]
+resources: [pods.yaml]
+results:
+  - policy: payorch-verify-images
+    rule: only-our-registry
+    resources: [from-elsewhere, by-tag]
+    kind: Pod
+    result: fail
+  - policy: payorch-verify-images
+    rule: only-our-registry
+    resources: [other-namespace]
+    kind: Pod
+    result: skip
