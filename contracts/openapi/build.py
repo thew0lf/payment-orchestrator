@@ -369,6 +369,19 @@ schemas["WebhookDelivery"] = {"type": "object", "required": ["id", "endpointId",
     "attempts": arr({"type": "object", "required": ["attemptedAt"], "properties": {"attemptedAt": TS, "statusCode": {"type": "integer"}, "durationMs": {"type": "integer"}, "error": ID}}),
     "nextAttemptAt": TS, "createdAt": TS}}
 
+schemas["RuleInput"] = {"type": "object", "required": ["kind", "name", "when", "effect"], "properties": {
+    "kind": ENUM("routing", "risk", "alert"), "name": ID, "description": ID,
+    "when": ref("RuleFilter"),
+    "effect": {"type": "string", "description": "What the rule does when it fires: a routing config name, a risk action (approve, review, step_up, decline) or an alert group id."},
+    "scope": {"type": "object", "properties": {"level": ENUM("tenant", "brand", "merchant_account"), "id": ID}}}}
+schemas["Rule"] = {"allOf": [ref("RuleInput"), {"type": "object", "required": ["id", "version", "lifecycle", "createdAt"], "properties": {
+    "id": ID, "etag": ID, "version": {"type": "integer"}, "lifecycle": ENUM("draft", "shadow", "live", "archived"),
+    "promotion": {"type": "object", "description": "A request to move the rule to its next stage; a second person approves it.", "properties": {
+        "to": ENUM("shadow", "live"), "requestedBy": ID, "requestedAt": TS, "approvedBy": ID, "approvedAt": TS}},
+    "shadow": {"type": "object", "description": "What the rule would have done over the last 24 hours, from rule.fired events in shadow mode.", "properties": {
+        "fired24h": {"type": "integer"}, "laterDisputed": {"type": "integer"}}},
+    "createdBy": ID, "createdAt": TS}}]}
+
 schemas["AlertGroupInput"] = {"type": "object", "required": ["name", "channels"], "properties": {
     "name": ID, "description": ID,
     "channels": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["kind", "target"], "properties": {
@@ -439,6 +452,9 @@ RESOURCES = [
      "custom": [("redeliver", "POST", "Re-send a failed or exhausted delivery", None, "WebhookDelivery", True, False)]},
     {"collection": "alertGroups", "tag": "Notifications", "schema": "AlertGroup", "input": "AlertGroupInput", "methods": ["list", "get", "create", "update", "delete"], "note": "Delete is refused with 409 while rules depend on the group.",
      "custom": [("test", "POST", "Send a test notification to every channel", None, "AlertGroup", True, False)]},
+    {"collection": "rules", "tag": "Rules", "schema": "Rule", "input": "RuleInput", "methods": ["list", "get", "create"], "note": "A new rule starts as a draft. Moving it to shadow and then live takes a request and an approval by a second person.",
+     "custom": [("requestPromotion", "POST", "Ask for the rule to move to its next stage (draft to shadow, shadow to live)", None, "Rule", True, True),
+                ("approvePromotion", "POST", "Approve a pending promotion; refused for the person who requested it", None, "Rule", True, True)]},
     {"collection": "events", "tag": "Events", "schema": "Event", "methods": ["list", "get"], "note": "The same events delivered to webhook endpoints, kept 90 days."},
 ]
 
@@ -609,7 +625,7 @@ paths["/bankingCalendar:holidays"] = {"get": op("bankingCalendarHolidays", "Sett
 
 # The permission each operation requires, as x-required-permissions. The core's guard reads this
 # field from this document, so the docs and the enforcement cannot disagree.
-SCOPES = ["payments:read", "payments:write", "payments:refund", "customers:read", "customers:write", "payment_methods:read", "payment_methods:write", "wallet_sessions:write", "subscriptions:read", "subscriptions:write", "invoices:read", "invoices:write", "disputes:read", "disputes:write", "payees:read", "payees:write", "payouts:read", "payouts:write", "settlement:read", "merchant_accounts:read", "merchant_accounts:write", "routing:read", "routing:write", "webhooks:read", "webhooks:manage", "alert_groups:read", "alert_groups:write", "events:read"]
+SCOPES = ["payments:read", "payments:write", "payments:refund", "customers:read", "customers:write", "payment_methods:read", "payment_methods:write", "wallet_sessions:write", "subscriptions:read", "subscriptions:write", "invoices:read", "invoices:write", "disputes:read", "disputes:write", "payees:read", "payees:write", "payouts:read", "payouts:write", "settlement:read", "merchant_accounts:read", "merchant_accounts:write", "routing:read", "routing:write", "webhooks:read", "webhooks:manage", "alert_groups:read", "alert_groups:write", "rules:read", "rules:write", "rules:promote", "events:read"]
 SCOPE_OF = {"refunds": "payments", "paymentMethods": "payment_methods", "walletSessions": "wallet_sessions", "plans": "subscriptions",
             "payoutBatches": "payouts", "merchantAccounts": "merchant_accounts", "routingConfigs": "routing", "routingDecisions": "routing",
             "webhookEndpoints": "webhooks", "webhookDeliveries": "webhooks", "alertGroups": "alert_groups", "bankingCalendar": "settlement"}
@@ -621,6 +637,8 @@ def required(path: str, method: str) -> list[str]:
     scope = SCOPE_OF.get(head, head)
     if path.endswith(":refund"):
         return ["payments:refund"]
+    if path.endswith(":approvePromotion"):
+        return ["rules:promote"]
     reads = method == "get" or path.endswith(READ_POSTS)
     code = f"{scope}:{'read' if reads else ('manage' if scope == 'webhooks' else 'write')}"
     if code not in SCOPES:  # wallet sessions have one scope for opening and reading
@@ -664,6 +682,7 @@ doc = {
         {"name": "Merchant Accounts", "description": "The tenant's own processor accounts, caps and live health."},
         {"name": "Routing", "description": "Load balancer configs, rules and decision history."},
         {"name": "Webhooks", "description": "Endpoints, signing, delivery log and redelivery."},
+        {"name": "Rules", "description": "Routing, risk and alert rules on the shared condition tree, with shadow results and two-person promotion."},
         {"name": "Notifications", "description": "Alert groups: channels and event subscriptions for tenant operators."},
         {"name": "Events", "description": "Tenant event feed, the same events delivered to webhooks."},
     ],

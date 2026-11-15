@@ -1267,6 +1267,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List rules
+         * @description A new rule starts as a draft. Moving it to shadow and then live takes a request and an approval by a second person.
+         */
+        get: operations["listRules"];
+        put?: never;
+        /** Create a rule */
+        post: operations["createRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rules/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        /** Get a rule */
+        get: operations["getRule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rules/{ruleId}:approvePromotion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a pending promotion; refused for the person who requested it */
+        post: operations["approvePromotionRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rules/{ruleId}:requestPromotion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask for the rule to move to its next stage (draft to shadow, shadow to live) */
+        post: operations["requestPromotionRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/subscriptions": {
         parameters: {
             query?: never;
@@ -2397,6 +2471,32 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        Rule: components["schemas"]["RuleInput"] & {
+            id: string;
+            etag?: string;
+            version: number;
+            /** @enum {string} */
+            lifecycle: "draft" | "shadow" | "live" | "archived";
+            /** @description A request to move the rule to its next stage; a second person approves it. */
+            promotion?: {
+                /** @enum {string} */
+                to?: "shadow" | "live";
+                requestedBy?: string;
+                /** Format: date-time */
+                requestedAt?: string;
+                approvedBy?: string;
+                /** Format: date-time */
+                approvedAt?: string;
+            };
+            /** @description What the rule would have done over the last 24 hours, from rule.fired events in shadow mode. */
+            shadow?: {
+                fired24h?: number;
+                laterDisputed?: number;
+            };
+            createdBy?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
         RuleCondition: {
             field: string;
             /** @enum {unknown} */
@@ -2414,6 +2514,20 @@ export interface components {
             /** @enum {unknown} */
             op: "all" | "any";
             children: components["schemas"]["RuleCondition"][];
+        };
+        RuleInput: {
+            /** @enum {string} */
+            kind: "routing" | "risk" | "alert";
+            name: string;
+            description?: string;
+            when: components["schemas"]["RuleFilter"];
+            /** @description What the rule does when it fires: a routing config name, a risk action (approve, review, step_up, decline) or an alert group id. */
+            effect: string;
+            scope?: {
+                /** @enum {string} */
+                level?: "tenant" | "brand" | "merchant_account";
+                id?: string;
+            };
         };
         SearchRequest: {
             search?: string;
@@ -6092,6 +6206,208 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listRules: {
+        parameters: {
+            query?: {
+                pageSize?: components["parameters"]["PageSize"];
+                /** @description Opaque token from `nextPageToken`. Bound to the other list parameters. */
+                pageToken?: components["parameters"]["PageToken"];
+                /** @description RFC 7644 filter subset, for example `state eq "captured" and createdAt ge "2026-01-01T00:00:00Z"`. */
+                filter?: components["parameters"]["Filter"];
+                /** @description Comma list of `field [desc]`, limited to the caller's sortable fields from `:describe`. */
+                orderBy?: components["parameters"]["OrderBy"];
+                /** @description Comma list of fields to return. Unknown and unavailable fields return the same 400 `invalid-field-selection`. */
+                fields?: components["parameters"]["Fields"];
+            };
+            header?: {
+                /** @description Scope the request to a brand or company within the tenant. */
+                "X-Brand-Id"?: components["parameters"]["BrandId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page of results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rules: components["schemas"]["Rule"][];
+                        nextPageToken?: string;
+                        totalSize: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createRule: {
+        parameters: {
+            query: {
+                /** @description Client generated UUID4, the same on every retry of one operation. Required here (deviation 5). */
+                requestId: components["parameters"]["RequestIdRequired"];
+            };
+            header?: {
+                /** @description Scope the request to a brand or company within the tenant. */
+                "X-Brand-Id"?: components["parameters"]["BrandId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleInput"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay of an earlier request with the same `requestId`. */
+            200: {
+                headers: {
+                    ETag?: string;
+                    "Idempotency-Replayed"?: boolean;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getRule: {
+        parameters: {
+            query?: {
+                /** @description Comma list of fields to return. Unknown and unavailable fields return the same 400 `invalid-field-selection`. */
+                fields?: components["parameters"]["Fields"];
+            };
+            header?: {
+                /** @description Scope the request to a brand or company within the tenant. */
+                "X-Brand-Id"?: components["parameters"]["BrandId"];
+            };
+            path: {
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resource */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    approvePromotionRule: {
+        parameters: {
+            query: {
+                /** @description Client generated UUID4, the same on every retry of one operation. Required here (deviation 5). */
+                requestId: components["parameters"]["RequestIdRequired"];
+            };
+            header?: {
+                /** @description Scope the request to a brand or company within the tenant. */
+                "X-Brand-Id"?: components["parameters"]["BrandId"];
+                /** @description ETag from the last read. Mismatch returns 412 `precondition-failed`. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resource after the action A replay of an earlier request with the same `requestId` returns the same shape with `Idempotency-Replayed: true`. */
+            200: {
+                headers: {
+                    ETag?: string;
+                    "Idempotency-Replayed"?: boolean;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    requestPromotionRule: {
+        parameters: {
+            query: {
+                /** @description Client generated UUID4, the same on every retry of one operation. Required here (deviation 5). */
+                requestId: components["parameters"]["RequestIdRequired"];
+            };
+            header?: {
+                /** @description Scope the request to a brand or company within the tenant. */
+                "X-Brand-Id"?: components["parameters"]["BrandId"];
+                /** @description ETag from the last read. Mismatch returns 412 `precondition-failed`. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resource after the action A replay of an earlier request with the same `requestId` returns the same shape with `Idempotency-Replayed: true`. */
+            200: {
+                headers: {
+                    ETag?: string;
+                    "Idempotency-Replayed"?: boolean;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
             default: components["responses"]["Problem"];
         };
     };

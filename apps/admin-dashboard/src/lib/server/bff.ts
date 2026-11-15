@@ -25,6 +25,14 @@ export const RULES: Rule[] = [
   { method: "GET", pattern: /^webhookEndpoints$/, permission: "webhooks:read" },
   { method: "GET", pattern: /^webhookDeliveries$/, permission: "webhooks:read" },
   { method: "GET", pattern: /^bankingCalendar:next$/, permission: "payouts:read" },
+  { method: "POST", pattern: new RegExp(`^merchantAccounts/${ID}:rotateCredential$`), permission: "merchant_accounts:write" },
+  { method: "GET", pattern: /^rules$/, permission: "rules:read" },
+  { method: "GET", pattern: new RegExp(`^rules/${ID}$`), permission: "rules:read" },
+  { method: "POST", pattern: /^rules$/, permission: "rules:write" },
+  { method: "POST", pattern: new RegExp(`^rules/${ID}:requestPromotion$`), permission: "rules:write" },
+  { method: "POST", pattern: new RegExp(`^rules/${ID}:approvePromotion$`), permission: "rules:promote" },
+  { method: "GET", pattern: /^alertGroups$/, permission: "alert_groups:read" },
+  { method: "GET", pattern: /^events$/, permission: "events:read" },
 ];
 
 /** Query parameters the BFF passes through; everything else is dropped. */

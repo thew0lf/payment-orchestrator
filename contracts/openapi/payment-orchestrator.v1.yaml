@@ -174,6 +174,8 @@ tags:
   description: Load balancer configs, rules and decision history.
 - name: Webhooks
   description: Endpoints, signing, delivery log and redelivery.
+- name: Rules
+  description: Routing, risk and alert rules on the shared condition tree, with shadow results and two-person promotion.
 - name: Notifications
   description: 'Alert groups: channels and event subscriptions for tenant operators.'
 - name: Events
@@ -3967,6 +3969,235 @@ paths:
           $ref: '#/components/responses/Problem'
       x-required-permissions:
       - routing:read
+  /rules:
+    get:
+      tags:
+      - Rules
+      operationId: listRules
+      summary: List rules
+      description: A new rule starts as a draft. Moving it to shadow and then live takes a request and an approval by a second
+        person.
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/PageToken'
+      - $ref: '#/components/parameters/Filter'
+      - $ref: '#/components/parameters/OrderBy'
+      - $ref: '#/components/parameters/Fields'
+      responses:
+        '200':
+          description: Page of results
+          headers: {}
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - rules
+                - totalSize
+                properties:
+                  rules:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Rule'
+                  nextPageToken:
+                    type: string
+                  totalSize:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - rules:read
+    post:
+      tags:
+      - Rules
+      operationId: createRule
+      summary: Create a rule
+      parameters:
+      - $ref: '#/components/parameters/RequestIdRequired'
+      - $ref: '#/components/parameters/BrandId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleInput'
+      responses:
+        '201':
+          description: Created
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+        '200':
+          description: Idempotent replay of an earlier request with the same `requestId`.
+          headers:
+            ETag:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - rules:write
+  /rules/{ruleId}:
+    get:
+      tags:
+      - Rules
+      operationId: getRule
+      summary: Get a rule
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/Fields'
+      responses:
+        '200':
+          description: Resource
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - rules:read
+    parameters:
+    - in: path
+      name: ruleId
+      required: true
+      schema:
+        type: string
+  /rules/{ruleId}:approvePromotion:
+    post:
+      tags:
+      - Rules
+      operationId: approvePromotionRule
+      summary: Approve a pending promotion; refused for the person who requested it
+      parameters:
+      - in: path
+        name: ruleId
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
+          headers:
+            ETag:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - rules:promote
+  /rules/{ruleId}:requestPromotion:
+    post:
+      tags:
+      - Rules
+      operationId: requestPromotionRule
+      summary: Ask for the rule to move to its next stage (draft to shadow, shadow to live)
+      parameters:
+      - in: path
+        name: ruleId
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
+          headers:
+            ETag:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - rules:write
   /subscriptions:
     get:
       tags:
@@ -5078,6 +5309,9 @@ components:
       - webhooks:manage
       - alert_groups:read
       - alert_groups:write
+      - rules:read
+      - rules:write
+      - rules:promote
       - events:read
   parameters:
     RequestId:
@@ -7084,6 +7318,61 @@ components:
         createdAt:
           type: string
           format: date-time
+    Rule:
+      allOf:
+      - $ref: '#/components/schemas/RuleInput'
+      - type: object
+        required:
+        - id
+        - version
+        - lifecycle
+        - createdAt
+        properties:
+          id:
+            type: string
+          etag:
+            type: string
+          version:
+            type: integer
+          lifecycle:
+            type: string
+            enum:
+            - draft
+            - shadow
+            - live
+            - archived
+          promotion:
+            type: object
+            description: A request to move the rule to its next stage; a second person approves it.
+            properties:
+              to:
+                type: string
+                enum:
+                - shadow
+                - live
+              requestedBy:
+                type: string
+              requestedAt:
+                type: string
+                format: date-time
+              approvedBy:
+                type: string
+              approvedAt:
+                type: string
+                format: date-time
+          shadow:
+            type: object
+            description: What the rule would have done over the last 24 hours, from rule.fired events in shadow mode.
+            properties:
+              fired24h:
+                type: integer
+              laterDisputed:
+                type: integer
+          createdBy:
+            type: string
+          createdAt:
+            type: string
+            format: date-time
     RuleCondition:
       type: object
       additionalProperties: false
@@ -7198,6 +7487,41 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/RuleCondition'
+    RuleInput:
+      type: object
+      required:
+      - kind
+      - name
+      - when
+      - effect
+      properties:
+        kind:
+          type: string
+          enum:
+          - routing
+          - risk
+          - alert
+        name:
+          type: string
+        description:
+          type: string
+        when:
+          $ref: '#/components/schemas/RuleFilter'
+        effect:
+          type: string
+          description: 'What the rule does when it fires: a routing config name, a risk action (approve, review, step_up,
+            decline) or an alert group id.'
+        scope:
+          type: object
+          properties:
+            level:
+              type: string
+              enum:
+              - tenant
+              - brand
+              - merchant_account
+            id:
+              type: string
     SearchRequest:
       type: object
       properties:

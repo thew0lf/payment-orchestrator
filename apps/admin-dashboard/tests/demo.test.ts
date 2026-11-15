@@ -82,4 +82,27 @@ describe("demo backend", () => {
     expect(post(`payments/${p.id}:refund`, rid()).status).toBe(201);
     expect(store().payments.find((x) => x.id === p.id)!.state).toBe("refunded");
   });
+
+  it("promotes a rule only with a second person, and refuses an invalid tree", () => {
+    const bad = post("rules", rid(), { kind: "risk", name: "x", effect: "decline", when: { op: "all", children: [] } }, {}, "usr_risk");
+    expect(bad.status).toBe(422);
+    const made = post("rules", rid(), { kind: "risk", name: "Large", effect: "review", when: { op: "all", children: [{ field: "amount_usd", op: "is_over", value: 900 }] } }, {}, "usr_risk");
+    expect(made.status).toBe(201);
+    const id = (made.body as { id: string }).id;
+    expect(post(`rules/${id}:requestPromotion`, rid(), {}, {}, "usr_risk").status).toBe(200);
+    expect(post(`rules/${id}:approvePromotion`, rid(), {}, {}, "usr_risk").status).toBe(403);
+    const ok = post(`rules/${id}:approvePromotion`, rid(), {}, {}, "usr_risk_2");
+    expect(ok.status).toBe(200);
+    expect((ok.body as { lifecycle: string; version: number }).lifecycle).toBe("shadow");
+    expect(post(`rules/${id}:approvePromotion`, rid(), {}, {}, "usr_risk_2").status).toBe(409);
+  });
+
+  it("rotates a credential once per requestId", () => {
+    const a = store().accounts[0]!;
+    const r = rid();
+    const one = post(`merchantAccounts/${a.id}:rotateCredential`, r);
+    const again = post(`merchantAccounts/${a.id}:rotateCredential`, r);
+    expect(one.status).toBe(200);
+    expect(again.headers?.["idempotency-replayed"]).toBe("true");
+  });
 });
