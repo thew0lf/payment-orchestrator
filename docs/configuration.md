@@ -117,7 +117,11 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `CONSOLE_TOKEN_ISSUER` | `payorch-console` | `iss` of those tokens |
 | `ASSISTANT_URL` | empty | The assistant service; with a live core it adds the assistant panels to the overview and payment pages |
 | `SESSION_SECRET` | required in production | At least 32 characters; signs the session cookie |
-| `OIDC_ISSUER` | empty | Reserved for single sign-on. Setting it disables persona sign-in |
+| `OIDC_ISSUER` | empty | OpenID Connect provider for single sign-on (authorization code with PKCE); setting it disables persona sign-in |
+| `OIDC_CLIENT_ID`, `OIDC_REDIRECT_URI` | required with `OIDC_ISSUER` | The console's client id, and `https://<console>/api/session/oidc/callback` |
+| `OIDC_CLIENT_SECRET` | empty | For a confidential client; a public client signs in with PKCE alone |
+| `OIDC_SCOPES` | `openid profile email` | Scopes requested |
+| `OIDC_ROLE_CLAIM`, `OIDC_TENANT_CLAIM` | `payorch_role`, `payorch_tenant` | ID token claims that give the operator's console role (`ops`, `finance`, `risk`, `viewer`) and tenant; a token without both is refused |
 | `DEMO` | empty | `true` allows persona sign-in and the demo backend in production; they are refused otherwise |
 
 ## Security model

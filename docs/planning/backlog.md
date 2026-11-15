@@ -81,7 +81,7 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | F1 | BFF with allow list and session | DONE | Unlisted route is 404 signed in or not; role permissions enforced; cookie is httpOnly, SameSite strict, Secure in production and carries no token; personas and demo data refused in production unless `DEMO=true`; core timeouts answer 504 and the client keeps its `requestId` |
 | F2 | Payments, detail and actions | DONE | Capture, void, refund with `requestId` and `If-Match`; 409 and 412 handled; Playwright journeys |
 | F3 | Merchant accounts, routing, payouts, webhooks | DONE | Rendered from the API profile; filters validated server side |
-| F4 | OIDC sign-in | TODO | Demo personas disabled whenever an issuer is configured; PKCE |
+| F4 | OIDC sign-in | DONE | Authorization code with PKCE (S256), state and nonce in a signed ten-minute cookie; the ID token is verified against the provider's JWKS (RS256 or ES256), issuer, audience, expiry and nonce; role and tenant from configured claims; persona sign-in refused whenever `OIDC_ISSUER` is set; tests against a stand-in provider |
 | F5 | Rules, integrations and alerts screens | TODO | As designed in `../design/wireframes.md` |
 
 ## Epic G: Infrastructure and controls

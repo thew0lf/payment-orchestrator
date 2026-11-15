@@ -2,9 +2,9 @@ import { createHmac, randomUUID, sign as cryptoSign, timingSafeEqual } from "nod
 
 /**
  * Session handling for the BFF. The browser holds only an httpOnly, SameSite=strict cookie; the
- * access token for the core lives server side. In production the session comes from OIDC
- * (authorization code with PKCE) and carries the IdP's access token. For local demo runs a signed
- * persona cookie stands in, and the demo login page is disabled when OIDC is configured.
+ * core's bearer token is minted per call server side. With OIDC_ISSUER set, the session comes from
+ * the identity provider (authorization code with PKCE, oidc.ts) and carries no provider token. For
+ * local demo runs a signed persona cookie stands in, refused whenever OIDC is configured.
  */
 
 export type Role = "ops" | "finance" | "risk" | "viewer";
@@ -44,7 +44,7 @@ function secret(): Buffer {
   return Buffer.from(s);
 }
 
-function sign(payload: string): string {
+export function sign(payload: string): string {
   return createHmac("sha256", secret()).update(payload).digest("base64url");
 }
 
@@ -76,7 +76,7 @@ export function can(session: Session | null, permission: string): boolean {
 export const demoAllowed = () => process.env.NODE_ENV !== "production" || process.env.DEMO === "true";
 /** The built-in demo backend serves the API when no core is configured and demos are allowed. */
 export const demoMode = () => !process.env.CORE_BASE_URL && demoAllowed();
-/** Reserved for single sign-on (backlog F4). When set, persona sign-in is refused. */
+/** Single sign-on (oidc.ts). When an issuer is set, persona sign-in is refused. */
 export const oidcConfigured = () => !!process.env.OIDC_ISSUER;
 export const personaLoginAllowed = () => demoAllowed() && !oidcConfigured();
 
