@@ -13,17 +13,19 @@ env:
   VAULT_DESCRIBE_CALLERS: connector-gateway
   # The KEK in KMS (aws-pci-zone output vault_kek_alias); its key policy allows Encrypt and Decrypt to the vault's role only.
   VAULT_KMS_KEY_ID: alias/payorch-prod-vault-kek
-# VAULT_FINGERPRINT_KEY, synced from Secrets Manager under the PCI key.
+# VAULT_FINGERPRINT_KEY and VAULT_DATABASE_URL (the vault Aurora in the PCI subnets, aws-pci-zone),
+# synced from Secrets Manager under the PCI key.
 secretEnvFrom: [token-vault-keys]
 resources:
   requests: { cpu: 500m, memory: 256Mi }
   limits: { cpu: "1", memory: 512Mi }
-# One replica until the vault's store is shared (PostgreSQL, backlog D5): the in-memory store is
-# per process, so a second replica would not know the first one's tokens.
-replicas: 1
+# Records are in PostgreSQL, so every replica sees every token.
+replicas: 2
 autoscaling: { enabled: false }
 networkPolicy:
   ingressFrom: [{ app: connector-gateway }]
   egressTo: []
   # Forward reaches processors only through the egress firewall's domain allow list.
   egressInternet: true
+  # The vault's Aurora in the PCI subnets.
+  egressCidrs: [{ cidr: 10.40.144.0/20, ports: [5432] }, { cidr: 10.40.160.0/20, ports: [5432] }, { cidr: 10.40.176.0/20, ports: [5432] }]

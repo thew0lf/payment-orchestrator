@@ -243,3 +243,144 @@ output "vault_kek_alias" {
 output "vault_role_arn" {
   value = aws_iam_role.vault.arn
 }
+
+# --------------------------------------------------------------------------- vault database
+
+# The vault's own Aurora PostgreSQL in the PCI subnets, encrypted under the PCI zone key. Rows hold
+# ciphertext, wrapped data keys and non-sensitive card facts. Only the PCI subnets reach it.
+data "aws_subnet" "pci" {
+  for_each = toset(var.pci_subnet_ids)
+  id       = each.value
+}
+
+variable "vault_db_log_retention_days" {
+  type    = number
+  default = 400
+}
+
+resource "aws_db_subnet_group" "vault" {
+  name       = "${var.name}-vault"
+  subnet_ids = var.pci_subnet_ids
+  tags       = merge(var.tags, var.ctrl.network_segmentation)
+}
+
+resource "aws_security_group" "vault_db" {
+  name        = "${var.name}-vault-db"
+  description = "Vault PostgreSQL from the PCI subnets only"
+  vpc_id      = var.vpc_id
+  ingress {
+    description = "PostgreSQL from the PCI subnets"
+    from_port   = 5432
+    to_port     = 5432
+    protocol    = "tcp"
+    cidr_blocks = [for s in data.aws_subnet.pci : s.cidr_block]
+  }
+  tags = merge(var.tags, var.ctrl.network_segmentation)
+}
+
+resource "aws_rds_cluster_parameter_group" "vault" {
+  name   = "${var.name}-vault-pg17"
+  family = "aurora-postgresql17"
+  parameter {
+    name  = "rds.force_ssl"
+    value = "1"
+  }
+  parameter {
+    name         = "shared_preload_libraries"
+    value        = "pgaudit"
+    apply_method = "pending-reboot"
+  }
+  parameter {
+    name  = "pgaudit.log"
+    value = "ddl,role,write"
+  }
+  parameter {
+    name  = "log_connections"
+    value = "1"
+  }
+  parameter {
+    name  = "log_disconnections"
+    value = "1"
+  }
+  tags = merge(var.tags, var.ctrl.encryption_in_transit, var.ctrl.audit_logging)
+}
+
+resource "aws_cloudwatch_log_group" "vault_db" {
+  name              = "/aws/rds/cluster/${var.name}-vault/postgresql"
+  retention_in_days = var.vault_db_log_retention_days
+  kms_key_id        = var.kms_key_arns["logs"]
+  tags              = merge(var.tags, var.ctrl.audit_logging, var.ctrl.log_retention, var.ctrl.encryption_at_rest)
+}
+
+resource "aws_rds_cluster" "vault" {
+  #checkov:skip=CKV2_AWS_8:Selected by AWS Backup through the backup = standard tag (aws-backup module).
+  #checkov:skip=CKV2_AWS_27:pgaudit logs DDL, role and write statements; reads of sealed records are logged by the vault's own audit.
+  cluster_identifier                  = "${var.name}-vault"
+  engine                              = "aurora-postgresql"
+  engine_version                      = "17.5"
+  database_name                       = "vault"
+  master_username                     = "vault_admin"
+  manage_master_user_password         = true
+  master_user_secret_kms_key_id       = var.kms_key_arns["pci"]
+  iam_database_authentication_enabled = true
+  db_subnet_group_name                = aws_db_subnet_group.vault.name
+  vpc_security_group_ids              = [aws_security_group.vault_db.id]
+  db_cluster_parameter_group_name     = aws_rds_cluster_parameter_group.vault.name
+  storage_encrypted                   = true
+  kms_key_id                          = var.kms_key_arns["pci"]
+  backup_retention_period             = 35
+  preferred_backup_window             = "05:00-06:00"
+  copy_tags_to_snapshot               = true
+  deletion_protection                 = true
+  skip_final_snapshot                 = false
+  final_snapshot_identifier           = "${var.name}-vault-final"
+  enabled_cloudwatch_logs_exports     = ["postgresql"]
+  tags                                = merge(var.tags, var.ctrl.encryption_at_rest, var.ctrl.backup_recovery, var.ctrl.authentication, { backup = "standard", "data-class" = "pci" })
+  depends_on                          = [aws_cloudwatch_log_group.vault_db]
+}
+
+data "aws_iam_policy_document" "vault_db_monitoring_assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["monitoring.rds.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "vault_db_monitoring" {
+  name               = "${var.name}-vault-db-monitoring"
+  assume_role_policy = data.aws_iam_policy_document.vault_db_monitoring_assume.json
+  tags               = merge(var.tags, var.ctrl.audit_logging)
+}
+
+resource "aws_iam_role_policy_attachment" "vault_db_monitoring" {
+  role       = aws_iam_role.vault_db_monitoring.name
+  policy_arn = "arn:${data.aws_partition.this.partition}:iam::aws:policy/service-role/AmazonRDSEnhancedMonitoringRole"
+}
+
+resource "aws_rds_cluster_instance" "vault" {
+  count                                 = 2
+  identifier                            = "${var.name}-vault-${count.index}"
+  cluster_identifier                    = aws_rds_cluster.vault.id
+  instance_class                        = "db.r7g.large"
+  engine                                = aws_rds_cluster.vault.engine
+  engine_version                        = aws_rds_cluster.vault.engine_version
+  performance_insights_enabled          = true
+  performance_insights_kms_key_id       = var.kms_key_arns["pci"]
+  performance_insights_retention_period = 7
+  monitoring_interval                   = 60
+  monitoring_role_arn                   = aws_iam_role.vault_db_monitoring.arn
+  auto_minor_version_upgrade            = true
+  publicly_accessible                   = false
+  tags                                  = merge(var.tags, var.ctrl.availability_redundancy, var.ctrl.vulnerability_management)
+}
+
+output "vault_db_endpoint" {
+  value = aws_rds_cluster.vault.endpoint
+}
+
+output "vault_db_master_secret_arn" {
+  value = aws_rds_cluster.vault.master_user_secret[0].secret_arn
+}

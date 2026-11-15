@@ -31,6 +31,11 @@ url = "2"
 async-trait = "0.1"
 aws-config = { version = "1", features = ["behavior-version-latest"] }
 aws-sdk-kms = "1"
+tokio-postgres = "0.7"
+deadpool-postgres = "0.14"
+tokio-postgres-rustls = "0.13"
+rustls = "0.23"
+rustls-pemfile = "2"
 
 [build-dependencies]
 tonic-build = "0.12"

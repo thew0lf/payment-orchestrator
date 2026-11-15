@@ -5,8 +5,9 @@ use token_vault::crypto::{KeyProvider, LocalKeyProvider};
 use token_vault::forward::ReqwestSender;
 use token_vault::kms::{AwsKms, KmsKeyProvider};
 use token_vault::pb::vault::token_vault_service_server::TokenVaultServiceServer;
+use token_vault::pg::PgStore;
 use token_vault::service::Vault;
-use token_vault::store::MemoryStore;
+use token_vault::store::{CardStore, MemoryStore};
 use zeroize::Zeroizing;
 
 #[tokio::main]
@@ -19,8 +20,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
     let cfg = Config::from_env()?;
     let addr = cfg.addr.parse()?;
-    // The in-memory store is for laptops and tests; it is per process and lost on restart, so the
-    // Helm values run a single replica until the PostgreSQL store lands (backlog D5).
     let local = (!cfg.kek.is_empty()).then(|| LocalKeyProvider::new(cfg.kek));
     let keys: Arc<dyn KeyProvider> = match (cfg.kms_key_id, local) {
         (Some(id), local) => Arc::new(KmsKeyProvider::new(
@@ -31,8 +30,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         (None, Some(local)) => Arc::new(local),
         (None, None) => unreachable!("config requires a key"),
     };
+    // PostgreSQL when configured; otherwise records live in this process only (laptops and tests).
+    let store: Arc<dyn CardStore> = match &cfg.database_url {
+        Some(url) => {
+            let ca = match &cfg.database_ca {
+                Some(path) => Some(std::fs::read(path)?),
+                None => None,
+            };
+            Arc::new(PgStore::connect(url, cfg.database_pool, ca.as_deref()).await?)
+        }
+        None => Arc::new(MemoryStore::default()),
+    };
     let vault = Vault {
-        store: Arc::new(MemoryStore::default()),
+        store,
         keys,
         http: Arc::new(ReqwestSender::new()),
         fingerprint_key: Zeroizing::new(cfg.fingerprint_key),

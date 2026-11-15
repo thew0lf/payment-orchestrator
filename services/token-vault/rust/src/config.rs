@@ -7,6 +7,9 @@
 //! | `VAULT_KEK` | Comma list of `version:base64key` (32-byte keys). Last is current. Required without `VAULT_KMS_KEY_ID`; with it, opens records wrapped before the move to KMS |
 //! | `VAULT_FINGERPRINT_KEY` | Base64 key for card fingerprints |
 //! | `VAULT_TOKENIZE_CALLERS`, `VAULT_FORWARD_CALLERS`, `VAULT_DETOKENIZE_CALLERS`, `VAULT_MANAGE_CALLERS`, `VAULT_DESCRIBE_CALLERS` | Comma lists of caller ids |
+//! | `VAULT_DATABASE_URL` | PostgreSQL URL of the vault's own database; empty keeps records in memory (laptops and tests) |
+//! | `VAULT_DATABASE_CA` | Path of a PEM CA bundle; when set, database connections use TLS and trust only it |
+//! | `VAULT_DATABASE_POOL` | Connections in the pool, default 8 |
 //! | `VAULT_BIN_TABLE` | Path of a CSV of `prefix,country,funding` rows; empty means no issuing country or funding facts |
 //! | `VAULT_FORWARD_HOSTS` | `processor=host1|host2;processor2=host` |
 
@@ -21,6 +24,9 @@ pub struct Config {
     pub addr: String,
     pub kek: Vec<(String, [u8; 32])>,
     pub kms_key_id: Option<String>,
+    pub database_url: Option<String>,
+    pub database_ca: Option<String>,
+    pub database_pool: usize,
     pub fingerprint_key: Vec<u8>,
     pub policy: AccessPolicy,
     pub bins: BinTable,
@@ -97,6 +103,16 @@ impl Config {
         Ok(Self {
             bins,
             kms_key_id,
+            database_url: std::env::var("VAULT_DATABASE_URL")
+                .ok()
+                .filter(|s| !s.is_empty()),
+            database_ca: std::env::var("VAULT_DATABASE_CA")
+                .ok()
+                .filter(|s| !s.is_empty()),
+            database_pool: std::env::var("VAULT_DATABASE_POOL")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(8),
             addr: std::env::var("VAULT_ADDR").unwrap_or_else(|_| "0.0.0.0:50061".into()),
             kek,
             fingerprint_key,
