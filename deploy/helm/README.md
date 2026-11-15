@@ -63,6 +63,7 @@ longer resolves to it. On main the deploy workflow's `mesh-proxy` job copies tha
 its summary, which is the `global.proxy.image` value above.
 
 `deploy/mesh/ingress-nginx.yaml` puts the ingress controller in the mesh as the `ingress-nginx`
-service account that the public services' policies name. Each Ingress to a service in the mesh
-sets `nginx.ingress.kubernetes.io/upstream-vhost: <service>.payorch.svc.cluster.local`, so the
-controller's sidecar routes the request to that service over mTLS.
+service account that the public services' policies name. The chart renders no Ingress; an Ingress
+to a service in the mesh carries `nginx.ingress.kubernetes.io/upstream-vhost:
+<service>.payorch.svc.cluster.local`, which lets the controller's sidecar match the request to that
+service and send it over mTLS.

@@ -11,7 +11,7 @@ controller:
     # Traffic from the load balancer reaches nginx directly; only nginx's calls go through the sidecar.
     traffic.sidecar.istio.io/includeInboundPorts: ""
   config:
-    # nginx sends requests to the Service address. Each Ingress also sets
-    # nginx.ingress.kubernetes.io/upstream-vhost: <service>.payorch.svc.cluster.local, so the
-    # sidecar matches the request to the service's route and sends it over mTLS.
+    # nginx sends requests to the Service address. An Ingress to a service in the mesh carries
+    # nginx.ingress.kubernetes.io/upstream-vhost: <service>.payorch.svc.cluster.local, which lets
+    # the sidecar match the request to the service's route and send it over mTLS.
     service-upstream: "true"

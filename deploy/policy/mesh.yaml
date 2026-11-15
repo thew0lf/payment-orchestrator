@@ -1,12 +1,14 @@
-# Admission: every pod in the payorch namespace runs with the Istio sidecar, and no annotation takes
-# an inbound port out of it, so nothing reaches a service except over mTLS from a known identity.
+# Admission: every pod in the payorch namespace runs with the Istio sidecar on every inbound port, so
+# nothing reaches a service except over mTLS from a known identity. Validation runs after injection,
+# so the pod carries the injector's annotations: the status, all inbound ports captured, and only the
+# sidecar's own status port 15020 excluded. Any other value means a port bypasses the sidecar.
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
 metadata:
   name: payorch-in-the-mesh
   annotations:
     policies.kyverno.io/title: Pods run in the mesh
-    policies.kyverno.io/description: Refuses pods in payorch without sidecar injection or with inbound ports excluded from it.
+    policies.kyverno.io/description: Refuses pods in payorch without the injected sidecar or with inbound ports excluded from it.
 spec:
   validationFailureAction: Enforce
   background: false
@@ -18,12 +20,13 @@ spec:
               kinds: [Pod]
               namespaces: [payorch]
       validate:
-        message: Pods in payorch carry sidecar.istio.io/inject "true" and no inbound port exclusions.
+        message: Pods in payorch run with the Istio sidecar capturing every inbound port.
         pattern:
           metadata:
             labels:
               sidecar.istio.io/inject: "true"
-            =(annotations):
-              X(traffic.sidecar.istio.io/excludeInboundPorts): "null"
-              X(traffic.sidecar.istio.io/includeInboundPorts): "null"
+            annotations:
+              sidecar.istio.io/status: "?*"
+              traffic.sidecar.istio.io/includeInboundPorts: "*"
+              traffic.sidecar.istio.io/excludeInboundPorts: "15020"
               X(sidecar.istio.io/inject): "null"

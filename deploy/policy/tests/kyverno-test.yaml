@@ -1,5 +1,6 @@
 # Offline checks of the admission policies in CI: images from another registry or by tag are refused
-# in payorch, pods there run with the mesh sidecar on every port, and other namespaces are not touched. Signature checks need the registry and Rekor,
+# in payorch, pods there run with the mesh sidecar on every port, and other namespaces are not
+# touched. Signature checks need the registry and Rekor,
 # so they are not exercised here. Run: kyverno test deploy/policy/tests
 apiVersion: cli.kyverno.io/v1alpha1
 kind: Test

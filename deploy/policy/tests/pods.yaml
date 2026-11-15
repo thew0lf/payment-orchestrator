@@ -41,7 +41,15 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: meshed, namespace: payorch, labels: { sidecar.istio.io/inject: "true" } }
+# As the injector leaves it.
+metadata:
+  name: meshed
+  namespace: payorch
+  labels: { sidecar.istio.io/inject: "true" }
+  annotations:
+    sidecar.istio.io/status: '{"initContainers":["istio-validation"],"containers":["istio-proxy"]}'
+    traffic.sidecar.istio.io/includeInboundPorts: "*"
+    traffic.sidecar.istio.io/excludeInboundPorts: "15020"
 spec:
   containers: [{ name: app, image: "ghcr.io/thew0lf/payorch-router@sha256:0000000000000000000000000000000000000000000000000000000000000000" }]
 ---
@@ -57,6 +65,9 @@ metadata:
   name: port-excluded
   namespace: payorch
   labels: { sidecar.istio.io/inject: "true" }
-  annotations: { traffic.sidecar.istio.io/excludeInboundPorts: "50061" }
+  annotations:
+    sidecar.istio.io/status: '{"initContainers":["istio-validation"],"containers":["istio-proxy"]}'
+    traffic.sidecar.istio.io/includeInboundPorts: "*"
+    traffic.sidecar.istio.io/excludeInboundPorts: "15020,50061"
 spec:
   containers: [{ name: app, image: "ghcr.io/thew0lf/payorch-token-vault@sha256:0000000000000000000000000000000000000000000000000000000000000000" }]
