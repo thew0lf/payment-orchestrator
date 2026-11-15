@@ -33,6 +33,11 @@ func env(k, d string) string {
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	// Secrets are mounted as files (/run/secrets/<secret>/<KEY>); they fill the environment first.
+	if _, err := obs.LoadSecretFiles(env("SECRETS_DIR", "/run/secrets")); err != nil {
+		log.Error("reading secret files", "err", err)
+		os.Exit(2)
+	}
 	path := env("ROUTING_CONFIG", "config/routing.yaml")
 	cfg, err := config.Load(path)
 	if err != nil {

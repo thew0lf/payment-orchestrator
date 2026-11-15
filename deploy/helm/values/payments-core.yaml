@@ -12,7 +12,7 @@ env:
   PAYOUT_TARGET: payout-gateway:50064
 # DATABASE_URL, DATABASE_USER, DATABASE_PASSWORD, API_KEYS (sha256:tenant:scopes entries) and
 # OPERATOR_TOKEN_PUBLIC_KEY (the console signing key's public half).
-secretEnvFrom: [payments-core-config]
+secretFiles: [payments-core-config]
 resources:
   requests: { cpu: "1", memory: 1Gi }
   limits: { cpu: "2", memory: 2Gi }

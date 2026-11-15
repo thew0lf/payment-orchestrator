@@ -1,6 +1,10 @@
 spring:
   application:
     name: payments-core
+  # Secrets are mounted as files, /run/secrets/<secret>/<KEY>; each file is a property named KEY.
+  # The environment still wins, so local runs keep using variables.
+  config:
+    import: "optional:configtree:${SECRETS_DIR:/run/secrets}/*/"
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/payorch}
     username: ${DATABASE_USER:payorch}

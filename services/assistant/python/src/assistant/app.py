@@ -11,6 +11,7 @@ from typing import Literal
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from . import secret_files
 from .agent import Assistant, Prompt
 from .model import BedrockModel
 from .retrieval import Index, hashing_embedder, load_corpus
@@ -43,6 +44,8 @@ def bedrock_embedder(model_id: str, region: str | None):
 
 
 def build(env: dict[str, str] | None = None) -> Assistant:
+    if env is None:
+        secret_files.load()
     env = dict(os.environ if env is None else env)
     region = env.get("AWS_REGION")
     embed = bedrock_embedder(env["EMBEDDING_MODEL_ID"], region) if env.get("EMBEDDING_MODEL_ID") else hashing_embedder()

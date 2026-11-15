@@ -9,7 +9,7 @@ env:
   RISK_MODEL_ENABLED: "true"
   RISK_REDIS_TIMEOUT_MS: "20"
 # REDIS_URL: rediss:// URL with the ElastiCache auth token; velocity windows shared by every replica.
-secretEnvFrom: [risk-redis]
+secretFiles: [risk-redis]
 resources:
   requests: { cpu: 500m, memory: 512Mi }
   limits: { cpu: "2", memory: 1Gi }

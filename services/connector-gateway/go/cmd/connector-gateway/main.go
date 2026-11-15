@@ -30,6 +30,11 @@ func env(k, d string) string {
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	// Secrets are mounted as files (/run/secrets/<secret>/<KEY>); they fill the environment first.
+	if _, err := obs.LoadSecretFiles(env("SECRETS_DIR", "/run/secrets")); err != nil {
+		log.Error("reading secret files", "err", err)
+		os.Exit(2)
+	}
 	key, err := hex.DecodeString(os.Getenv("SIM_WEBHOOK_KEY"))
 	if err != nil || len(key) < 32 {
 		log.Error("SIM_WEBHOOK_KEY must be at least 32 bytes, hex encoded")

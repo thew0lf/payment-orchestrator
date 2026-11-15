@@ -17,7 +17,7 @@ env:
   VAULT_KMS_KEY_ID: alias/payorch-prod-vault-kek
 # VAULT_FINGERPRINT_KEY and VAULT_DATABASE_URL (the vault Aurora in the PCI subnets, aws-pci-zone),
 # synced from Secrets Manager under the PCI key.
-secretEnvFrom: [token-vault-keys]
+secretFiles: [token-vault-keys]
 resources:
   requests: { cpu: 500m, memory: 256Mi }
   limits: { cpu: "1", memory: 512Mi }

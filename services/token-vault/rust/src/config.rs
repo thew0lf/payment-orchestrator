@@ -18,6 +18,40 @@ use std::collections::{HashMap, HashSet};
 use base64::Engine;
 
 use crate::bins::BinTable;
+
+/// A setting from the environment, or else from a secret mounted as a file: the first
+/// `<SECRETS_DIR>/<secret>/<NAME>` (SECRETS_DIR defaults to /run/secrets, where the Helm chart
+/// mounts each Secret), with one trailing newline removed. The environment wins.
+pub fn env(name: &str) -> Result<String, std::env::VarError> {
+    if let Ok(v) = std::env::var(name) {
+        return Ok(v);
+    }
+    let root = std::env::var("SECRETS_DIR").unwrap_or_else(|_| "/run/secrets".into());
+    secret_file(std::path::Path::new(&root), name).ok_or(std::env::VarError::NotPresent)
+}
+
+pub fn secret_file(root: &std::path::Path, name: &str) -> Option<String> {
+    if name.is_empty()
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+    {
+        return None;
+    }
+    let mut dirs: Vec<_> = std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    dirs.sort();
+    dirs.into_iter()
+        .filter(|d| {
+            !d.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+        })
+        .find_map(|d| std::fs::read_to_string(d.join(name)).ok())
+        .map(|v| v.strip_suffix('\n').map(str::to_string).unwrap_or(v))
+}
 use crate::service::AccessPolicy;
 
 pub struct Config {
@@ -33,7 +67,7 @@ pub struct Config {
 }
 
 fn set(var: &str, default: &str) -> HashSet<String> {
-    std::env::var(var)
+    env(var)
         .unwrap_or_else(|_| default.into())
         .split(',')
         .map(str::trim)
@@ -77,23 +111,17 @@ pub fn parse_hosts(spec: &str) -> HashMap<String, Vec<String>> {
 
 impl Config {
     pub fn from_env() -> Result<Self, String> {
-        let kms_key_id = std::env::var("VAULT_KMS_KEY_ID")
+        let kms_key_id = env("VAULT_KMS_KEY_ID")
             .ok()
             .filter(|s| !s.trim().is_empty());
-        let kek = parse_kek(&std::env::var("VAULT_KEK").unwrap_or_default())?;
+        let kek = parse_kek(&env("VAULT_KEK").unwrap_or_default())?;
         if kek.is_empty() && kms_key_id.is_none() {
             return Err("VAULT_KEK or VAULT_KMS_KEY_ID is required".into());
         }
         let fingerprint_key = base64::engine::general_purpose::STANDARD
-            .decode(
-                std::env::var("VAULT_FINGERPRINT_KEY")
-                    .map_err(|_| "VAULT_FINGERPRINT_KEY is required")?,
-            )
+            .decode(env("VAULT_FINGERPRINT_KEY").map_err(|_| "VAULT_FINGERPRINT_KEY is required")?)
             .map_err(|e| e.to_string())?;
-        let bins = match std::env::var("VAULT_BIN_TABLE")
-            .unwrap_or_default()
-            .as_str()
-        {
+        let bins = match env("VAULT_BIN_TABLE").unwrap_or_default().as_str() {
             "" => BinTable::default(),
             path => BinTable::parse(
                 &std::fs::read_to_string(path).map_err(|e| format!("VAULT_BIN_TABLE: {e}"))?,
@@ -103,17 +131,13 @@ impl Config {
         Ok(Self {
             bins,
             kms_key_id,
-            database_url: std::env::var("VAULT_DATABASE_URL")
-                .ok()
-                .filter(|s| !s.is_empty()),
-            database_ca: std::env::var("VAULT_DATABASE_CA")
-                .ok()
-                .filter(|s| !s.is_empty()),
-            database_pool: std::env::var("VAULT_DATABASE_POOL")
+            database_url: env("VAULT_DATABASE_URL").ok().filter(|s| !s.is_empty()),
+            database_ca: env("VAULT_DATABASE_CA").ok().filter(|s| !s.is_empty()),
+            database_pool: env("VAULT_DATABASE_POOL")
                 .ok()
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(8),
-            addr: std::env::var("VAULT_ADDR").unwrap_or_else(|_| "0.0.0.0:50061".into()),
+            addr: env("VAULT_ADDR").unwrap_or_else(|_| "0.0.0.0:50061".into()),
             kek,
             fingerprint_key,
             policy: AccessPolicy {
@@ -122,10 +146,31 @@ impl Config {
                 detokenize: set("VAULT_DETOKENIZE_CALLERS", ""),
                 manage: set("VAULT_MANAGE_CALLERS", "connector-gateway"),
                 describe: set("VAULT_DESCRIBE_CALLERS", "connector-gateway"),
-                forward_hosts: parse_hosts(
-                    &std::env::var("VAULT_FORWARD_HOSTS").unwrap_or_default(),
-                ),
+                forward_hosts: parse_hosts(&env("VAULT_FORWARD_HOSTS").unwrap_or_default()),
             },
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::secret_file;
+
+    #[test]
+    fn secrets_are_read_from_mounted_files() {
+        let root = std::env::temp_dir().join(format!("vault-secrets-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("token-vault-keys")).unwrap();
+        std::fs::write(
+            root.join("token-vault-keys/VAULT_DATABASE_URL"),
+            "postgres://db/vault\n",
+        )
+        .unwrap();
+        assert_eq!(
+            secret_file(&root, "VAULT_DATABASE_URL").as_deref(),
+            Some("postgres://db/vault")
+        );
+        assert_eq!(secret_file(&root, "VAULT_MISSING"), None);
+        assert_eq!(secret_file(&root, "../etc/passwd"), None);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

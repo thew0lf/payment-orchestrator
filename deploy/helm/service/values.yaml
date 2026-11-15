@@ -26,7 +26,7 @@ probe:
 env: {}
 # Secrets come from the platform secret store (External Secrets syncs AWS Secrets Manager into
 # a Kubernetes Secret); the chart never contains secret values.
-secretEnvFrom: []          # names of Kubernetes Secrets to mount as environment
+secretFiles: []            # names of Kubernetes Secrets mounted read-only at /run/secrets/<name>/<KEY>
 configFiles: {}            # file name -> content, mounted read only at /etc/payorch
 
 resources:

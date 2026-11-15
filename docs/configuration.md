@@ -3,7 +3,10 @@
 Every service is configured by environment variables. Secrets are never in the repository: locally
 they come from `deploy/local/.env` (generated, git ignored), and in Kubernetes from Secrets that
 External Secrets syncs from AWS Secrets Manager. Values files name those Secrets; they never hold
-secret values.
+secret values. In Kubernetes each Secret is mounted read-only at `/run/secrets/<secret>/<KEY>`.
+At startup every service reads each file whose name matches `[A-Z][A-Z0-9_]*` under
+`SECRETS_DIR` (default `/run/secrets`) as the setting of that name; a variable already set in the
+environment takes precedence. Secret values never appear in the pod environment.
 
 ## Services
 

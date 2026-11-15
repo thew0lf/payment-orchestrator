@@ -9,7 +9,7 @@ env:
   CORE_BASE_URL: http://payments-core:8080/v1
   ASSISTANT_URL: http://assistant:8090
 # SESSION_SECRET, CONSOLE_TOKEN_KEY (signs operator tokens for the core) and the OIDC client settings.
-secretEnvFrom: [admin-dashboard-config]
+secretFiles: [admin-dashboard-config]
 autoscaling: { enabled: true, min: 2, max: 6, cpuPercent: 65 }
 networkPolicy:
   ingressFrom: [{ app: ingress-nginx, namespace: ingress-nginx, labels: { app.kubernetes.io/name: ingress-nginx } }]

@@ -1,0 +1,18 @@
+import os
+
+from assistant import secret_files
+
+
+def test_files_fill_unset_variables_and_the_environment_wins(tmp_path, monkeypatch):
+    d = tmp_path / "risk-redis"
+    (d / "..2026_11_15").mkdir(parents=True)
+    (d / "PAYORCH_T_FROM_FILE").write_text("redis://x\n")
+    (d / "PAYORCH_T_SET").write_text("from-file")
+    (d / "lower").write_text("ignored")
+    monkeypatch.delenv("PAYORCH_T_FROM_FILE", raising=False)
+    monkeypatch.setenv("PAYORCH_T_SET", "from-env")
+    assert secret_files.load(str(tmp_path)) == 1
+    assert os.environ["PAYORCH_T_FROM_FILE"] == "redis://x"
+    assert os.environ["PAYORCH_T_SET"] == "from-env"
+    monkeypatch.delenv("PAYORCH_T_FROM_FILE")
+    assert secret_files.load(str(tmp_path / "missing")) == 0

@@ -31,5 +31,7 @@ helm upgrade --install router deploy/helm/service -f deploy/helm/values/router.y
   --set image.repository=ghcr.io/thew0lf/payorch-router --set image.digest=$DIGEST -n payorch
 ```
 
-Secrets never appear here. `secretEnvFrom` names Kubernetes Secrets that External Secrets
-syncs from AWS Secrets Manager.
+Secrets never appear here. `secretFiles` names Kubernetes Secrets that External Secrets syncs
+from AWS Secrets Manager. Each Secret is mounted read-only at `/run/secrets/<secret>/<KEY>`
+(mode 0440, group 65532), and each service reads every `<KEY>` file under `SECRETS_DIR` as the
+setting of the same name. A variable set in the environment takes precedence over a file.

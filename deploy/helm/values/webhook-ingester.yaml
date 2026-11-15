@@ -8,7 +8,7 @@ env:
   CONNECTOR_URL: http://connector-gateway:50063
   KAFKA_TOPIC: processor.webhooks.v1
 # REDIS_URL, KAFKA_BROKERS, KAFKA_USERNAME, KAFKA_PASSWORD (MSK SCRAM) and WEBHOOK_CREDENTIALS.
-secretEnvFrom: [webhook-ingester-config]
+secretFiles: [webhook-ingester-config]
 networkPolicy:
   # Processors reach it through the public load balancer and WAF; the ingress controller is the caller.
   ingressFrom: [{ app: ingress-nginx, namespace: ingress-nginx, labels: { app.kubernetes.io/name: ingress-nginx } }]

@@ -5,7 +5,7 @@ ports:
   - { name: grpc, port: 50064, appProtocol: grpc }
 probe: { kind: grpc, port: 50064 }
 # DATABASE_URL, DATABASE_USER and DATABASE_PASSWORD for the payouts database.
-secretEnvFrom: [payout-gateway-config]
+secretFiles: [payout-gateway-config]
 networkPolicy:
   ingressFrom: [{ app: payments-core }]
   # Payout providers' APIs, through the egress allow list.

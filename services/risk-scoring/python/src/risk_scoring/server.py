@@ -23,6 +23,7 @@ from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 from . import gen  # noqa: F401  (puts generated stubs on the path)
 from payorch.risk.v1 import risk_pb2_grpc
 
+from . import secret_files
 from .features import RedisVelocity
 from .model import Model
 from .rules import RuleSet
@@ -55,6 +56,7 @@ def build(env: dict[str, str] | None = None) -> RiskService:
 
 
 def serve() -> None:
+    secret_files.load()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=16))
     risk_pb2_grpc.add_RiskScoringServiceServicer_to_server(build(), server)

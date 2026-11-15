@@ -8,7 +8,7 @@ env:
   CORE_BASE_URL: http://payments-core:8080/v1
   AWS_REGION: us-east-1
 # ASSISTANT_MODEL_ID, EMBEDDING_MODEL_ID, GUARDRAIL_ID and GUARDRAIL_VERSION from Terraform outputs.
-secretEnvFrom: [assistant-bedrock]
+secretFiles: [assistant-bedrock]
 resources:
   requests: { cpu: 250m, memory: 512Mi }
   limits: { cpu: "1", memory: 1Gi }
