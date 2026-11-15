@@ -7,11 +7,11 @@ import os
 import re
 from pathlib import Path
 
-NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
+NAME = re.compile(r"[A-Z][A-Z0-9_]*")
 
 
 def load(directory: str | None = None) -> int:
-    root = Path(directory or os.environ.get("SECRETS_DIR", "/run/secrets"))
+    root = Path(directory or os.environ.get("SECRETS_DIR") or "/run/secrets")
     if not root.is_dir():
         return 0
     n = 0
@@ -19,7 +19,7 @@ def load(directory: str | None = None) -> int:
         if secret.name.startswith(".") or not secret.is_dir():
             continue
         for f in sorted(secret.iterdir()):
-            if NAME.match(f.name) and f.name not in os.environ and f.is_file():
+            if NAME.fullmatch(f.name) and f.name not in os.environ and f.is_file():
                 os.environ[f.name] = f.read_text().removesuffix("\n")
                 n += 1
     return n

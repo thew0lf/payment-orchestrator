@@ -26,29 +26,68 @@ pub fn env(name: &str) -> Result<String, std::env::VarError> {
     if let Ok(v) = std::env::var(name) {
         return Ok(v);
     }
-    let root = std::env::var("SECRETS_DIR").unwrap_or_else(|_| "/run/secrets".into());
-    secret_file(std::path::Path::new(&root), name).ok_or(std::env::VarError::NotPresent)
+    secret_file(&secrets_dir(), name).ok_or(std::env::VarError::NotPresent)
 }
 
-pub fn secret_file(root: &std::path::Path, name: &str) -> Option<String> {
-    if name.is_empty()
-        || !name
+fn secrets_dir() -> std::path::PathBuf {
+    std::env::var("SECRETS_DIR")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "/run/secrets".into())
+        .into()
+}
+
+fn is_secret_name(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_uppercase())
+        && name
             .chars()
             .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
-    {
+}
+
+fn secret_dirs(root: &std::path::Path) -> std::io::Result<Vec<std::path::PathBuf>> {
+    let mut dirs = Vec::new();
+    for entry in std::fs::read_dir(root)? {
+        let path = entry?.path();
+        let hidden = path
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with('.'));
+        if !hidden && std::fs::metadata(&path)?.is_dir() {
+            dirs.push(path);
+        }
+    }
+    dirs.sort();
+    Ok(dirs)
+}
+
+/// Fails if a mounted secret exists but cannot be read, so an unreadable file never reads as
+/// "not set". A missing SECRETS_DIR is not an error.
+pub fn check_secret_files(root: &std::path::Path) -> Result<(), String> {
+    let dirs = match secret_dirs(root) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        r => r.map_err(|e| format!("{}: {e}", root.display()))?,
+    };
+    for d in dirs {
+        for entry in std::fs::read_dir(&d).map_err(|e| format!("{}: {e}", d.display()))? {
+            let path = entry.map_err(|e| format!("{}: {e}", d.display()))?.path();
+            if path
+                .file_name()
+                .is_some_and(|n| is_secret_name(&n.to_string_lossy()))
+            {
+                std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The first `<root>/<secret>/<name>` file, with one trailing newline removed.
+pub fn secret_file(root: &std::path::Path, name: &str) -> Option<String> {
+    if !is_secret_name(name) {
         return None;
     }
-    let mut dirs: Vec<_> = std::fs::read_dir(root)
+    secret_dirs(root)
         .ok()?
-        .flatten()
-        .map(|e| e.path())
-        .collect();
-    dirs.sort();
-    dirs.into_iter()
-        .filter(|d| {
-            !d.file_name()
-                .is_some_and(|n| n.to_string_lossy().starts_with('.'))
-        })
+        .into_iter()
         .find_map(|d| std::fs::read_to_string(d.join(name)).ok())
         .map(|v| v.strip_suffix('\n').map(str::to_string).unwrap_or(v))
 }
@@ -111,6 +150,7 @@ pub fn parse_hosts(spec: &str) -> HashMap<String, Vec<String>> {
 
 impl Config {
     pub fn from_env() -> Result<Self, String> {
+        check_secret_files(&secrets_dir())?;
         let kms_key_id = env("VAULT_KMS_KEY_ID")
             .ok()
             .filter(|s| !s.trim().is_empty());
@@ -154,23 +194,47 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
-    use super::secret_file;
+    use super::{check_secret_files, secret_file};
 
     #[test]
     fn secrets_are_read_from_mounted_files() {
+        use std::os::unix::fs::symlink;
         let root = std::env::temp_dir().join(format!("vault-secrets-{}", std::process::id()));
-        std::fs::create_dir_all(root.join("token-vault-keys")).unwrap();
+        // The layout Kubernetes writes: KEY -> ..data/KEY, ..data -> ..<timestamp>/.
+        let secret = root.join("token-vault-keys");
+        std::fs::create_dir_all(secret.join("..2026_11_15")).unwrap();
         std::fs::write(
-            root.join("token-vault-keys/VAULT_DATABASE_URL"),
+            secret.join("..2026_11_15/VAULT_DATABASE_URL"),
             "postgres://db/vault\n",
         )
         .unwrap();
+        symlink("..2026_11_15", secret.join("..data")).unwrap();
+        symlink(
+            "..data/VAULT_DATABASE_URL",
+            secret.join("VAULT_DATABASE_URL"),
+        )
+        .unwrap();
+        std::fs::create_dir_all(root.join(".hidden")).unwrap();
+        std::fs::write(root.join(".hidden/VAULT_ADDR"), "x").unwrap();
         assert_eq!(
             secret_file(&root, "VAULT_DATABASE_URL").as_deref(),
             Some("postgres://db/vault")
         );
+        assert_eq!(secret_file(&root, "VAULT_ADDR"), None);
         assert_eq!(secret_file(&root, "VAULT_MISSING"), None);
         assert_eq!(secret_file(&root, "../etc/passwd"), None);
+        assert_eq!(secret_file(&root, "_X"), None);
+        assert!(check_secret_files(&root).is_ok());
+        assert!(check_secret_files(&root.join("absent")).is_ok());
+        // A file that exists but cannot be read fails the check instead of reading as unset.
+        let bad = secret.join("..2026_11_15/VAULT_FINGERPRINT_KEY");
+        std::fs::write(&bad, [0xff, 0xfe]).unwrap();
+        symlink(
+            "..data/VAULT_FINGERPRINT_KEY",
+            secret.join("VAULT_FINGERPRINT_KEY"),
+        )
+        .unwrap();
+        assert!(check_secret_files(&root).is_err());
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

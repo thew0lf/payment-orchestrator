@@ -26,9 +26,16 @@ func LoadSecretFiles(dir string) (int, error) {
 		if strings.HasPrefix(s.Name(), ".") {
 			continue
 		}
+		info, err := os.Stat(filepath.Join(dir, s.Name())) // follows symlinks
+		if err != nil {
+			return n, err
+		}
+		if !info.IsDir() {
+			continue
+		}
 		files, err := os.ReadDir(filepath.Join(dir, s.Name()))
 		if err != nil {
-			continue // not a directory
+			return n, err
 		}
 		for _, f := range files {
 			if !secretName.MatchString(f.Name()) {

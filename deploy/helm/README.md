@@ -33,5 +33,6 @@ helm upgrade --install router deploy/helm/service -f deploy/helm/values/router.y
 
 Secrets never appear here. `secretFiles` names Kubernetes Secrets that External Secrets syncs
 from AWS Secrets Manager. Each Secret is mounted read-only at `/run/secrets/<secret>/<KEY>`
-(mode 0440, group 65532), and each service reads every `<KEY>` file under `SECRETS_DIR` as the
-setting of the same name. A variable set in the environment takes precedence over a file.
+(mode 0440, group 65532), and each service reads the `<KEY>` files under `SECRETS_DIR` as settings
+of the same name at startup (see docs/configuration.md). A variable set in the environment takes
+precedence over a file. A rotated Secret takes effect after a pod restart.

@@ -8,7 +8,7 @@ const NAME = /^[A-Z][A-Z0-9_]*$/;
  * SECRETS_DIR (default /run/secrets; the Helm chart mounts each Secret at /run/secrets/<secret>/<KEY>)
  * sets that variable, with one trailing newline removed. A variable already set is kept.
  */
-export function loadSecretFiles(dir = process.env.SECRETS_DIR ?? "/run/secrets", env: Record<string, string | undefined> = process.env): number {
+export function loadSecretFiles(dir = process.env.SECRETS_DIR || "/run/secrets", env: Record<string, string | undefined> = process.env): number {
   if (!existsSync(dir)) return 0;
   let n = 0;
   for (const secret of readdirSync(dir).sort()) {

@@ -1,3 +1,2 @@
 # Checkov settings for the rendered service manifests (see ../../.github/workflows/deploy.yml).
-# Every skip carries its reason.
 framework: [kubernetes]

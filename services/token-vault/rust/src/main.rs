@@ -48,7 +48,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // `token-vault rewrap`: re-wrap data keys under the current KEK version, print the report, exit 1 if any record failed.
     if std::env::args().nth(1).as_deref() == Some("rewrap") {
         let pg = pg.ok_or("rewrap needs VAULT_DATABASE_URL")?;
-        let batch = std::env::var("VAULT_REWRAP_BATCH")
+        let batch = token_vault::config::env("VAULT_REWRAP_BATCH")
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(500);
