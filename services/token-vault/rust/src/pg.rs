@@ -36,6 +36,29 @@ create index if not exists vault_cards_fingerprint on vault_cards (tenant_id, cu
 create index if not exists vault_cards_key_version on vault_cards (key_version, tenant_id, token);
 ";
 
+/// TLS that trusts only the certificates in `ca_pem`. The provider is chosen explicitly because
+/// more than one rustls crypto provider is compiled in.
+pub fn tls_config(ca_pem: &[u8]) -> Result<rustls::ClientConfig, VaultError> {
+    let mut roots = rustls::RootCertStore::empty();
+    for cert in rustls_pemfile::certs(&mut &ca_pem[..]) {
+        roots.add(cert.map_err(storage)?).map_err(storage)?;
+    }
+    if roots.is_empty() {
+        return Err(VaultError::Storage(
+            "the CA bundle holds no certificates".into(),
+        ));
+    }
+    Ok(
+        rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .map_err(storage)?
+        .with_root_certificates(roots)
+        .with_no_client_auth(),
+    )
+}
+
 pub struct PgStore {
     pool: Pool,
 }
@@ -57,16 +80,11 @@ impl PgStore {
             recycling_method: RecyclingMethod::Fast,
         };
         let manager = match ca_pem {
-            Some(pem) => {
-                let mut roots = rustls::RootCertStore::empty();
-                for cert in rustls_pemfile::certs(&mut &pem[..]) {
-                    roots.add(cert.map_err(storage)?).map_err(storage)?;
-                }
-                let tls = rustls::ClientConfig::builder()
-                    .with_root_certificates(roots)
-                    .with_no_client_auth();
-                Manager::from_config(pg, tokio_postgres_rustls::MakeRustlsConnect::new(tls), mc)
-            }
+            Some(pem) => Manager::from_config(
+                pg,
+                tokio_postgres_rustls::MakeRustlsConnect::new(tls_config(pem)?),
+                mc,
+            ),
             None => Manager::from_config(pg, NoTls, mc),
         };
         let pool = Pool::builder(manager)

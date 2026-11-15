@@ -106,3 +106,10 @@ async fn records_round_trip_and_stay_per_tenant() {
         Err(VaultError::NotFound)
     ));
 }
+
+#[test]
+fn tls_trusts_only_the_given_bundle() {
+    let pem = include_bytes!("test-ca.pem");
+    assert!(token_vault::pg::tls_config(pem).is_ok());
+    assert!(token_vault::pg::tls_config(b"not a certificate").is_err());
+}
