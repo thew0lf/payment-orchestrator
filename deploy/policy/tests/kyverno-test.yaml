@@ -9,7 +9,7 @@ resources: [pods.yaml]
 results:
   - policy: payorch-verify-images
     rule: only-our-registry
-    resources: [from-elsewhere, by-tag]
+    resources: [from-elsewhere, by-tag, debug-elsewhere]
     kind: Pod
     result: fail
   - policy: payorch-verify-images

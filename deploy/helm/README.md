@@ -14,9 +14,9 @@ The chart's defaults are the strict ones and a values file loosens only what it 
 - Images deploy by digest. Probes are native gRPC where the service speaks gRPC.
 - On main, the deploy workflow pushes each image to `ghcr.io/thew0lf/payorch-<service>`, signs it
   keylessly with Cosign under the workflow's GitHub identity, and attaches a signed SPDX SBOM.
-  `deploy/policy/verify-images.yaml` is a Kyverno policy that admits pods in `payorch` only when
-  every image is from that registry, referenced by digest, signed by that workflow and carries the
-  SBOM attestation. Every pull request builds each image and uploads its SBOM.
+  `deploy/policy/verify-images.yaml` is a Kyverno policy that admits pods in `payorch`, and ephemeral containers added to them,
+  only when every image is from that registry, referenced by digest, signed by that workflow and carries the
+  SBOM attestation. Every pull request that touches `deploy/`, `services/`, `apps/` or `contracts/` builds each image and uploads its SBOM; a push to main that touches them publishes and signs.
 - Labels `ctrl.payorch.io/<control>` tie each workload to `infra/terraform/controls/matrix.yaml`,
   the same control ids the Terraform tags use.
 - PodDisruptionBudget, CPU autoscaling, zone spread and a preStop delay for clean rollouts.

@@ -1,5 +1,6 @@
-# Admission: pods in the payorch namespace run only images signed by this repository's deploy
-# workflow on main (keyless, Sigstore), with a signed SPDX SBOM attached, and referenced by digest.
+# Admission: pods in the payorch namespace, and ephemeral containers added to them, run only images
+# signed by this repository's deploy workflow on main (keyless, Sigstore), with a signed SPDX SBOM
+# attached, and referenced by digest.
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
 metadata:
@@ -16,7 +17,7 @@ spec:
       match:
         any:
           - resources:
-              kinds: [Pod]
+              kinds: [Pod, Pod/ephemeralcontainers]
               namespaces: [payorch]
       verifyImages:
         - imageReferences: ["ghcr.io/thew0lf/payorch-*"]
@@ -43,13 +44,15 @@ spec:
       match:
         any:
           - resources:
-              kinds: [Pod]
+              kinds: [Pod, Pod/ephemeralcontainers]
               namespaces: [payorch]
       validate:
         message: Images in payorch come from ghcr.io/thew0lf/payorch-* by digest.
         pattern:
           spec:
             =(initContainers):
+              - image: "ghcr.io/thew0lf/payorch-*@sha256:*"
+            =(ephemeralContainers):
               - image: "ghcr.io/thew0lf/payorch-*@sha256:*"
             containers:
               - image: "ghcr.io/thew0lf/payorch-*@sha256:*"

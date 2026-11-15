@@ -1,7 +1,7 @@
 # Defaults are the strict ones. A service values file loosens only what it needs, in the open.
 
 image:
-  repository: ""            # required, e.g. 123456789012.dkr.ecr.us-east-1.amazonaws.com/payorch/router
+  repository: ""            # required, e.g. ghcr.io/thew0lf/payorch-router
   digest: ""                # deploys pin a digest; tags are for humans (PCI DSS 6.4, change control)
   tag: ""
   pullPolicy: IfNotPresent

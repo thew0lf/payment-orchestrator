@@ -15,3 +15,10 @@ kind: Pod
 metadata: { name: other-namespace, namespace: kube-system }
 spec:
   containers: [{ name: app, image: "docker.io/library/nginx:1.27" }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: debug-elsewhere, namespace: payorch }
+spec:
+  containers: [{ name: app, image: "ghcr.io/thew0lf/payorch-router@sha256:0000000000000000000000000000000000000000000000000000000000000000" }]
+  ephemeralContainers: [{ name: debug, image: "docker.io/library/busybox:1.37" }]
