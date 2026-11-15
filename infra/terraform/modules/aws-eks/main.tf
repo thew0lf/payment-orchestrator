@@ -83,9 +83,12 @@ resource "aws_iam_role" "cluster" {
   tags               = merge(var.tags, var.ctrl.access_control)
 }
 
+# AmazonEKSVPCResourceController lets the control plane attach trunk and branch network
+# interfaces, which give pods their own security groups (SecurityGroupPolicy).
 resource "aws_iam_role_policy_attachment" "cluster" {
+  for_each   = toset(["AmazonEKSClusterPolicy", "AmazonEKSVPCResourceController"])
   role       = aws_iam_role.cluster.name
-  policy_arn = "arn:${local.partition}:iam::aws:policy/AmazonEKSClusterPolicy"
+  policy_arn = "arn:${local.partition}:iam::aws:policy/${each.value}"
 }
 
 resource "aws_eks_cluster" "this" {
@@ -135,11 +138,27 @@ resource "aws_eks_access_policy_association" "admin" {
   depends_on = [aws_eks_access_entry.admin]
 }
 
+# The VPC CNI enforces NetworkPolicy and gives pods named by a SecurityGroupPolicy a branch network
+# interface with their own security groups. Standard mode applies the node's and the pod's groups
+# together, which keeps NetworkPolicy in force for those pods.
+locals {
+  addon_configuration = {
+    vpc-cni = jsonencode({
+      enableNetworkPolicy = "true"
+      env = {
+        ENABLE_POD_ENI                    = "true"
+        POD_SECURITY_GROUP_ENFORCING_MODE = "standard"
+      }
+    })
+  }
+}
+
 resource "aws_eks_addon" "this" {
-  for_each     = toset(["vpc-cni", "coredns", "kube-proxy", "eks-pod-identity-agent", "aws-ebs-csi-driver"])
-  cluster_name = aws_eks_cluster.this.name
-  addon_name   = each.value
-  tags         = merge(var.tags, var.ctrl.vulnerability_management)
+  for_each             = toset(["vpc-cni", "coredns", "kube-proxy", "eks-pod-identity-agent", "aws-ebs-csi-driver"])
+  cluster_name         = aws_eks_cluster.this.name
+  addon_name           = each.value
+  configuration_values = lookup(local.addon_configuration, each.value, null)
+  tags                 = merge(var.tags, var.ctrl.vulnerability_management, each.value == "vpc-cni" ? var.ctrl.network_segmentation : {})
 }
 
 # --------------------------------------------------------------------------- nodes

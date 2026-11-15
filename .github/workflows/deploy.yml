@@ -26,8 +26,9 @@ jobs:
           mkdir -p rendered
           for v in deploy/helm/values/*.yaml; do
             s=$(basename "$v" .yaml)
-            helm lint deploy/helm/service -f "$v" --set image.repository=example/$s --set image.tag=ci --strict
-            helm template "$s" deploy/helm/service --namespace payorch -f "$v" --set image.repository=example/$s --set image.digest=sha256:$(printf %064d 0) > "rendered/$s.yaml"
+            sg=(); grep -q '^zone: cde' "$v" && sg=(--set "securityGroupIds={sg-0123456789abcdef0}")
+            helm lint deploy/helm/service -f "$v" --set image.repository=example/$s --set image.tag=ci "${sg[@]}" --strict
+            helm template "$s" deploy/helm/service --namespace payorch -f "$v" --set image.repository=example/$s --set image.digest=sha256:$(printf %064d 0) "${sg[@]}" > "rendered/$s.yaml"
           done
       - name: schemas
         run: |

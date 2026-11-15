@@ -194,17 +194,18 @@ module "logging" {
 }
 
 module "pci_zone" {
-  source          = "../../modules/aws-pci-zone"
-  name            = var.name
-  vpc_id          = module.network.vpc_id
-  app_cidrs       = module.network.app_cidrs
-  pci_subnet_ids  = module.network.subnet_ids["pci"]
-  pci_cidrs       = module.network.pci_cidrs
-  processor_ids   = var.processor_ids
-  enable_cloudhsm = var.enable_cloudhsm
-  cluster_name    = module.eks.cluster_name
-  ctrl            = local.ctrl
-  kms_key_arns    = module.kms.key_arns
+  source                    = "../../modules/aws-pci-zone"
+  name                      = var.name
+  vpc_id                    = module.network.vpc_id
+  app_cidrs                 = module.network.app_cidrs
+  pci_subnet_ids            = module.network.subnet_ids["pci"]
+  pci_cidrs                 = module.network.pci_cidrs
+  processor_ids             = var.processor_ids
+  enable_cloudhsm           = var.enable_cloudhsm
+  cluster_name              = module.eks.cluster_name
+  cluster_security_group_id = module.eks.cluster_security_group_id
+  ctrl                      = local.ctrl
+  kms_key_arns              = module.kms.key_arns
 }
 
 module "edge" {
@@ -237,4 +238,13 @@ output "web_acl_arn" {
 
 output "security_hub_standards" {
   value = module.baseline.security_hub_standards
+}
+
+# The chart's securityGroupIds for the CDE workloads.
+output "vault_security_group_id" {
+  value = module.pci_zone.vault_security_group_id
+}
+
+output "connector_security_group_id" {
+  value = module.pci_zone.connector_security_group_id
 }

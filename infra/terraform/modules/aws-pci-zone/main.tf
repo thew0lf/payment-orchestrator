@@ -50,30 +50,105 @@ variable "kms_key_arns" {
   type = map(string)
 }
 
+variable "cluster_security_group_id" {
+  type        = string
+  description = "The EKS cluster security group (aws-eks output cluster_security_group_id), which the nodes, CoreDNS and istiod use."
+}
+
 resource "aws_security_group" "connector" {
-  #checkov:skip=CKV2_AWS_5:For connector gateway pods through a SecurityGroupPolicy (security groups for pods, backlog G9), not for an EC2 resource.
+  #checkov:skip=CKV2_AWS_5:Attached to connector gateway pods by the chart's SecurityGroupPolicy, not to an EC2 resource.
   name        = "${var.name}-connector-gateway"
-  description = "Connector gateway: gRPC from the payments core only"
+  description = "Connector gateway pods: gRPC from the app tier only"
   vpc_id      = var.vpc_id
-  ingress {
-    description = "gRPC from the app tier"
-    from_port   = 50051
-    to_port     = 50051
-    protocol    = "tcp"
-    cidr_blocks = var.app_cidrs
+  tags        = merge(var.tags, var.ctrl.network_segmentation, var.ctrl.egress_control)
+}
+
+resource "aws_vpc_security_group_ingress_rule" "connector_from_app" {
+  for_each          = toset(var.app_cidrs)
+  security_group_id = aws_security_group.connector.id
+  description       = "gRPC from the payments core and the webhook ingester"
+  cidr_ipv4         = each.value
+  from_port         = 50063
+  to_port           = 50063
+  ip_protocol       = "tcp"
+  tags              = merge(var.tags, var.ctrl.network_segmentation)
+}
+
+resource "aws_vpc_security_group_egress_rule" "connector_to_processors" {
+  security_group_id = aws_security_group.connector.id
+  description       = "HTTPS to processors, filtered by Network Firewall"
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 443
+  to_port           = 443
+  ip_protocol       = "tcp"
+  tags              = merge(var.tags, var.ctrl.egress_control)
+}
+
+# What every pod in the PCI zone needs besides its own flows: kubelet probes (rewritten by the
+# mesh to the sidecar's ports 15020 and 15021), metrics scraping on 15020 from the app tier,
+# DNS from CoreDNS and certificates from istiod, both on the cluster security group.
+locals {
+  pci_pod_groups = {
+    connector = aws_security_group.connector.id
+    vault     = aws_security_group.vault.id
   }
-  egress {
-    description = "HTTPS to processors, filtered by Network Firewall"
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-  tags = merge(var.tags, var.ctrl.network_segmentation, var.ctrl.egress_control)
+  pci_pod_cluster_flows = [
+    { protocol = "udp", port = 53 },
+    { protocol = "tcp", port = 53 },
+    { protocol = "tcp", port = 15012 },
+  ]
+}
+
+resource "aws_vpc_security_group_ingress_rule" "pci_pod_probes" {
+  for_each                     = local.pci_pod_groups
+  security_group_id            = each.value
+  description                  = "Kubelet probes on the sidecar ports"
+  referenced_security_group_id = var.cluster_security_group_id
+  from_port                    = 15020
+  to_port                      = 15021
+  ip_protocol                  = "tcp"
+  tags                         = merge(var.tags, var.ctrl.network_segmentation)
+}
+
+resource "aws_vpc_security_group_ingress_rule" "pci_pod_metrics" {
+  for_each = merge([for name, group in local.pci_pod_groups : {
+    for cidr in var.app_cidrs : "${name}-${cidr}" => { group = group, cidr = cidr }
+  }]...)
+  security_group_id = each.value.group
+  description       = "Merged metrics from the monitoring namespace"
+  cidr_ipv4         = each.value.cidr
+  from_port         = 15020
+  to_port           = 15020
+  ip_protocol       = "tcp"
+  tags              = merge(var.tags, var.ctrl.network_segmentation)
+}
+
+resource "aws_vpc_security_group_egress_rule" "pci_pod_cluster" {
+  for_each = merge([for name, group in local.pci_pod_groups : {
+    for flow in local.pci_pod_cluster_flows : "${name}-${flow.protocol}-${flow.port}" => merge(flow, { group = group })
+  }]...)
+  security_group_id            = each.value.group
+  description                  = each.value.port == 53 ? "DNS to CoreDNS" : "Certificates and configuration from istiod"
+  referenced_security_group_id = var.cluster_security_group_id
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+  ip_protocol                  = each.value.protocol
+  tags                         = merge(var.tags, var.ctrl.network_segmentation)
+}
+
+resource "aws_vpc_security_group_ingress_rule" "cluster_from_pci_pods" {
+  for_each                     = aws_vpc_security_group_egress_rule.pci_pod_cluster
+  security_group_id            = var.cluster_security_group_id
+  description                  = "${each.value.description} from PCI zone pods"
+  referenced_security_group_id = each.value.security_group_id
+  from_port                    = each.value.from_port
+  to_port                      = each.value.to_port
+  ip_protocol                  = each.value.ip_protocol
+  tags                         = merge(var.tags, var.ctrl.network_segmentation)
 }
 
 resource "aws_security_group" "vault" {
-  #checkov:skip=CKV2_AWS_5:For vault pods through a SecurityGroupPolicy (security groups for pods, backlog G9), not for an EC2 resource.
+  #checkov:skip=CKV2_AWS_5:Attached to vault pods by the chart's SecurityGroupPolicy, not to an EC2 resource.
   name        = "${var.name}-token-vault"
   description = "Token vault: gRPC from the connector gateway only"
   vpc_id      = var.vpc_id
@@ -303,6 +378,16 @@ resource "aws_rds_cluster_parameter_group" "vault" {
     value = "1"
   }
   tags = merge(var.tags, var.ctrl.encryption_in_transit, var.ctrl.audit_logging)
+}
+
+resource "aws_vpc_security_group_egress_rule" "vault_to_db" {
+  security_group_id            = aws_security_group.vault.id
+  description                  = "PostgreSQL to the vault Aurora"
+  referenced_security_group_id = aws_security_group.vault_db.id
+  from_port                    = 5432
+  to_port                      = 5432
+  ip_protocol                  = "tcp"
+  tags                         = merge(var.tags, var.ctrl.network_segmentation)
 }
 
 resource "aws_cloudwatch_log_group" "vault_db" {

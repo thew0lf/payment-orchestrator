@@ -17,6 +17,12 @@ The chart's defaults are the strict ones and a values file loosens only what it 
   `deploy/policy/verify-images.yaml` is a Kyverno policy that admits pods in `payorch`, and ephemeral containers added to them,
   only when every image is from that registry, referenced by digest, signed by that workflow and carries the
   SBOM attestation. Every pull request that touches `deploy/`, `services/`, `apps/` or `contracts/` builds each image and uploads its SBOM; a push to main that touches them publishes and signs.
+- `zone: cde` also requires `securityGroupIds`. The chart renders a SecurityGroupPolicy, so the
+  vault and connector pods get their own network interface with the aws-pci-zone security groups
+  (`vault_security_group_id`, `connector_security_group_id`). The VPC CNI runs in standard mode,
+  so a pod's traffic must pass both those groups and NetworkPolicy. Only the connector gateway
+  reaches the vault on 50061, only the app tier reaches the connector on 50063, and the vault
+  alone reaches its Aurora.
 - `mesh.enabled` (default true) labels the pod for Istio sidecar injection (`deploy/mesh`). The
   mesh accepts only mTLS between workloads, and the chart renders an AuthorizationPolicy from
   `ingressFrom`: each peer is admitted by the service account in its certificate
@@ -38,6 +44,9 @@ on the admission policy (`deploy/policy/tests`).
 ```sh
 helm upgrade --install router deploy/helm/service -f deploy/helm/values/router.yaml \
   --set image.repository=ghcr.io/thew0lf/payorch-router --set image.digest=$DIGEST -n payorch
+helm upgrade --install token-vault deploy/helm/service -f deploy/helm/values/token-vault.yaml \
+  --set image.repository=ghcr.io/thew0lf/payorch-token-vault --set image.digest=$DIGEST \
+  --set "securityGroupIds={$(tofu output -raw vault_security_group_id)}" -n payorch
 ```
 
 Secrets never appear here. `secretFiles` names Kubernetes Secrets that External Secrets syncs

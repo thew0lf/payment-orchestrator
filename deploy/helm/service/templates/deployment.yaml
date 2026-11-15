@@ -1,5 +1,6 @@
 {{- if not (has .Values.zone (list "cde" "connected" "out")) }}{{ fail "zone must be cde, connected or out" }}{{ end }}
 {{- if and (eq .Values.zone "cde") (not .Values.mesh.enabled) }}{{ fail "a cde workload runs in the mesh" }}{{ end }}
+{{- if and (eq .Values.zone "cde") (not .Values.securityGroupIds) }}{{ fail "a cde workload needs securityGroupIds (aws-pci-zone outputs)" }}{{ end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

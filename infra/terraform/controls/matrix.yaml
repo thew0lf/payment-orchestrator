@@ -95,7 +95,7 @@ controls:
     iso27001: ["A.8.20", "A.8.22"]
     hipaa: ["164.312(e)(1)"]
     implemented_by: [terraform, process]
-    evidence: Separate PCI subnets with their own NACLs and route tables, egress only through Network Firewall to allow-listed processor domains, security groups that admit only the connector gateway; segmentation tested every six months.
+    evidence: Separate PCI subnets with their own NACLs and route tables, egress only through Network Firewall to allow-listed processor domains, security groups attached to the vault and connector pods themselves (security groups for pods, with the VPC CNI also enforcing NetworkPolicy) so only the app tier reaches the connector and only the connector reaches the vault; segmentation tested every six months.
 
   egress_control:
     title: Outbound traffic from the cardholder data environment restricted to what is necessary

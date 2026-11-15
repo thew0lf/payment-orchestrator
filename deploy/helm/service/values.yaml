@@ -42,7 +42,9 @@ autoscaling:
 serviceAccount:
   annotations: {}          # eks.amazonaws.com/role-arn for IRSA, per environment
 
-# Security groups for pods (aws-pci-zone module); empty for workloads outside the CDE.
+# Security groups for pods: a SecurityGroupPolicy gives the pods a branch network interface with
+# these groups. Required in the CDE (aws-pci-zone outputs connector_security_group_id and
+# vault_security_group_id, set per environment); empty elsewhere.
 securityGroupIds: []
 
 # The Istio sidecar (deploy/mesh): mTLS on every call into and out of the pod, with callers
