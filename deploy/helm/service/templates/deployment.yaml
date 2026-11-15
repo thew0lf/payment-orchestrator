@@ -1,4 +1,5 @@
 {{- if not (has .Values.zone (list "cde" "connected" "out")) }}{{ fail "zone must be cde, connected or out" }}{{ end }}
+{{- if and (eq .Values.zone "cde") (not .Values.mesh.enabled) }}{{ fail "a cde workload runs in the mesh" }}{{ end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -23,8 +24,14 @@ spec:
       annotations:
         checksum/config: {{ toJson .Values.configFiles | sha256sum }}
         {{- if .Values.mesh.enabled }}
-        # The app starts only after the sidecar holds its certificate, so no call leaves without mTLS.
+        # The app starts only after the sidecar holds its certificate, so calls to mesh peers always use mTLS.
         proxy.istio.io/config: '{"holdApplicationUntilProxyStarts": true}'
+        {{- end }}
+        {{- with .Values.metrics }}
+        # The sidecar scrapes these and serves them merged on port 15020.
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .port | quote }}
+        prometheus.io/path: {{ .path | quote }}
         {{- end }}
     spec:
       serviceAccountName: {{ include "svc.name" . }}

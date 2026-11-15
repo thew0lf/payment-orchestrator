@@ -21,15 +21,20 @@ certificate stacks and five rotation paths.
 - Each service's AuthorizationPolicy is rendered from the same `ingressFrom` list as its
   NetworkPolicy, so network rules and identity rules name the same callers. A namespace
   allow-nothing policy covers anything without one.
-- The vault reads the caller from `x-forwarded-client-cert`, which the sidecar sets from the
-  verified client certificate and replaces on every request. A header the client sends is ignored.
-- The sidecar image is copied into this repository's registry and signed by the deploy workflow,
-  so the admission policy that admits only signed images by digest covers it unchanged.
+- The vault reads the caller from `x-forwarded-client-cert`. The sidecar appends an element for
+  the verified client certificate to whatever the client sent, so the vault accepts only a header
+  with exactly one element whose `By` is the vault's own identity; anything else is anonymous.
+- An admission policy refuses pods in `payorch` without the sidecar or with inbound ports taken
+  out of it, and the chart refuses a CDE workload outside the mesh.
+- The sidecar image is copied by a pinned upstream digest into this repository's registry and
+  signed by the deploy workflow, so the admission policy that admits only signed images by digest
+  covers it unchanged.
 
 ## Consequences
 
 No service holds a certificate or a TLS library for in-cluster calls, and rotation is istiod's
 job. Every pod carries an extra container and every call an extra hop through two proxies. The
-mesh control plane is a dependency of every pod start, so istiod runs with more than one replica.
+mesh control plane is a dependency of every pod start, so istiod runs two replicas with a
+PodDisruptionBudget.
 Ambient mode was not chosen because the vault needs the per-request client identity that a sidecar
 supplies without a waypoint proxy.

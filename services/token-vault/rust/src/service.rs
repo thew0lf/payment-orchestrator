@@ -22,13 +22,15 @@ use crate::store::{CardRecord, CardStore};
 /// Where the caller's identity comes from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CallerSource {
-    /// The mesh sidecar terminates mTLS and sets `x-forwarded-client-cert` from the verified client
-    /// certificate, replacing any value the client sent. The caller is the service account in the
-    /// certificate's SPIFFE ID `spiffe://<trust_domain>/ns/<namespace>/sa/<caller>`; any other
-    /// trust domain or namespace, or a header with more than one certificate, is anonymous.
+    /// The mesh sidecar terminates mTLS and appends an element for the verified client certificate
+    /// to `x-forwarded-client-cert` (Envoy APPEND_FORWARD), keeping any value the client sent. So
+    /// the vault accepts only a header with exactly one element, whose `By` is the vault's own
+    /// identity `spiffe://<trust_domain>/ns/<namespace>/sa/<own>` and whose `URI` is
+    /// `spiffe://<trust_domain>/ns/<namespace>/sa/<caller>`. Anything else is anonymous.
     Mesh {
         trust_domain: String,
         namespace: String,
+        own: String,
     },
     /// `x-caller-id` as sent by the client. Only for a laptop without the mesh.
     Header,
@@ -39,6 +41,7 @@ impl Default for CallerSource {
         CallerSource::Mesh {
             trust_domain: "cluster.local".into(),
             namespace: "payorch".into(),
+            own: "token-vault".into(),
         }
     }
 }
@@ -53,14 +56,21 @@ impl CallerSource {
             CallerSource::Mesh {
                 trust_domain,
                 namespace,
-            } => md
-                .get(XFCC_HEADER)
-                .and_then(|v| v.to_str().ok())
-                .and_then(xfcc_uri)
-                .and_then(|uri| {
-                    let prefix = format!("spiffe://{trust_domain}/ns/{namespace}/sa/");
-                    uri.strip_prefix(&prefix).map(str::to_string)
-                }),
+                own,
+            } => {
+                let mut all = md.get_all(XFCC_HEADER).iter();
+                match (all.next(), all.next()) {
+                    (Some(v), None) => {
+                        v.to_str().ok().and_then(xfcc_by_uri).and_then(|(by, uri)| {
+                            let prefix = format!("spiffe://{trust_domain}/ns/{namespace}/sa/");
+                            (by == format!("{prefix}{own}"))
+                                .then(|| uri.strip_prefix(&prefix).map(str::to_string))
+                                .flatten()
+                        })
+                    }
+                    _ => None,
+                }
+            }
         };
         found
             .filter(|c| {
@@ -72,9 +82,9 @@ impl CallerSource {
     }
 }
 
-/// The `URI` of the only certificate in an `x-forwarded-client-cert` value, or None when the value
-/// holds no URI, several URIs, or more than one certificate.
-fn xfcc_uri(value: &str) -> Option<String> {
+/// `By` and `URI` of the only element in an `x-forwarded-client-cert` value, or None when the value
+/// holds more than one element, or not exactly one of each key.
+fn xfcc_by_uri(value: &str) -> Option<(String, String)> {
     let mut elements: Vec<Vec<(String, String)>> = vec![vec![]];
     let (mut key, mut val, mut in_key, mut quoted) = (String::new(), String::new(), true, false);
     let push = |elements: &mut Vec<Vec<(String, String)>>, key: &mut String, val: &mut String| {
@@ -113,13 +123,16 @@ fn xfcc_uri(value: &str) -> Option<String> {
     if elements.len() != 1 {
         return None;
     }
-    let mut uris = elements[0]
-        .iter()
-        .filter(|(k, _)| k.trim().eq_ignore_ascii_case("URI"));
-    match (uris.next(), uris.next()) {
-        (Some((_, v)), None) => Some(v.trim().to_string()),
-        _ => None,
-    }
+    let only = |key: &str| {
+        let mut found = elements[0]
+            .iter()
+            .filter(|(k, _)| k.trim().eq_ignore_ascii_case(key));
+        match (found.next(), found.next()) {
+            (Some((_, v)), None) => Some(v.trim().to_string()),
+            _ => None,
+        }
+    };
+    Some((only("By")?, only("URI")?))
 }
 
 /// Who may do what. Caller ids are service account names (see [`CallerSource`]).
@@ -579,6 +592,10 @@ mod caller_tests {
             mesh.identify(&md(&[("x-forwarded-client-cert", &ok)])),
             "connector-gateway"
         );
+        // Two header entries are refused even when each holds one element.
+        let mut two = md(&[("x-forwarded-client-cert", &ok)]);
+        two.append("x-forwarded-client-cert", ok.parse().unwrap());
+        assert_eq!(mesh.identify(&two), "anonymous");
         // The client-supplied header means nothing in mesh mode.
         assert_eq!(
             mesh.identify(&md(&[("x-caller-id", "connector-gateway")])),
@@ -593,6 +610,11 @@ mod caller_tests {
             format!("{BY};Subject=\"CN=x;URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway\""),
             format!("{BY};Subject=\"unterminated;URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway"),
             BY.to_string(),
+            "Hash=00;URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway".to_string(),
+            "By=spiffe://cluster.local/ns/payorch/sa/other;URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway".to_string(),
+            // A client-sent value ahead of the element the sidecar appends.
+            format!("{BY};URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway,{BY};URI=spiffe://cluster.local/ns/payorch/sa/router"),
+            format!("{BY};Subject=\"x,{BY};URI=spiffe://cluster.local/ns/payorch/sa/router"),
         ] {
             assert_eq!(mesh.identify(&md(&[("x-forwarded-client-cert", &bad)])), "anonymous", "{bad}");
         }

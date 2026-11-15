@@ -3,6 +3,7 @@ zone: connected
 ports:
   - { name: http, port: 8081 }
 probe: { kind: http, port: 8081, path: /healthz, readyPath: /readyz }
+metrics: { port: 8081, path: /metrics }
 env:
   PORT: "8081"
   CONNECTOR_URL: http://connector-gateway:50063

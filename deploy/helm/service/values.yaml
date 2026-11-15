@@ -51,6 +51,9 @@ mesh:
   enabled: true
   trustDomain: cluster.local
 
+# Where the service serves Prometheus metrics; with the mesh the sidecar merges them into port 15020.
+metrics: {}               # e.g. { port: 50062, path: /metrics }
+
 networkPolicy:
   enabled: true
   # Who may call this service: { app } in this namespace, or { app, namespace, labels, serviceAccount }

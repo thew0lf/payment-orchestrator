@@ -56,8 +56,8 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `VAULT_KEK` | `version:base64key` list, 32-byte keys, last is current. Locally a generated key. Required without `VAULT_KMS_KEY_ID`; with it, opens records wrapped by these keys before the move to KMS |
 | `VAULT_FINGERPRINT_KEY` | Base64 key for card fingerprints, so the same card matches across tokens without decryption |
 | `VAULT_TOKENIZE_CALLERS`, `VAULT_FORWARD_CALLERS`, `VAULT_DETOKENIZE_CALLERS`, `VAULT_MANAGE_CALLERS`, `VAULT_DESCRIBE_CALLERS` | Comma lists of caller ids (service account names) allowed per operation; Detokenize is empty by default; DescribeToken defaults to `connector-gateway` |
-| `VAULT_CALLER_SOURCE` | `mesh` (default): the caller is the service account in the SPIFFE ID of the mesh client certificate, read from `x-forwarded-client-cert`; `header`: the `x-caller-id` header, for a laptop without the mesh (`deploy/local` sets it) |
-| `VAULT_TRUST_DOMAIN`, `VAULT_CALLER_NAMESPACE` | Trust domain and namespace a caller's SPIFFE ID must have; default `cluster.local` and `payorch`. Any other identity is `anonymous` |
+| `VAULT_CALLER_SOURCE` | `mesh` (default): the caller is the service account in the SPIFFE ID of the mesh client certificate, read from `x-forwarded-client-cert`, which must hold exactly one element whose `By` is the vault's own identity; `header`: the `x-caller-id` header, for a laptop without the mesh (`deploy/local` sets it), refused when `VAULT_KMS_KEY_ID` or `VAULT_DATABASE_URL` is set |
+| `VAULT_TRUST_DOMAIN`, `VAULT_CALLER_NAMESPACE`, `VAULT_SERVICE_ACCOUNT` | Trust domain and namespace of the vault and its callers, and the vault's own service account; default `cluster.local`, `payorch` and `token-vault`. Any other identity is `anonymous` |
 | `VAULT_DATABASE_URL` | PostgreSQL URL of the vault's own database (Aurora in the PCI subnets); empty keeps records in process memory |
 | `VAULT_DATABASE_CA` | Path of a PEM CA bundle; when set, database connections use TLS and trust only it |
 | `VAULT_DATABASE_POOL` | Connections in the pool, default 8 |

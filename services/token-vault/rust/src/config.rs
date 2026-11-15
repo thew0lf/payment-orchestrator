@@ -7,8 +7,8 @@
 //! | `VAULT_KEK` | Comma list of `version:base64key` (32-byte keys). Last is current. Required without `VAULT_KMS_KEY_ID`; with it, opens records wrapped before the move to KMS |
 //! | `VAULT_FINGERPRINT_KEY` | Base64 key for card fingerprints |
 //! | `VAULT_TOKENIZE_CALLERS`, `VAULT_FORWARD_CALLERS`, `VAULT_DETOKENIZE_CALLERS`, `VAULT_MANAGE_CALLERS`, `VAULT_DESCRIBE_CALLERS` | Comma lists of caller ids (service account names) |
-//! | `VAULT_CALLER_SOURCE` | `mesh` (default): the caller is the service account in the mesh client certificate; `header`: `x-caller-id`, for a laptop without the mesh |
-//! | `VAULT_TRUST_DOMAIN`, `VAULT_CALLER_NAMESPACE` | The SPIFFE trust domain and namespace callers must be in, default `cluster.local` and `payorch` |
+//! | `VAULT_CALLER_SOURCE` | `mesh` (default): the caller is the service account in the mesh client certificate; `header`: `x-caller-id`, for a laptop without the mesh, refused with `VAULT_KMS_KEY_ID` or `VAULT_DATABASE_URL` |
+//! | `VAULT_TRUST_DOMAIN`, `VAULT_CALLER_NAMESPACE`, `VAULT_SERVICE_ACCOUNT` | The SPIFFE trust domain and namespace of callers and of the vault, and the vault's own service account; default `cluster.local`, `payorch`, `token-vault` |
 //! | `VAULT_DATABASE_URL` | PostgreSQL URL of the vault's own database; empty keeps records in memory (laptops and tests) |
 //! | `VAULT_DATABASE_CA` | Path of a PEM CA bundle; when set, database connections use TLS and trust only it |
 //! | `VAULT_DATABASE_POOL` | Connections in the pool, default 8 |
@@ -157,6 +157,7 @@ impl Config {
             .ok()
             .filter(|s| !s.trim().is_empty());
         let kek = parse_kek(&env("VAULT_KEK").unwrap_or_default())?;
+        let has_kms = kms_key_id.is_some();
         if kek.is_empty() && kms_key_id.is_none() {
             return Err("VAULT_KEK or VAULT_KMS_KEY_ID is required".into());
         }
@@ -193,7 +194,15 @@ impl Config {
                             .ok()
                             .filter(|s| !s.is_empty())
                             .unwrap_or_else(|| "payorch".into()),
+                        own: env("VAULT_SERVICE_ACCOUNT")
+                            .ok()
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or_else(|| "token-vault".into()),
                     },
+                    // A laptop only: refused next to a real key store or database.
+                    "header" if has_kms || env("VAULT_DATABASE_URL").is_ok_and(|s| !s.is_empty()) => {
+                        return Err("VAULT_CALLER_SOURCE=header is refused with VAULT_KMS_KEY_ID or VAULT_DATABASE_URL".into())
+                    }
                     "header" => CallerSource::Header,
                     other => {
                         return Err(format!(

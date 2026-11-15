@@ -4,6 +4,7 @@ controls: [authentication, change_management, encryption_at_rest, configuration_
 ports:
   - { name: http, port: 8080 }
 probe: { kind: http, port: 8080, path: /actuator/health/liveness, readyPath: /actuator/health/readiness }
+metrics: { port: 8080, path: /actuator/prometheus }
 env:
   SERVER_PORT: "8080"
   ROUTER_TARGET: router:50062

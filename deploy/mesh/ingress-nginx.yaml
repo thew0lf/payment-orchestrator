@@ -1,5 +1,9 @@
 # Values for the ingress-nginx chart so the controller calls services over mTLS as the
 # ingress-nginx service account, which the services' AuthorizationPolicies name.
+# The service account name is fixed, whatever the release is called.
+serviceAccount:
+  create: true
+  name: ingress-nginx
 controller:
   podLabels:
     sidecar.istio.io/inject: "true"
@@ -7,5 +11,7 @@ controller:
     # Traffic from the load balancer reaches nginx directly; only nginx's calls go through the sidecar.
     traffic.sidecar.istio.io/includeInboundPorts: ""
   config:
-    # nginx sends requests to the Service address, which the sidecar routes over mTLS.
+    # nginx sends requests to the Service address. Each Ingress also sets
+    # nginx.ingress.kubernetes.io/upstream-vhost: <service>.payorch.svc.cluster.local, so the
+    # sidecar matches the request to the service's route and sends it over mTLS.
     service-upstream: "true"

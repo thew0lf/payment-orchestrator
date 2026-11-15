@@ -35,6 +35,13 @@ jobs:
           ~/go/bin/kubeconform -strict -summary -kubernetes-version 1.34.0 -ignore-missing-schemas rendered/
       - name: Checkov (Kubernetes)
         run: checkov -d rendered --config-file deploy/helm/.checkov.yaml --quiet --compact
+      - uses: imjasonh/setup-crane@feee3b6bb0d4c68370f256a4502498c9227e5c6b # v0.7
+      - name: the upstream sidecar image still has the pinned digest
+        run: |
+          got="$(crane digest "docker.io/istio/proxyv2:$(cat deploy/mesh/ISTIO_VERSION)")"
+          want="$(cat deploy/mesh/ISTIO_PROXY_DIGEST)"
+          echo "istio/proxyv2:$(cat deploy/mesh/ISTIO_VERSION) is $got"
+          test "$got" = "$want"
       - uses: kyverno/action-install-cli@fcee92fca5c883169ef9927acf543e0b5fc58289 # v0.2.0
         with: { release: v1.15.2 }
       - name: admission policy refuses images from elsewhere or by tag
@@ -189,9 +196,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version="$(cat deploy/mesh/ISTIO_VERSION)"
+          digest="$(cat deploy/mesh/ISTIO_PROXY_DIGEST)"
           echo "$GH_TOKEN" | crane auth login ghcr.io -u "${{ github.actor }}" --password-stdin
-          crane copy "docker.io/istio/proxyv2:$version" "$IMAGE:$version"
-          echo "digest=$(crane digest "$IMAGE:$version")" >> "$GITHUB_OUTPUT"
+          # By the pinned digest, never the tag; the copy keeps the multi-arch index and its digest.
+          crane copy "docker.io/istio/proxyv2@$digest" "$IMAGE:$version"
+          test "$(crane digest "$IMAGE:$version")" = "$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:

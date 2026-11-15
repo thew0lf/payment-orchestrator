@@ -3,6 +3,7 @@ zone: connected
 ports:
   - { name: grpc, port: 50062, appProtocol: grpc }
 probe: { kind: grpc, port: 50062, readinessService: payorch.router.v1.RouterService }
+metrics: { port: 50062, path: /metrics }
 env:
   PORT: "50062"
   ROUTING_CONFIG: /etc/payorch/routing.yaml

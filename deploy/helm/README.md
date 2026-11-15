@@ -21,8 +21,11 @@ The chart's defaults are the strict ones and a values file loosens only what it 
   mesh accepts only mTLS between workloads, and the chart renders an AuthorizationPolicy from
   `ingressFrom`: each peer is admitted by the service account in its certificate
   (`<trustDomain>/ns/<namespace>/sa/<serviceAccount or app>`) and only on the service's ports.
-  NetworkPolicy then admits monitoring only on the sidecar's merged metrics port 15020 and lets
-  the sidecar reach istiod on 15012.
+  NetworkPolicy then admits monitoring only on the sidecar's merged metrics port 15020, which
+  serves the app's metrics named by `metrics` alongside the sidecar's, and lets the sidecar reach
+  istiod on 15012. A `zone: cde` workload with `mesh.enabled: false` does not render, and
+  `deploy/policy/mesh.yaml` refuses pods in `payorch` without the sidecar or with inbound ports
+  excluded from it.
 - Labels `ctrl.payorch.io/<control>` tie each workload to `infra/terraform/controls/matrix.yaml`,
   the same control ids the Terraform tags use.
 - PodDisruptionBudget, CPU autoscaling, zone spread and a preStop delay for clean rollouts.
@@ -54,7 +57,12 @@ helm upgrade --install istiod istiod -n istio-system --repo https://istio-releas
 kubectl apply -f deploy/mesh/policy.yaml
 ```
 
-The digest is the one the deploy workflow's `mesh-proxy` job writes to its summary after it copies
-`istio/proxyv2` into `ghcr.io/thew0lf/payorch-istio-proxyv2`, signs it and attaches its SBOM.
+`ISTIO_PROXY_DIGEST` pins the upstream `istio/proxyv2` image; CI fails if the version's tag no
+longer resolves to it. On main the deploy workflow's `mesh-proxy` job copies that digest into
+`ghcr.io/thew0lf/payorch-istio-proxyv2`, signs it, attaches its SBOM and writes the reference to
+its summary, which is the `global.proxy.image` value above.
+
 `deploy/mesh/ingress-nginx.yaml` puts the ingress controller in the mesh as the `ingress-nginx`
-service account that the public services' policies name.
+service account that the public services' policies name. Each Ingress to a service in the mesh
+sets `nginx.ingress.kubernetes.io/upstream-vhost: <service>.payorch.svc.cluster.local`, so the
+controller's sidecar routes the request to that service over mTLS.

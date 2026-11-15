@@ -7,6 +7,9 @@ global:
     # admits it. Left empty, injection uses docker.io and admission refuses the pod.
     image: ""
 pilot:
+  # Every pod start needs istiod for its certificate; the chart adds a PodDisruptionBudget.
+  replicaCount: 2
+  autoscaleMin: 2
   # The CNI plugin sets up traffic redirection, so pods need no NET_ADMIN init container.
   cni:
     enabled: true
