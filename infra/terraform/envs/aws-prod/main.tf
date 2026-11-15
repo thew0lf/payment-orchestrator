@@ -140,6 +140,7 @@ module "eks" {
   vpc_id          = module.network.vpc_id
   app_subnet_ids  = module.network.subnet_ids["app"]
   pci_subnet_ids  = module.network.subnet_ids["pci"]
+  pci_cidrs       = module.network.pci_cidrs
   admin_role_arns = var.admin_role_arns
   ctrl            = local.ctrl
   kms_key_arns    = module.kms.key_arns

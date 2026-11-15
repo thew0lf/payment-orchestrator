@@ -248,9 +248,9 @@ output "vault_role_arn" {
 
 # The vault's own Aurora PostgreSQL in the PCI subnets, encrypted under the PCI zone key. Rows hold
 # ciphertext, wrapped data keys and non-sensitive card facts. Only the PCI subnets reach it.
-data "aws_subnet" "pci" {
-  for_each = toset(var.pci_subnet_ids)
-  id       = each.value
+variable "pci_cidrs" {
+  type        = list(string)
+  description = "CIDRs of the PCI subnets (aws-network output pci_cidrs)."
 }
 
 variable "vault_db_log_retention_days" {
@@ -273,7 +273,7 @@ resource "aws_security_group" "vault_db" {
     from_port   = 5432
     to_port     = 5432
     protocol    = "tcp"
-    cidr_blocks = [for s in data.aws_subnet.pci : s.cidr_block]
+    cidr_blocks = var.pci_cidrs
   }
   tags = merge(var.tags, var.ctrl.network_segmentation)
 }

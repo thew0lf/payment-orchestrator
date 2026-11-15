@@ -8,5 +8,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,targe
 
 FROM gcr.io/distroless/cc-debian12:nonroot
 COPY --from=build /token-vault /token-vault
+# The Amazon RDS CA bundle, so the vault verifies its Aurora over TLS (VAULT_DATABASE_CA).
+ADD --chmod=444 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/vault/rds-ca.pem
 USER 65532:65532
 ENTRYPOINT ["/token-vault"]
