@@ -140,7 +140,6 @@ module "eks" {
   vpc_id          = module.network.vpc_id
   app_subnet_ids  = module.network.subnet_ids["app"]
   pci_subnet_ids  = module.network.subnet_ids["pci"]
-  pci_cidrs       = module.network.pci_cidrs
   admin_role_arns = var.admin_role_arns
   ctrl            = local.ctrl
   kms_key_arns    = module.kms.key_arns
@@ -200,6 +199,7 @@ module "pci_zone" {
   vpc_id          = module.network.vpc_id
   app_cidrs       = module.network.app_cidrs
   pci_subnet_ids  = module.network.subnet_ids["pci"]
+  pci_cidrs       = module.network.pci_cidrs
   processor_ids   = var.processor_ids
   enable_cloudhsm = var.enable_cloudhsm
   cluster_name    = module.eks.cluster_name
