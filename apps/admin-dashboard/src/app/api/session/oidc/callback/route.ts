@@ -26,7 +26,8 @@ export async function GET(req: NextRequest) {
   } catch (e) {
     if (!(e instanceof SignInError)) throw e;
     record({ actor: "anonymous", action: "session.sign_in", status: 403, source: sourceOf(req.headers) });
-    const res = NextResponse.redirect(new URL(`/login?error=${encodeURIComponent(e.message)}`, req.url), 303);
+    console.warn(JSON.stringify({ event: "session.sign_in_refused", code: e.code, reason: e.message }));
+    const res = NextResponse.redirect(new URL(`/login?error=${e.code}`, req.url), 303);
     res.cookies.delete({ name: PENDING, path: "/api/session/oidc" });
     return res;
   }

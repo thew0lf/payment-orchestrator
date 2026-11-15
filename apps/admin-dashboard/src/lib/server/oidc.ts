@@ -60,18 +60,22 @@ const b64url = (b: Buffer) => b.toString("base64url");
 
 type Pending = { state: string; nonce: string; verifier: string; exp: number };
 
+// A MAC of its own, so a pending cookie can never pass as a session cookie or the reverse.
+const macOf = (body: string) => sign(`oidc-pending.${body}`);
+
 function seal(p: Pending): string {
   const body = b64url(Buffer.from(JSON.stringify(p)));
-  return `${body}.${sign(body)}`;
+  return `${body}.${macOf(body)}`;
 }
 
 function open(cookie: string | undefined, now: number): Pending | null {
   const [body, mac] = (cookie ?? "").split(".");
   if (!body || !mac) return null;
-  const a = Buffer.from(sign(body));
+  const a = Buffer.from(macOf(body));
   const b = Buffer.from(mac);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   const p = JSON.parse(Buffer.from(body, "base64url").toString()) as Pending;
+  if (typeof p.state !== "string" || typeof p.nonce !== "string" || typeof p.verifier !== "string") return null;
   return p.exp * 1000 > now ? p : null;
 }
 
@@ -93,7 +97,17 @@ export async function start(c: OidcConfig, now = Date.now()): Promise<{ url: str
   return { url: url.toString(), pending: seal(p) };
 }
 
-export class SignInError extends Error {}
+/** Why a sign-in failed, as a fixed code the login page maps to a fixed message. */
+export type FailureCode = "expired" | "provider" | "state" | "token" | "claims";
+
+export class SignInError extends Error {
+  constructor(
+    message: string,
+    readonly code: FailureCode,
+  ) {
+    super(message);
+  }
+}
 
 type Jwk = JsonWebKey & { kid?: string; alg?: string };
 const ALGS: Record<string, { hash: string; dsaEncoding?: "ieee-p1363" }> = {
@@ -103,46 +117,48 @@ const ALGS: Record<string, { hash: string; dsaEncoding?: "ieee-p1363" }> = {
 
 async function verifyIdToken(c: OidcConfig, d: Discovery, token: string, nonce: string, now: number): Promise<Record<string, unknown>> {
   const [h, p, s] = token.split(".");
-  if (!h || !p || !s) throw new SignInError("malformed ID token");
+  if (!h || !p || !s) throw new SignInError("malformed ID token", "token");
   const header = JSON.parse(Buffer.from(h, "base64url").toString()) as { alg: string; kid?: string };
   const alg = ALGS[header.alg];
-  if (!alg) throw new SignInError(`ID token algorithm ${header.alg} is not accepted`);
+  if (!alg) throw new SignInError(`ID token algorithm ${header.alg} is not accepted`, "token");
   const jwks = (await (await fetch(d.jwks_uri)).json()) as { keys: Jwk[] };
   const jwk = jwks.keys.find((k) => k.kid === header.kid) ?? (jwks.keys.length === 1 ? jwks.keys[0] : undefined);
-  if (!jwk) throw new SignInError("no signing key for the ID token");
+  if (!jwk) throw new SignInError("no signing key for the ID token", "token");
   const key = createPublicKey({ key: jwk, format: "jwk" });
-  if (!verify(alg.hash, Buffer.from(`${h}.${p}`), { key, dsaEncoding: alg.dsaEncoding }, Buffer.from(s, "base64url"))) throw new SignInError("ID token signature is invalid");
+  if (!verify(alg.hash, Buffer.from(`${h}.${p}`), { key, dsaEncoding: alg.dsaEncoding }, Buffer.from(s, "base64url"))) throw new SignInError("ID token signature is invalid", "token");
   const claims = JSON.parse(Buffer.from(p, "base64url").toString()) as Record<string, unknown>;
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   const sec = Math.floor(now / 1000);
-  if (String(claims.iss).replace(/\/$/, "") !== c.issuer) throw new SignInError("ID token issuer does not match");
-  if (!aud.includes(c.clientId)) throw new SignInError("ID token audience does not match");
-  if (typeof claims.exp !== "number" || claims.exp + 60 < sec) throw new SignInError("ID token has expired");
-  if (claims.nonce !== nonce) throw new SignInError("ID token nonce does not match");
+  if (String(claims.iss).replace(/\/$/, "") !== c.issuer) throw new SignInError("ID token issuer does not match", "token");
+  if (!aud.includes(c.clientId)) throw new SignInError("ID token audience does not match", "token");
+  if (typeof claims.exp !== "number" || claims.exp + 60 < sec) throw new SignInError("ID token has expired", "token");
+  if (claims.nonce !== nonce) throw new SignInError("ID token nonce does not match", "token");
   return claims;
 }
 
 /** Completes the sign-in: checks state, redeems the code with the PKCE verifier, verifies the ID token. */
 export async function finish(c: OidcConfig, params: URLSearchParams, pendingCookie: string | undefined, now = Date.now()): Promise<Omit<Session, "exp">> {
   const pending = open(pendingCookie, now);
-  if (!pending) throw new SignInError("the sign-in expired; start again");
-  if (params.get("error")) throw new SignInError(`the identity provider refused: ${params.get("error")}`);
+  if (!pending) throw new SignInError("the sign-in expired; start again", "expired");
+  if (params.get("error")) throw new SignInError(`the identity provider refused: ${params.get("error")}`, "provider");
   const state = params.get("state") ?? "";
-  if (state.length !== pending.state.length || !timingSafeEqual(Buffer.from(state), Buffer.from(pending.state))) throw new SignInError("state does not match");
+  if (state.length !== pending.state.length || !timingSafeEqual(Buffer.from(state), Buffer.from(pending.state))) throw new SignInError("state does not match", "state");
   const code = params.get("code");
-  if (!code) throw new SignInError("no authorization code");
+  if (!code) throw new SignInError("no authorization code", "provider");
   const d = await discover(c, now);
   const body = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: c.redirectUri, client_id: c.clientId, code_verifier: pending.verifier });
   if (c.clientSecret) body.set("client_secret", c.clientSecret);
   const res = await fetch(d.token_endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body });
-  if (!res.ok) throw new SignInError(`token exchange failed: ${res.status}`);
+  if (!res.ok) throw new SignInError(`token exchange failed: ${res.status}`, "token");
   const tokens = (await res.json()) as { id_token?: string };
-  if (!tokens.id_token) throw new SignInError("no ID token");
+  if (!tokens.id_token) throw new SignInError("no ID token", "token");
   const claims = await verifyIdToken(c, d, tokens.id_token, pending.nonce, now);
-  const role = String(claims[c.roleClaim] ?? "");
-  const tenantId = String(claims[c.tenantClaim] ?? "");
-  if (!ROLES.has(role)) throw new SignInError(`no console role in claim ${c.roleClaim}`);
-  if (!tenantId) throw new SignInError(`no tenant in claim ${c.tenantClaim}`);
-  const name = String(claims.name ?? claims.email ?? claims.sub);
-  return { sub: String(claims.sub), name, role: role as Role, tenantId };
+  const text = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : undefined);
+  const sub = text(claims.sub);
+  const role = text(claims[c.roleClaim]);
+  const tenantId = text(claims[c.tenantClaim]);
+  if (!sub) throw new SignInError("no subject in the ID token", "claims");
+  if (!role || !ROLES.has(role)) throw new SignInError(`no console role in claim ${c.roleClaim}`, "claims");
+  if (!tenantId) throw new SignInError(`no tenant in claim ${c.tenantClaim}`, "claims");
+  return { sub, name: text(claims.name) ?? text(claims.email) ?? sub, role: role as Role, tenantId };
 }

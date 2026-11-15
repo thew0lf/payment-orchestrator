@@ -62,6 +62,7 @@ export function decode(cookie: string | undefined, now = Date.now()): Session | 
   if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
   try {
     const s = JSON.parse(Buffer.from(body, "base64url").toString()) as Session;
+    if (typeof s.sub !== "string" || typeof s.tenantId !== "string" || !Object.hasOwn(PERMISSIONS, s.role)) return null;
     return s.exp * 1000 > now ? s : null;
   } catch {
     return null;
@@ -84,7 +85,6 @@ export const personaLoginAllowed = () => demoAllowed() && !oidcConfigured();
  * The core's bearer token for a session: a two-minute ES256 JWT signed by this BFF, naming the
  * operator, tenant and role. The core verifies it against the BFF's public key and decides the
  * permissions from its own role table. Minted per call and never stored in the cookie (ADR 4).
- * With single sign-on the core verifies the identity provider's tokens the same way.
  */
 export function bearerFor(session: Session, now = Date.now()): string | undefined {
   const key = process.env.CONSOLE_TOKEN_KEY;

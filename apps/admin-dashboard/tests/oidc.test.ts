@@ -81,6 +81,9 @@ describe("single sign-on", () => {
       (n: string) => good(n, { payorch_role: "admin" }),
       (n: string) => good(n, { payorch_tenant: undefined }),
       (n: string) => good(n, { iss: "https://evil.example" }),
+      (n: string) => good(n, { payorch_tenant: ["t1", "t2"] }),
+      (n: string) => good(n, { payorch_role: ["ops"] }),
+      (n: string) => good(n, { sub: undefined }),
     ]) {
       issue = bad;
       await expect(signIn()).rejects.toThrow(SignInError);
@@ -95,5 +98,14 @@ describe("single sign-on", () => {
     const back = new URLSearchParams({ code: "c", state: new URL(url).searchParams.get("state")! });
     await expect(finish(c, back, pending.replace(/.$/, "x"))).rejects.toThrow(SignInError);
     await expect(finish(c, back, pending, Date.now() + 11 * 60_000)).rejects.toThrow(SignInError);
+  });
+
+  it("keeps the pending cookie and the session cookie apart", async () => {
+    const { decode, encode, PERSONAS } = await import("@/lib/server/session");
+    const c = config()!;
+    const { url, pending } = await start(c);
+    expect(decode(pending)).toBeNull();
+    const back = new URLSearchParams({ code: "c", state: new URL(url).searchParams.get("state")! });
+    await expect(finish(c, back, encode(PERSONAS.ops!))).rejects.toThrow(SignInError);
   });
 });

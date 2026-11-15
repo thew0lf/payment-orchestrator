@@ -20,8 +20,9 @@ development tend to leak into production habits.
 - Staff and tenant administrators use MFA (TOTP or WebAuthn) with lockout and a cooldown that does
   not reveal whether an account exists.
 - Server-sent events authenticate with a short, single-purpose ticket, never a token in the query.
-- Single sign-on through OIDC will replace the demo personas (backlog F4). Until then personas exist
-  only in development or when `DEMO=true` is set, and production refuses them otherwise.
+- Single sign-on through OIDC (`OIDC_ISSUER`) refuses persona sign-in whenever an issuer is set.
+  Personas exist only in development or when `DEMO=true` is set, and production refuses them
+  otherwise.
 
 ## Consequences
 

@@ -180,8 +180,9 @@ development tend to leak into production habits.</p>
 <li>Staff and tenant administrators use MFA (TOTP or WebAuthn) with lockout and a cooldown that does
   not reveal whether an account exists.</li>
 <li>Server-sent events authenticate with a short, single-purpose ticket, never a token in the query.</li>
-<li>Single sign-on through OIDC will replace the demo personas (backlog F4). Until then personas exist
-  only in development or when <code>DEMO=true</code> is set, and production refuses them otherwise.</li>
+<li>Single sign-on through OIDC (<code>OIDC_ISSUER</code>) refuses persona sign-in whenever an issuer is set.
+  Personas exist only in development or when <code>DEMO=true</code> is set, and production refuses them
+  otherwise.</li>
 </ul>
 <h3>Consequences</h3>
 <p>The BFF is a security boundary and is tested as one (<code>apps/admin-dashboard/tests/bff.test.ts</code>): a

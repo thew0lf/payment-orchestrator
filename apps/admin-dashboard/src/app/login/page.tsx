@@ -3,6 +3,15 @@ import { oidcConfigured, PERSONAS, personaLoginAllowed } from "@/lib/server/sess
 
 export const dynamic = "force-dynamic";
 
+// Fixed messages only: the error code comes from the URL, so nothing from it is shown as text.
+const FAILURES: Record<string, string> = {
+  expired: "The sign-in took too long. Start again.",
+  provider: "The identity provider did not complete the sign-in.",
+  state: "The sign-in could not be matched to this browser. Start again.",
+  token: "The identity provider's answer could not be verified.",
+  claims: "Your account has no console role or tenant. Ask an administrator.",
+};
+
 const DESCRIPTIONS: Record<string, string> = {
   ops: "Payments, refunds, voids, webhooks",
   finance: "Payouts, settlement, reports",
@@ -24,7 +33,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
             <p className="text-xs text-muted">Sign in to the operator console</p>
           </div>
         </div>
-        {error ? <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">Sign-in failed: {error}</p> : null}
+        {error && FAILURES[error] ? <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{FAILURES[error]}</p> : null}
         {sso ? (
           <a href="/api/session/oidc" className="block w-full rounded-md bg-navy px-3 py-2 text-center text-sm font-medium text-white hover:opacity-90">
             Sign in with single sign-on
