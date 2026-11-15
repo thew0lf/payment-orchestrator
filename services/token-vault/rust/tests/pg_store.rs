@@ -96,8 +96,9 @@ async fn records_round_trip_and_stay_per_tenant() {
         nonce: [3; 12],
         ciphertext: vec![7],
     };
-    assert!(store.rewrap(&moved, "v1").await.unwrap());
-    assert!(!store.rewrap(&moved, "v1").await.unwrap());
+    let before = store.get(&t1, "vt_1").await.unwrap();
+    assert!(store.rewrap(&moved, &before).await.unwrap());
+    assert!(!store.rewrap(&moved, &before).await.unwrap());
     assert_eq!(
         store.get(&t1, "vt_1").await.unwrap().wrapped_key.ciphertext,
         vec![7]

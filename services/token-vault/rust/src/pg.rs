@@ -136,14 +136,25 @@ impl PgStore {
         Ok(rows.iter().map(|r| (r.get(0), r.get(1))).collect())
     }
 
-    /// Replaces a record's wrapped key only if it is still under `from`, so a concurrent update wins.
-    pub async fn rewrap(&self, r: &CardRecord, from: &str) -> Result<bool, VaultError> {
+    /// Replaces a record's wrapped key only if the row still holds exactly the wrapped key it was
+    /// read with (`old`), so any concurrent change wins and the job leaves that record alone.
+    pub async fn rewrap(&self, r: &CardRecord, old: &CardRecord) -> Result<bool, VaultError> {
         let n = self
             .client()
             .await?
             .execute(
-                "update vault_cards set key_nonce = $1, wrapped_key = $2, key_version = $3 where tenant_id = $4 and token = $5 and key_version = $6",
-                &[&r.wrapped_key.nonce.as_slice(), &r.wrapped_key.ciphertext, &r.key_version, &r.tenant_id, &r.token, &from],
+                "update vault_cards set key_nonce = $1, wrapped_key = $2, key_version = $3
+                 where tenant_id = $4 and token = $5 and key_version = $6 and key_nonce = $7 and wrapped_key = $8",
+                &[
+                    &r.wrapped_key.nonce.as_slice(),
+                    &r.wrapped_key.ciphertext,
+                    &r.key_version,
+                    &r.tenant_id,
+                    &r.token,
+                    &old.key_version,
+                    &old.wrapped_key.nonce.as_slice(),
+                    &old.wrapped_key.ciphertext,
+                ],
             )
             .await
             .map_err(storage)?;

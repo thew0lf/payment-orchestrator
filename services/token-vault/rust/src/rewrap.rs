@@ -2,10 +2,10 @@
 //! each version. Run as `token-vault rewrap`.
 //!
 //! Only the wrapped data key changes; card ciphertext is never touched. Each record is updated only
-//! if it is still under the version it was read with, so the job can run beside live traffic and
-//! be stopped and started again at any point: the next run picks up the records still under an
-//! old version. A version with no records left is reported as retired, and its key can then be
-//! removed from `VAULT_KEK`. Moving records from environment keys to KMS is the same run with
+//! if the row still holds exactly the wrapped key the job read, so a card re-sealed or changed
+//! meanwhile is left alone, and the job can be stopped and started again at any point: a later run
+//! picks up the records still under an old version. A `VAULT_KEK` version, other than the current
+//! one, with no records left when the run ends is reported as retired. Moving records from environment keys to KMS is the same run with
 //! `VAULT_KMS_KEY_ID` set, since the KMS key is then the current version.
 
 use serde::Serialize;
@@ -18,13 +18,13 @@ use crate::pg::PgStore;
 pub struct Report {
     pub current: String,
     pub rewrapped: u64,
-    /// Records another writer changed while the job held them; picked up by the next run.
+    /// Records another writer changed while the job held them; picked up by a later run.
     pub skipped: u64,
     /// Records that could not be opened (their version's key is not configured).
     pub failed: u64,
     /// Records per version after the run.
     pub versions: Vec<(String, i64)>,
-    /// Old versions with no records left.
+    /// `VAULT_KEK` versions, other than the current one, with no records left when the run ended.
     pub retired: Vec<String>,
 }
 
@@ -79,7 +79,7 @@ pub async fn run(
                 .wrap(&current, &data_key, record.token.as_bytes())
                 .await?;
             moved.key_version = current.clone();
-            if store.rewrap(&moved, &record.key_version).await? {
+            if store.rewrap(&moved, record).await? {
                 report.rewrapped += 1;
             } else {
                 report.skipped += 1;
