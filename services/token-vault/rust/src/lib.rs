@@ -12,6 +12,7 @@ pub mod error;
 pub mod forward;
 pub mod kms;
 pub mod pg;
+pub mod rewrap;
 pub mod service;
 pub mod store;
 

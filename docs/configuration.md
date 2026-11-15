@@ -52,6 +52,7 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `VAULT_DATABASE_URL` | PostgreSQL URL of the vault's own database (Aurora in the PCI subnets); empty keeps records in process memory |
 | `VAULT_DATABASE_CA` | Path of a PEM CA bundle; when set, database connections use TLS and trust only it |
 | `VAULT_DATABASE_POOL` | Connections in the pool, default 8 |
+| `VAULT_REWRAP_BATCH` | Records per batch for `token-vault rewrap`, default 500 |
 | `VAULT_BIN_TABLE` | Path of a CSV of `prefix,country,funding` rows; the longest matching prefix gives a card's issuing country and funding. Empty: those facts are empty |
 | `VAULT_FORWARD_HOSTS` | `processor=host1\|host2;processor2=host` allow list for Forward |
 

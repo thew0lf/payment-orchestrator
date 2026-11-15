@@ -6,6 +6,7 @@ use token_vault::forward::ReqwestSender;
 use token_vault::kms::{AwsKms, KmsKeyProvider};
 use token_vault::pb::vault::token_vault_service_server::TokenVaultServiceServer;
 use token_vault::pg::PgStore;
+use token_vault::rewrap;
 use token_vault::service::Vault;
 use token_vault::store::{CardStore, MemoryStore};
 use zeroize::Zeroizing;
@@ -20,6 +21,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
     let cfg = Config::from_env()?;
     let addr = cfg.addr.parse()?;
+    let local_versions: Vec<String> = cfg.kek.iter().map(|(v, _)| v.clone()).collect();
     let local = (!cfg.kek.is_empty()).then(|| LocalKeyProvider::new(cfg.kek));
     let keys: Arc<dyn KeyProvider> = match (cfg.kms_key_id, local) {
         (Some(id), local) => Arc::new(KmsKeyProvider::new(
@@ -31,14 +33,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         (None, None) => unreachable!("config requires a key"),
     };
     // PostgreSQL when configured; otherwise records live in this process only (laptops and tests).
-    let store: Arc<dyn CardStore> = match &cfg.database_url {
+    let pg = match &cfg.database_url {
         Some(url) => {
             let ca = match &cfg.database_ca {
                 Some(path) => Some(std::fs::read(path)?),
                 None => None,
             };
-            Arc::new(PgStore::connect(url, cfg.database_pool, ca.as_deref()).await?)
+            Some(Arc::new(
+                PgStore::connect(url, cfg.database_pool, ca.as_deref()).await?,
+            ))
         }
+        None => None,
+    };
+    // `token-vault rewrap`: move every data key to the current KEK version, then exit.
+    if std::env::args().nth(1).as_deref() == Some("rewrap") {
+        let pg = pg.ok_or("rewrap needs VAULT_DATABASE_URL")?;
+        let batch = std::env::var("VAULT_REWRAP_BATCH")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(500);
+        let report = rewrap::run(&pg, keys.as_ref(), batch, None, &local_versions).await?;
+        println!("{}", serde_json::to_string(&report)?);
+        if report.failed > 0 {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    let store: Arc<dyn CardStore> = match pg {
+        Some(pg) => pg,
         None => Arc::new(MemoryStore::default()),
     };
     let vault = Vault {

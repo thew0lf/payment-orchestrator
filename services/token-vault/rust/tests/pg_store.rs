@@ -6,6 +6,9 @@ use token_vault::error::VaultError;
 use token_vault::pg::PgStore;
 use token_vault::store::{CardRecord, CardStore};
 
+/// The tests share one table; the re-wrap test works on every row, so they take turns.
+static TABLE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn record(tenant: &str, token: &str, customer: &str, fp: &str, version: &str) -> CardRecord {
     CardRecord {
         token: token.into(),
@@ -37,6 +40,7 @@ async fn records_round_trip_and_stay_per_tenant() {
         eprintln!("VAULT_TEST_DATABASE_URL not set; skipped");
         return;
     };
+    let _turn = TABLE.lock().await;
     let store = PgStore::connect(&url, 2, None).await.unwrap();
     let run = format!("{}", std::process::id());
     let (t1, t2) = (format!("ten_a_{run}"), format!("ten_b_{run}"));
@@ -112,4 +116,67 @@ fn tls_trusts_only_the_given_bundle() {
     let pem = include_bytes!("test-ca.pem");
     assert!(token_vault::pg::tls_config(pem).is_ok());
     assert!(token_vault::pg::tls_config(b"not a certificate").is_err());
+}
+
+#[tokio::test]
+async fn rewrap_moves_every_record_to_the_current_version_and_resumes() {
+    use token_vault::crypto::{new_data_key, seal, KeyProvider, LocalKeyProvider};
+    let Ok(url) = std::env::var("VAULT_TEST_DATABASE_URL") else {
+        eprintln!("VAULT_TEST_DATABASE_URL not set; skipped");
+        return;
+    };
+    let _turn = TABLE.lock().await;
+    let store = PgStore::connect(&url, 2, None).await.unwrap();
+    // A clean table: the job works on every record in it.
+    for (t, k) in store
+        .not_under("", None, 10_000)
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| (r.tenant_id.clone(), r.token.clone()))
+    {
+        store.delete(&t, &k).await.unwrap();
+    }
+    let old = LocalKeyProvider::new(vec![("v1".into(), [1; 32])]);
+    let tenant = format!("ten_rw_{}", std::process::id());
+    let mut keys = Vec::new();
+    for i in 0..5 {
+        let token = format!("vt_{i}");
+        let dk = new_data_key();
+        let mut r = record(&tenant, &token, "cus_1", &format!("fp_{i}"), "v1");
+        r.sealed_card = seal(&dk, b"4111111111111111|12|2030", token.as_bytes()).unwrap();
+        r.wrapped_key = old.wrap("v1", &dk, token.as_bytes()).await.unwrap();
+        store.put(r).await.unwrap();
+        keys.push((token, dk));
+    }
+    let both = LocalKeyProvider::new(vec![("v1".into(), [1; 32]), ("v2".into(), [2; 32])]);
+    let versions = vec!["v1".to_string(), "v2".to_string()];
+
+    // Stopped after one batch of two, then run again to the end.
+    let first = token_vault::rewrap::run(&store, &both, 2, Some(1), &versions)
+        .await
+        .unwrap();
+    assert_eq!(first.rewrapped, 2);
+    assert!(first.retired.is_empty());
+    let rest = token_vault::rewrap::run(&store, &both, 2, None, &versions)
+        .await
+        .unwrap();
+    assert_eq!((rest.rewrapped, rest.failed), (3, 0));
+    assert_eq!(rest.versions, vec![("v2".to_string(), 5)]);
+    assert_eq!(rest.retired, vec!["v1".to_string()]);
+
+    // Each data key still opens, now under v2 only.
+    let v2_only = LocalKeyProvider::new(vec![("v2".into(), [2; 32])]);
+    for (token, dk) in &keys {
+        let r = store.get(&tenant, token).await.unwrap();
+        assert_eq!(r.key_version, "v2");
+        assert_eq!(
+            *v2_only
+                .unwrap("v2", &r.wrapped_key, token.as_bytes())
+                .await
+                .unwrap(),
+            **dk
+        );
+        store.delete(&tenant, token).await.unwrap();
+    }
 }
