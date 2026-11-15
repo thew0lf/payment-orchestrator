@@ -7,7 +7,10 @@ number and a boolean is not a number.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
+
+FIELD = re.compile(r"^[a-z][a-z0-9_]*$")
 
 OPS = {"equals", "not_equals", "is_any_of", "is_none_of", "starts_with", "is_over", "is_under", "is_at_least", "is_at_most", "between", "is_true"}
 LIST_OPS = {"is_any_of", "is_none_of", "starts_with"}
@@ -31,6 +34,8 @@ def validate(node: dict[str, Any], depth: int = 0) -> None:
     if node.get("op") in ("all", "any"):
         if depth > 1:
             raise ValueError("nesting is limited to one level")
+        if set(node) - {"op", "children"}:
+            raise ValueError("a group has only op and children")
         children = node.get("children")
         if not isinstance(children, list) or not children:
             raise ValueError("a group needs at least one condition")
@@ -39,6 +44,10 @@ def validate(node: dict[str, Any], depth: int = 0) -> None:
         return
     if depth == 0:
         raise ValueError("a filter is a group, not a single condition")
+    if set(node) - {"field", "op", "value", "values"}:
+        raise ValueError(f"unknown property in {node}")
+    if not isinstance(node.get("field"), str) or not FIELD.match(node["field"]):
+        raise ValueError(f"field {node.get('field')!r} must be lower case letters, digits and underscores")
     op = node.get("op")
     if op not in OPS or not isinstance(node.get("field"), str):
         raise ValueError(f"bad condition {node}")

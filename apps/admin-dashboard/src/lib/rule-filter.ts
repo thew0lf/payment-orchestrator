@@ -24,11 +24,15 @@ export function validate(node: unknown, depth = 0): asserts node is Node {
   const n = node as Record<string, unknown>;
   if (n.op === "all" || n.op === "any") {
     if (depth > 1) throw new Error("nesting is limited to one level");
+    if (Object.keys(n).some((k) => k !== "op" && k !== "children")) throw new Error("a group has only op and children");
     if (!Array.isArray(n.children) || n.children.length === 0) throw new Error("a group needs at least one condition");
     for (const c of n.children) validate(c, depth + 1);
     return;
   }
   if (depth === 0) throw new Error("a filter is a group, not a single condition");
+  const extra = Object.keys(n).filter((k) => !["field", "op", "value", "values"].includes(k));
+  if (extra.length) throw new Error(`unknown property ${extra[0]}`);
+  if (typeof n.field === "string" && !/^[a-z][a-z0-9_]*$/.test(n.field)) throw new Error(`field ${n.field} must be lower case letters, digits and underscores`);
   if (!OPS.includes(n.op as (typeof OPS)[number]) || typeof n.field !== "string" || !n.field) throw new Error(`bad condition ${JSON.stringify(n)}`);
   const op = n.op as string;
   if (LIST.has(op) && (!Array.isArray(n.values) || n.values.length === 0)) throw new Error(`${op} needs values`);

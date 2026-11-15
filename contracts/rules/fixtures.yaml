@@ -81,3 +81,7 @@ invalid:
     filter: { op: all, children: [ { field: a, op: is_over, value: "5" } ] }
   - name: a condition at the top
     filter: { field: a, op: is_true }
+  - name: a field name outside lower case, digits and underscores
+    filter: { op: all, children: [ { field: Card Brand, op: equals, value: amex } ] }
+  - name: an unknown property on a condition
+    filter: { op: all, children: [ { field: a, op: equals, value: 1, unit: usd } ] }

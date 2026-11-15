@@ -61,7 +61,7 @@ test("every page renders for ops", async ({ page }) => {
   }
 });
 
-test("risk builds a rule, previews and simulates it, and cannot approve its own promotion", async ({ page }) => {
+test("risk builds a rule, previews and simulates it, and is not offered its own promotion to approve", async ({ page }) => {
   await signIn(page, "risk");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Rules" }).click();
   await expect(page.getByRole("heading", { name: "Rules" })).toBeVisible();
@@ -77,15 +77,19 @@ test("risk builds a rule, previews and simulates it, and cannot approve its own 
   const card = page.locator("section").filter({ has: page.getByRole("heading", { name: "Large amex" }) });
   await card.getByRole("button", { name: "Request promotion" }).click();
   await expect(page.getByRole("status").first()).toContainText("Promotion of Large amex to shadow requested");
-  await card.getByRole("button", { name: "Approve promotion" }).click();
-  await expect(page.getByRole("status").first()).toContainText("cannot approve");
+  await expect(card.getByText("waiting for a second person")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Approve promotion" })).toHaveCount(0);
+  // The seeded shadow rule can be put forward too.
+  const shadow = page.locator("section").filter({ has: page.getByRole("heading", { name: "Card testing on a BIN" }) });
+  await shadow.getByRole("button", { name: "Request promotion" }).click();
+  await expect(page.getByRole("status").first()).toContainText("Promotion of Card testing on a BIN to live requested");
 });
 
-test("ops rotates a merchant account credential and reads alert groups", async ({ page }) => {
+test("ops rotates a merchant account credential to a new reference and reads alert groups", async ({ page }) => {
   await signIn(page, "ops");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Integrations" }).click();
-  const rotate = page.getByRole("button", { name: /^Rotate credential for/ }).first();
-  await rotate.click();
+  await page.getByLabel(/^New credential reference for/).first().fill("secret://payorch/proc_atlas/v2");
+  await page.getByRole("button", { name: /^Rotate credential for/ }).first().click();
   await expect(page.getByRole("status").first()).toContainText("rotated");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Alerts" }).click();
   await expect(page.getByText("Payments operations")).toBeVisible();

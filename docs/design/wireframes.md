@@ -47,7 +47,7 @@ finance user sees payouts; risk sees routing history. The core enforces the same
 | Payouts | built | Rails, speeds, settlement status, remittance, banking calendar cutoffs | |
 | Webhooks | built | Endpoints with health and secret rotation window, deliveries with attempts | |
 | Rules | built | Routing, risk and alert rules with lifecycle and shadow results; builder with the condition tree, preview sentence and a simulator over pasted facts | Create a draft, request promotion (`rules:write`); approve promotion (`rules:promote`, refused for the person who requested it) |
-| Integrations | built | One card per processor: its merchant accounts with circuit, approval rate and credential rotation dates, and the routing rules that use them | Rotate credential (`merchant_accounts:write`) |
+| Integrations | built | One card per processor: its merchant accounts with circuit, approval rate and credential rotation dates | Rotate credential to a new secrets reference (`merchant_accounts:write`) |
 | Alerts | built | Alert groups with channels and severities, and recent `rule.fired` events with mode and effects | |
 | Disputes | designed | Evidence package, deadlines, outcome | Submit evidence (`disputes:manage`) |
 
@@ -81,7 +81,7 @@ Design rules:
 - `unknown` payments carry a banner: the reconciler owns them and nothing re-charges them.
 - Card data never appears: brand, last four and fingerprint at most.
 
-## Rules builder
+## Rules builder (designed)
 
 ```
 When  [all v] of

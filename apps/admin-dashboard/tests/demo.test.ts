@@ -100,8 +100,9 @@ describe("demo backend", () => {
   it("rotates a credential once per requestId", () => {
     const a = store().accounts[0]!;
     const r = rid();
-    const one = post(`merchantAccounts/${a.id}:rotateCredential`, r);
-    const again = post(`merchantAccounts/${a.id}:rotateCredential`, r);
+    expect(post(`merchantAccounts/${a.id}:rotateCredential`, rid()).status).toBe(422);
+    const one = post(`merchantAccounts/${a.id}:rotateCredential`, r, { credentialRef: "secret://x/v2" });
+    const again = post(`merchantAccounts/${a.id}:rotateCredential`, r, { credentialRef: "secret://x/v2" });
     expect(one.status).toBe(200);
     expect(again.headers?.["idempotency-replayed"]).toBe("true");
   });

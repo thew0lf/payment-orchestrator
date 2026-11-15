@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 
 import { PageHeader } from "@/components/page-header";
+import { QueryState } from "@/components/query-state";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -19,9 +20,11 @@ const EFFECTS: Record<Rule["kind"], string[]> = {
   alert: ["alg_ops", "alg_risk"],
 };
 
-/** "500" becomes 500, "true" becomes true, anything else stays text; lists are comma separated. */
+/** "500" becomes 500 and "true" becomes true; text in quotes ("411111") stays text; lists are comma separated. */
 function parseValue(text: string): unknown {
   const t = text.trim();
+  const quoted = /^"(.*)"$/.exec(t);
+  if (quoted) return quoted[1];
   if (t === "true" || t === "false") return t === "true";
   return t !== "" && !Number.isNaN(Number(t)) ? Number(t) : t;
 }
@@ -90,7 +93,7 @@ function Builder({ onSaved }: { onSaved: () => void }) {
             <select aria-label={`Operator ${i + 1}`} value={r.op} onChange={(e) => set(i, { op: e.target.value })} className="rounded border border-line px-2 py-1">
               {OPS.map((o) => <option key={o} value={o}>{label(o)}</option>)}
             </select>
-            {r.op !== "is_true" ? <input aria-label={`Value ${i + 1}`} value={r.value} onChange={(e) => set(i, { value: e.target.value })} className="min-w-40 flex-1 rounded border border-line px-2 py-1" /> : null}
+            {r.op !== "is_true" ? <input aria-label={`Value ${i + 1}`} placeholder={'500, true, or "text"'} value={r.value} onChange={(e) => set(i, { value: e.target.value })} className="min-w-40 flex-1 rounded border border-line px-2 py-1" /> : null}
             <Button size="sm" variant="ghost" aria-label={`Remove condition ${i + 1}`} onClick={() => setRows(rows.filter((_, j) => j !== i))} disabled={rows.length === 1}>Remove</Button>
           </div>
         ))}
@@ -112,7 +115,7 @@ function Builder({ onSaved }: { onSaved: () => void }) {
   );
 }
 
-export function Rules({ permissions }: { permissions: string[] }) {
+export function Rules({ permissions, sub }: { permissions: string[]; sub: string }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["rules"], queryFn: () => api<Page<"rules", Rule>>("rules") });
   const [message, setMessage] = useState<string | null>(null);
@@ -132,6 +135,7 @@ export function Rules({ permissions }: { permissions: string[] }) {
       {message ? <p role="status" className="mb-3 rounded-md bg-wash px-3 py-2 text-sm">{message}</p> : null}
       <div className="grid gap-4 xl:grid-cols-[1fr_28rem]">
         <div className="space-y-3">
+          <QueryState q={q} empty="No rules yet." count={q.data?.rules?.length ?? 0} />
           {(q.data?.rules ?? []).map((r) => (
             <Card key={r.id}>
               <CardHeader title={r.name} sub={<span className="font-mono text-xs">{r.id} · {r.kind} · v{r.version}</span>} action={<Badge tone={STAGE[r.lifecycle]}>{r.lifecycle}</Badge>} />
@@ -145,7 +149,7 @@ export function Rules({ permissions }: { permissions: string[] }) {
                   {canWrite && r.lifecycle !== "live" && r.lifecycle !== "archived" && !(r.promotion && !r.promotion.approvedBy) ? (
                     <Button size="sm" variant="outline" onClick={() => act.mutate({ id: r.id, verb: "requestPromotion" })}>Request promotion</Button>
                   ) : null}
-                  {canPromote && r.promotion && !r.promotion.approvedBy ? (
+                  {canPromote && r.promotion && !r.promotion.approvedBy && r.promotion.requestedBy !== sub ? (
                     <Button size="sm" onClick={() => act.mutate({ id: r.id, verb: "approvePromotion" })}>Approve promotion</Button>
                   ) : null}
                 </div>

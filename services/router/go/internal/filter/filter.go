@@ -8,6 +8,7 @@ package filter
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -19,7 +20,10 @@ type Node struct {
 	Values   []any  `yaml:"values,omitempty" json:"values,omitempty"`
 	Children []Node `yaml:"children,omitempty" json:"children,omitempty"`
 	hasValue bool
+	unknown  string // the first property the schema does not allow, if any
 }
+
+var fieldName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
 // UnmarshalYAML records whether value was present, so `value: false` is kept apart from no value.
 func (n *Node) UnmarshalYAML(unmarshal func(any) error) error {
@@ -34,6 +38,12 @@ func (n *Node) UnmarshalYAML(unmarshal func(any) error) error {
 	}
 	*n = Node(p)
 	_, n.hasValue = raw["value"]
+	allowed := map[string]bool{"op": true, "field": true, "value": true, "values": true, "children": true}
+	for k := range raw {
+		if !allowed[k] && (n.unknown == "" || k < n.unknown) {
+			n.unknown = k
+		}
+	}
 	return nil
 }
 
@@ -45,7 +55,13 @@ var ops = map[string]bool{"equals": true, "not_equals": true, "is_any_of": true,
 func (n Node) Validate() error { return n.validate(0) }
 
 func (n Node) validate(depth int) error {
+	if n.unknown != "" {
+		return fmt.Errorf("unknown property %q", n.unknown)
+	}
 	if n.Op == "all" || n.Op == "any" {
+		if n.Field != "" || n.hasValue || n.Values != nil {
+			return errors.New("a group has only op and children")
+		}
 		if depth > 1 {
 			return errors.New("nesting is limited to one level")
 		}
@@ -62,7 +78,7 @@ func (n Node) validate(depth int) error {
 	if depth == 0 {
 		return errors.New("a filter is a group, not a single condition")
 	}
-	if !ops[n.Op] || n.Field == "" {
+	if !ops[n.Op] || !fieldName.MatchString(n.Field) {
 		return fmt.Errorf("bad condition %q on %q", n.Op, n.Field)
 	}
 	switch n.Op {

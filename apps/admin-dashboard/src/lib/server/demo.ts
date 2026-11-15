@@ -246,10 +246,10 @@ function buildRules(): Rule[] {
     rule("rul_blocklist", "risk", "Blocklisted email", { op: "all", children: [{ field: "email_blocklisted", op: "is_true" }] }, "decline", "live", 1, 0, 0),
     rule("rul_velocity", "risk", "Card velocity", { op: "all", children: [{ field: "velocity_card_1h", op: "is_over", value: 5 }] }, "decline", "live", 1, 0, 0),
     rule("rul_crossborder", "risk", "Large cross-border first charge", { op: "all", children: [{ field: "attempt_kind", op: "is_any_of", values: ["initial", "trial"] }, { field: "amount_usd", op: "is_over", value: 500 }, { field: "country_mismatch", op: "is_true" }] }, "step_up", "live", 2, 0, 0),
-    rule("rul_card_testing", "risk", "Card testing on a BIN", { op: "all", children: [{ field: "velocity_bin_1m", op: "is_over", value: 10 }, { field: "amount_usd", op: "is_under", value: 5 }] }, "step_up", "shadow", 1, 213, 9),
+    rule("rul_cardtesting", "risk", "Card testing on a BIN", { op: "all", children: [{ field: "velocity_bin_1m", op: "is_over", value: 10 }, { field: "amount_usd", op: "is_under", value: 5 }] }, "step_up", "shadow", 1, 213, 9),
     rule("rul_rebill", "routing", "Rebill continuity", { op: "all", children: [{ field: "attempt_kind", op: "equals", value: "rebill" }] }, "rebill-pool", "live", 1, 0, 0),
     rule("rul_international", "routing", "Non-US customers", { op: "all", children: [{ field: "customer_country", op: "is_any_of", values: ["GB", "IE", "FR", "DE", "NL", "ES", "IT"] }] }, "international", "live", 1, 0, 0),
-    rule("rul_dispute_alert", "alert", "Dispute ratio early warning", { op: "all", children: [{ field: "dispute_ratio", op: "is_at_least", value: 0.0065 }] }, "alg_risk", "live", 1, 0, 0),
+    rule("rul_disputealert", "alert", "Dispute ratio early warning", { op: "all", children: [{ field: "dispute_ratio", op: "is_at_least", value: 0.0065 }] }, "alg_risk", "live", 1, 0, 0),
   ];
 }
 
@@ -257,16 +257,16 @@ function buildAlerts(): { groups: AlertGroup[]; events: Event[] } {
   const at = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
   const groups: AlertGroup[] = [
     { id: "alg_ops", name: "Payments operations", channels: [{ kind: "email", target: "payments-ops@example.com", severityMin: "warning" }, { kind: "pager", target: "pd:payments", severityMin: "critical" }], dependentRuleIds: [], createdAt: at(900), etag: '"v1"' },
-    { id: "alg_risk", name: "Risk team", channels: [{ kind: "chat_webhook", target: "secret://chat/risk", severityMin: "info" }], dependentRuleIds: ["rul_dispute_alert"], createdAt: at(900), etag: '"v1"' },
+    { id: "alg_risk", name: "Risk team", channels: [{ kind: "chat_webhook", target: "secret://chat/risk", severityMin: "info" }], dependentRuleIds: ["rul_disputealert"], createdAt: at(900), etag: '"v1"' },
   ];
   const fired = (i: number, rule: string, version: number, mode: string, subjectType: string, subjectId: string, h: number): Event => ({
     id: `evt_fire_${i}`, type: "rule.fired", schemaVersion: 1, aggregateType: "rule", aggregateId: rule, occurredAt: at(h),
     data: { rule_id: rule, rule_version: version, mode, scope_type: "tenant", scope_id: "ten_demo", subject_type: subjectType, subject_id: subjectId, effects: mode === "live" ? ["alert"] : [] } as unknown as Event["data"],
   });
   const events = [
-    fired(1, "rul_dispute_alert", 1, "live", "merchant_account", "ma_atlas_1", 2),
-    fired(2, "rul_card_testing", 1, "shadow", "bin", "411111", 3),
-    fired(3, "rul_card_testing", 1, "shadow", "bin", "520000", 7),
+    fired(1, "rul_disputealert", 1, "live", "merchant_account", "ma_atlas_1", 2),
+    fired(2, "rul_cardtesting", 1, "shadow", "bin", "411111", 3),
+    fired(3, "rul_cardtesting", 1, "shadow", "bin", "520000", 7),
     fired(4, "rul_velocity", 1, "live", "card", "fp_7d1c", 11),
   ];
   return { groups, events };
@@ -470,7 +470,7 @@ export function handle(method: string, path: string, q: URLSearchParams, body: R
       if (prior.fingerprint !== fingerprint) return problem(422, "request-id-reused", "Request id reused with a different request");
       return { status: prior.status, body: prior.resource(), headers: { "idempotency-replayed": "true" } };
     }
-    const res = colName === "rules" ? mutateRule(s, itemId ?? "", verb, body ?? {}, principal) : rotateCredential(s, itemId ?? "", verb, principal);
+    const res = colName === "rules" ? mutateRule(s, itemId ?? "", verb, body ?? {}, principal) : rotateCredential(s, itemId ?? "", verb, body ?? {}, principal);
     if (res.status < 300) {
       const out = res.body;
       s.receipts.set(key, { fingerprint, status: res.status, resource: () => out });
@@ -515,9 +515,10 @@ function mutateRule(s: Store, id: string, verb: string | undefined, body: Record
   return problem(404, "not-found", "Not found");
 }
 
-function rotateCredential(s: Store, id: string, verb: string | undefined, principal: string): DemoResponse {
+function rotateCredential(s: Store, id: string, verb: string | undefined, body: Record<string, unknown>, principal: string): DemoResponse {
   const a = s.accounts.find((x) => x.id === id);
   if (!a || verb !== "rotateCredential") return problem(404, "not-found", "Not found");
+  if (typeof body.credentialRef !== "string" || !body.credentialRef.trim()) return problem(422, "invalid-request", "credentialRef is required", { errors: [{ field: "credentialRef", code: "required", message: "a secrets reference" }] });
   a.credential = { rotatedAt: new Date().toISOString(), rotatedBy: principal };
   return { status: 200, body: a };
 }

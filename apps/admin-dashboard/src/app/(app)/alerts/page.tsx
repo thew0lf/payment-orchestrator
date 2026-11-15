@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { PageHeader } from "@/components/page-header";
+import { QueryState } from "@/components/query-state";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader } from "@/components/ui/card";
 import { api } from "@/lib/client/api";
@@ -11,13 +12,14 @@ import type { AlertGroup, Event, Page } from "@/lib/client/types";
 
 type Fired = { rule_id: string; rule_version: number; mode: string; subject_type: string; subject_id: string; effects: string[] };
 
-/** Alert groups with their channels, and the rule fires that reached them (rule.fired events). */
+/** Alert groups with their channels, and recent rule.fired events. */
 export default function Alerts() {
   const groups = useQuery({ queryKey: ["alertGroups"], queryFn: () => api<Page<"alertGroups", AlertGroup>>("alertGroups") });
   const fires = useQuery({ queryKey: ["events", "rule.fired"], queryFn: () => api<Page<"events", Event>>("events", { query: { filter: 'type eq "rule.fired"' } }) });
   return (
     <>
-      <PageHeader title="Alerts" sub="Alert groups and the rule fires behind them. Shadow fires are recorded and notify no one." />
+      <PageHeader title="Alerts" sub="Alert groups with their channels, and recent rule.fired events. Shadow fires are recorded and notify no one." />
+      <QueryState q={groups} empty="No alert groups." count={groups.data?.alertGroups?.length ?? 0} />
       <div className="grid gap-4 xl:grid-cols-2">
         {(groups.data?.alertGroups ?? []).map((g) => (
           <Card key={g.id}>
@@ -32,6 +34,7 @@ export default function Alerts() {
       </div>
       <Card className="mt-4">
         <CardHeader title="Recent rule fires" sub="From rule.fired events" />
+        <div className="px-4"><QueryState q={fires} empty="No rule fires." count={fires.data?.events?.length ?? 0} /></div>
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-muted"><tr><th className="px-4 py-2">When</th><th>Rule</th><th>Mode</th><th>Subject</th><th>Effects</th></tr></thead>
           <tbody>
@@ -43,7 +46,7 @@ export default function Alerts() {
                   <td className="font-mono text-xs">{d.rule_id} v{d.rule_version}</td>
                   <td><Badge tone={d.mode === "live" ? "ok" : "warn"}>{d.mode}</Badge></td>
                   <td className="text-xs">{label(d.subject_type)} <span className="font-mono">{d.subject_id}</span></td>
-                  <td className="text-xs">{d.effects.length ? d.effects.join(", ") : "none (shadow)"}</td>
+                  <td className="text-xs">{(d.effects ?? []).length ? d.effects.join(", ") : d.mode === "shadow" ? "none (shadow)" : "none"}</td>
                 </tr>
               );
             })}
