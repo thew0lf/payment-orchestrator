@@ -32,17 +32,29 @@ function Subject({ c }: { c: Case }) {
 
 function Decide({ c, onDone }: { c: Case; onDone: (m: string) => void }) {
   const [note, setNote] = useState("");
-  // One requestId per case decision, reused if the click is retried.
-  const requestId = useRef(newRequestId());
+  // A requestId belongs to one request (this decision with this note). It is reused only to retry
+  // that same request after a network error or a 5xx; any answer the core gave keeps its receipt, so
+  // a new decision, a new note or a retry after a 4xx gets a new id.
+  const pending = useRef<{ key: string; id: string } | null>(null);
   const qc = useQueryClient();
   const decide = useMutation({
-    mutationFn: (decision: string) => api<Case>(`cases/${c.id}:decide`, { method: "POST", query: { requestId: requestId.current }, ifMatch: c.etag, body: { decision, note: note.trim() || undefined } }),
+    mutationFn: (decision: string) => {
+      const body = { decision, note: note.trim() || undefined };
+      const key = JSON.stringify(body);
+      if (pending.current?.key !== key) pending.current = { key, id: newRequestId() };
+      return api<Case>(`cases/${c.id}:decide`, { method: "POST", query: { requestId: pending.current.id }, ifMatch: c.etag, body });
+    },
     onSuccess: (r) => {
+      pending.current = null;
       onDone(`${r.id} closed: ${label(r.decision ?? "")}${r.label ? `, labeled ${r.label}` : ""}`);
       void qc.invalidateQueries({ queryKey: ["cases"] });
       void qc.invalidateQueries({ queryKey: ["payments"] });
     },
-    onError: (e) => onDone((e as ApiError).problem?.title ?? e.message),
+    onError: (e) => {
+      if (e instanceof ApiError && e.status < 500) pending.current = null;
+      onDone((e as ApiError).problem?.title ?? e.message);
+      void qc.invalidateQueries({ queryKey: ["cases"] });
+    },
   });
   return (
     <div className="space-y-2">

@@ -18,6 +18,7 @@ import json
 import pathlib
 import sys
 import time
+import uuid
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -250,10 +251,19 @@ class Detectors:
 
 
 def run(lines: Iterable[str], detectors: Detectors) -> Iterator[dict[str, Any]]:
+    """rule.fired events in the outbox envelope, for payorch.rule.v1. The event id is derived from
+    the source event and the rule, so a replayed source event yields the same id."""
     for line in lines:
         if line.strip():
-            for f in detectors.handle(json.loads(line)):
-                yield {"eventType": "rule.fired", "body": f.body(), "evidence": f.evidence}
+            env = json.loads(line)
+            tenant = (env.get("tenant") or {}).get("tenantId", "")
+            for f in detectors.handle(env):
+                yield {
+                    "eventId": str(uuid.uuid5(uuid.NAMESPACE_URL, f"rule.fired/{env.get('eventId', '')}/{f.rule_id}/{f.subject_id}")),
+                    "eventType": "rule.fired", "schemaVersion": 1, "tenant": {"tenantId": tenant},
+                    "aggregateType": "rule", "aggregateId": f.rule_id, "occurredAt": env.get("occurredAt"),
+                    "producer": "risk-detectors", "body": f.body(), "evidence": f.evidence,
+                }
 
 
 def main() -> None:

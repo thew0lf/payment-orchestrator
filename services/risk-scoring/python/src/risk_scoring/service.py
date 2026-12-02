@@ -64,6 +64,13 @@ class RiskService(risk_pb2_grpc.RiskScoringServiceServicer):
         self.settings = settings
         self.velocity = velocity or Velocity()
         self._labels_lock = threading.Lock()
+        # Idempotency keys of labels already recorded, from the labels file when there is one.
+        self._label_keys: set[str] = set()
+        if settings.labels_path and settings.labels_path.exists():
+            for line in settings.labels_path.read_text().splitlines():
+                key = json.loads(line).get("idempotency_key") if line.strip() else None
+                if key:
+                    self._label_keys.add(key)
 
     def Score(self, request, context):  # noqa: N802 (gRPC naming)
         started = time.perf_counter()
@@ -102,12 +109,20 @@ class RiskService(risk_pb2_grpc.RiskScoringServiceServicer):
         return response
 
     def ReportLabel(self, request, context):  # noqa: N802
+        # A label sent again under the same idempotency key is recorded once.
+        key = request.context.idempotency_key
+        with self._labels_lock:
+            if key and key in self._label_keys:
+                return risk_pb2.ReportLabelResponse()
+            if key:
+                self._label_keys.add(key)
         record = {
             "payment_id": request.payment_id,
             "tenant_id": request.context.tenant.tenant_id,
             "label": risk_pb2.ReportLabelRequest.Label.Name(request.label),
             "source": request.source,
             "occurred_at": request.occurred_at.ToJsonString() if request.HasField("occurred_at") else None,
+            "idempotency_key": key or None,
         }
         if self.settings.labels_path:
             with self._labels_lock, self.settings.labels_path.open("a") as fh:

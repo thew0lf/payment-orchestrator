@@ -65,7 +65,7 @@ class CaseStore(private val db: JdbcClient, private val json: JsonMapper) {
     fun openAlert(tenant: String, eventId: String, ruleId: String, subjectType: String, subjectId: String): Boolean =
         db.sql(
             "insert into cases (id, tenant_id, kind, subject_type, subject_id, rule_id, source_event_id) values (?,?,'alert',?,?,?,?) " +
-                "on conflict (source_event_id) where kind = 'alert' do nothing",
+                "on conflict (tenant_id, source_event_id) where kind = 'alert' do nothing",
         ).params(listOf<Any?>(newId("case"), tenant, subjectType, subjectId, ruleId, eventId)).update() == 1
 
     fun get(tenant: String, id: String): CaseRow? =
@@ -93,8 +93,39 @@ class CaseStore(private val db: JdbcClient, private val json: JsonMapper) {
         db.sql("update cases set label_reported_at = now(), version = version + 1 where id = ?").param(id).update()
     }
 
+    /**
+     * Takes the right to report a case's label for five minutes. Only one replica or request holds it
+     * at a time, so a label is sent once unless the holder fails.
+     */
+    fun claimLabel(id: String): Boolean =
+        db.sql(
+            "update cases set label_claimed_at = now() where id = ? and label is not null and label_reported_at is null " +
+                "and (label_claimed_at is null or label_claimed_at < now() - interval '5 minutes')",
+        ).param(id).update() == 1
+
+    fun releaseClaim(id: String) {
+        db.sql("update cases set label_claimed_at = null where id = ?").param(id).update()
+    }
+
     fun pendingLabels(limit: Int): List<CaseRow> =
-        db.sql("select * from cases where label is not null and label_reported_at is null and subject_type = 'payment' order by decided_at limit ?").param(limit).query { rs, _ -> row(rs) }.list()
+        db.sql(
+            "select * from cases where label is not null and label_reported_at is null and subject_type = 'payment' " +
+                "and (label_claimed_at is null or label_claimed_at < now() - interval '5 minutes') order by decided_at limit ?",
+        ).param(limit).query { rs, _ -> row(rs) }.list()
+
+    /** Review cases decided at least a minute ago whose payment is still held for review. */
+    fun undelivered(limit: Int): List<CaseRow> =
+        db.sql(
+            "select c.* from cases c join payments p on p.tenant_id = c.tenant_id and p.id = c.subject_id " +
+                "where c.kind = 'review' and c.status = 'closed' and p.state = 'risk_review' and c.decided_at < now() - interval '1 minute' order by c.decided_at limit ?",
+        ).param(limit).query { rs, _ -> row(rs) }.list()
+
+    /** Payments held for review at least a minute without a review case: (tenant, payment id, risk JSON). */
+    fun caseless(limit: Int): List<Triple<String, String, String?>> =
+        db.sql(
+            "select p.tenant_id, p.id, p.risk::text as risk from payments p where p.state = 'risk_review' and p.updated_at < now() - interval '1 minute' " +
+                "and not exists (select 1 from cases c where c.kind = 'review' and c.tenant_id = p.tenant_id and c.subject_id = p.id) order by p.updated_at limit ?",
+        ).param(limit).query { rs, _ -> Triple(rs.getString("tenant_id"), rs.getString("id"), rs.getString("risk")) }.list()
 }
 
 /**
@@ -111,6 +142,7 @@ class Cases(
     private val down: Downstream,
     private val tx: TransactionTemplate,
     private val json: JsonMapper,
+    private val workflows: org.springframework.beans.factory.ObjectProvider<PaymentWorkflows>,
 ) {
     private val log = LoggerFactory.getLogger(Cases::class.java)
 
@@ -123,8 +155,15 @@ class Cases(
 
     fun decide(principal: Principal, id: String, ifMatch: String?, input: CaseDecisionInput): ApiResult {
         val c = cases.get(principal.tenantId, id) ?: throw ProblemException(404, "not-found", "Case not found")
+        val held = c.kind == "review" && store.payment(c.tenantId, c.subjectId)?.state == PaymentState.RISK_REVIEW
+        // The same decision again on a closed review case whose payment did not move applies the move.
+        if (c.status == "closed" && c.decision == input.decision && held) {
+            move(c)
+            return ApiResult(200, view(cases.get(principal.tenantId, id)!!))
+        }
         if (ifMatch != null && ifMatch != c.etag) throw ProblemException(412, "precondition-failed", "The case changed since it was read", extra = mapOf("etag" to c.etag))
         if (c.status != "open") throw ProblemException(409, "case-closed", "The case is already closed", extra = mapOf("decision" to c.decision))
+        if (c.kind == "review" && !held) throw ProblemException(409, "payment-not-in-review", "The payment is no longer held for review")
         val allowed = if (c.kind == "review") setOf("approve", "decline") else setOf("confirm_fraud", "dismiss")
         if (input.decision !in allowed) {
             throw ProblemException(400, "invalid-argument", "A ${c.kind} case takes ${allowed.joinToString(" or ")}", extra = mapOf("errors" to listOf(mapOf("field" to "decision"))))
@@ -141,17 +180,46 @@ class Cases(
                 "case_id" to c.id, "kind" to c.kind, "subject_type" to c.subjectType, "subject_id" to c.subjectId, "decision" to input.decision, "label" to label, "decided_by" to principal.keyId,
             ).filterValues { it != null })
         }
-        // The payment moves after the decision is recorded, so a failure here leaves a decided case
-        // and a payment still in review that the same decision can be applied to again.
-        if (c.kind == "review") {
-            if (input.decision == "approve") payments.releaseReviewed(principal.tenantId, c.subjectId) else payments.declineReviewed(principal.tenantId, c.subjectId)
-        }
+        // The payment moves after the decision is recorded. If the move fails, the payment stays in
+        // review with a closed case: the same decision sent again applies it, and so does the sweep.
         val closed = cases.get(principal.tenantId, id)!!
+        if (c.kind == "review") move(closed)
         if (closed.label != null) report(closed)
         return ApiResult(200, view(cases.get(principal.tenantId, id)!!))
     }
 
+    /** Applies a closed review case's decision to its payment, through the release workflow when Temporal runs the charges. */
+    private fun move(c: CaseRow) {
+        if (c.decision == "approve") {
+            val wf = workflows.ifAvailable
+            if (wf != null) store.payment(c.tenantId, c.subjectId)?.let { wf.release(it, c.decidedBy ?: "", c.id) }
+            else payments.releaseReviewed(c.tenantId, c.subjectId, c.decidedBy ?: "", c.id)
+        } else {
+            payments.declineReviewed(c.tenantId, c.subjectId)
+        }
+    }
+
+    /**
+     * The reconciler's part: decisions whose payment did not move, payments held for review with no
+     * case, and labels the risk service has not accepted.
+     */
+    fun sweep(limit: Int = 50) {
+        cases.undelivered(limit).forEach { c ->
+            try {
+                move(c)
+            } catch (e: Exception) {
+                log.warn("case {}: moving payment {} failed: {}", c.id, c.subjectId, e.message)
+            }
+        }
+        cases.caseless(limit).forEach { (tenant, paymentId, risk) ->
+            @Suppress("UNCHECKED_CAST")
+            cases.openReview(tenant, paymentId, risk?.let { json.readValue(it, Map::class.java) as Map<String, Any?> })
+        }
+        reportPending(limit)
+    }
+
     private fun report(c: CaseRow) {
+        if (!cases.claimLabel(c.id)) return
         val label = if (c.label == "good") Risk.ReportLabelRequest.Label.LABEL_GOOD else Risk.ReportLabelRequest.Label.LABEL_FRAUD_REPORT
         try {
             down.risk().reportLabel(
@@ -160,12 +228,13 @@ class Cases(
             )
             cases.labelReported(c.id)
         } catch (e: StatusRuntimeException) {
+            cases.releaseClaim(c.id)
             log.warn("label for case {} not reported: {}; the reconciler retries", c.id, e.status.code)
         }
     }
 
     /** Reports labels the risk service has not accepted yet. */
-    fun reportPending(limit: Int = 100): Int {
+    fun reportPending(limit: Int = 50): Int {
         val pending = cases.pendingLabels(limit)
         pending.forEach(::report)
         return pending.size
@@ -186,6 +255,8 @@ class Cases(
         val rule = body["rule_id"] as? String ?: return false
         val subjectType = body["subject_type"] as? String ?: return false
         val subjectId = body["subject_id"] as? String ?: return false
+        // A payment subject must be a payment of the event's tenant.
+        if (subjectType == "payment" && store.payment(tenant, subjectId) == null) return false
         return cases.openAlert(tenant, eventId, rule, subjectType, subjectId)
     }
 }
@@ -206,7 +277,7 @@ class CasesApi(private val cases: Cases, private val store: CaseStore, private v
             val (at, id, f) = runCatching { String(java.util.Base64.getUrlDecoder().decode(it)).split("|", limit = 3) }.getOrNull()?.takeIf { x -> x.size == 3 }
                 ?: throw ProblemException(400, "invalid-page-token", "Invalid page token")
             if (f != (filter ?: "")) throw ProblemException(400, "invalid-page-token", "The page token belongs to another query")
-            Instant.parse(at) to id
+            (runCatching { Instant.parse(at) }.getOrNull() ?: throw ProblemException(400, "invalid-page-token", "Invalid page token")) to id
         }
         val rows = store.list(p.tenantId, terms["status"], terms["kind"], after, size + 1)
         val page = rows.take(size)
@@ -237,12 +308,12 @@ class CasesApi(private val cases: Cases, private val store: CaseStore, private v
     }
 }
 
-/** Reports pending labels on the reconciler's schedule. */
+/** Runs the case sweep on the reconciler's schedule. */
 @Component
 class CaseLabels(private val cases: Cases) {
     @Scheduled(fixedDelayString = "\${payorch.reconcile-every:30s}", initialDelayString = "\${payorch.reconcile-every:30s}")
     fun run() {
-        cases.reportPending()
+        cases.sweep()
     }
 }
 
@@ -267,7 +338,8 @@ class RuleFiredIntake(private val cases: Cases, private val env: Environment, pr
             put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, brokers)
             put(ConsumerConfig.GROUP_ID_CONFIG, env.getProperty("CASES_CONSUMER_GROUP", "payments-core-cases"))
             put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false)
-            put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
+            // A new group starts at the end of the topic, so a first deploy opens no cases for old fires.
+            put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, env.getProperty("CASES_OFFSET_RESET", "latest"))
             put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer::class.java)
             put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer::class.java)
             if (!username.isNullOrBlank()) {
@@ -278,20 +350,38 @@ class RuleFiredIntake(private val cases: Cases, private val env: Environment, pr
                 put("security.protocol", "SSL")
             }
         }
-        KafkaConsumer<String, String>(props).use { consumer ->
-            consumer.subscribe(listOf(env.getProperty("CASES_TOPIC", "payorch.rule.v1")))
+        val consumer = try {
+            KafkaConsumer<String, String>(props)
+        } catch (e: Exception) {
+            log.error("rule.fired intake did not start: {}", e.message)
+            return
+        }
+        consumer.use {
+            it.subscribe(listOf(env.getProperty("CASES_TOPIC", "payorch.rule.v1")))
             while (running) {
                 try {
-                    val records = consumer.poll(Duration.ofSeconds(1))
+                    val records = it.poll(Duration.ofSeconds(1))
                     for (r in records) {
+                        // A record that is not JSON is skipped; any other failure stops the batch below.
                         @Suppress("UNCHECKED_CAST")
                         val envelope = runCatching { json.readValue(r.value(), Map::class.java) as Map<String, Any?> }.getOrNull() ?: continue
                         cases.fromRuleFired(envelope)
                     }
-                    if (!records.isEmpty) consumer.commitSync()
+                    if (!records.isEmpty) it.commitSync()
+                } catch (e: org.apache.kafka.common.errors.WakeupException) {
+                    break
                 } catch (e: Exception) {
-                    log.warn("rule.fired intake: {}", e.message)
-                    Thread.sleep(1000)
+                    log.warn("rule.fired intake: {}; the batch is read again", e.message)
+                    // Back to the last committed offsets, so the failed batch is not skipped.
+                    runCatching {
+                        val committed = it.committed(it.assignment())
+                        it.assignment().forEach { tp -> committed[tp]?.let { o -> it.seek(tp, o.offset()) } ?: it.seekToBeginning(listOf(tp)) }
+                    }
+                    try {
+                        Thread.sleep(1000)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
                 }
             }
         }

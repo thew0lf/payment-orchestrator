@@ -33,6 +33,7 @@ interface PaymentActivities {
     fun attempt(tenantId: String, paymentId: String, plan: Plan, hop: Int): Boolean
     fun state(tenantId: String, paymentId: String): String
     fun expire(tenantId: String, paymentId: String): String
+    fun release(tenantId: String, paymentId: String, by: String, caseId: String): Plan?
 }
 
 class PaymentActivitiesImpl(private val payments: Payments) : PaymentActivities {
@@ -49,6 +50,8 @@ class PaymentActivitiesImpl(private val payments: Payments) : PaymentActivities 
     override fun state(tenantId: String, paymentId: String): String = payments.payment(tenantId, paymentId).state.wire
 
     override fun expire(tenantId: String, paymentId: String): String = payments.expire(payments.payment(tenantId, paymentId)).state.wire
+
+    override fun release(tenantId: String, paymentId: String, by: String, caseId: String): Plan? = payments.planRelease(tenantId, paymentId, by, caseId)
 }
 
 @WorkflowInterface
@@ -65,6 +68,29 @@ private fun activities(): PaymentActivities = Workflow.newActivityStub(
         .setRetryOptions(RetryOptions.newBuilder().setInitialInterval(Duration.ofSeconds(1)).setBackoffCoefficient(2.0).setMaximumInterval(Duration.ofMinutes(1)).build())
         .build(),
 )
+
+/** A payment an analyst released from review: routing, each hop, and the same expiry timer as a charge. */
+@WorkflowInterface
+interface ReleaseWorkflow {
+    @WorkflowMethod
+    fun release(tenantId: String, paymentId: String, by: String, caseId: String, expirySeconds: Long): String
+}
+
+class ReleaseWorkflowImpl : ReleaseWorkflow {
+    override fun release(tenantId: String, paymentId: String, by: String, caseId: String, expirySeconds: Long): String {
+        val acts = activities()
+        val plan = acts.release(tenantId, paymentId, by, caseId)
+        if (plan != null) {
+            for (hop in plan.hops.indices) {
+                if (!acts.attempt(tenantId, paymentId, plan, hop)) break
+            }
+        }
+        val state = acts.state(tenantId, paymentId)
+        if (state != PaymentState.AUTHORIZED.wire) return state
+        Workflow.sleep(Duration.ofSeconds(expirySeconds))
+        return acts.expire(tenantId, paymentId)
+    }
+}
 
 class PaymentWorkflowImpl : PaymentWorkflow {
     override fun charge(tenantId: String, paymentId: String, expirySeconds: Long): String {
@@ -90,6 +116,26 @@ class PaymentWorkflowImpl : PaymentWorkflow {
  */
 class PaymentWorkflows(private val client: WorkflowClient, private val settings: TemporalSettings, private val payments: Payments) {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    /** Starts the release workflow for a payment approved from review and waits like [charge]. */
+    fun release(p: PaymentRow, by: String, caseId: String): PaymentRow {
+        val stub = client.newWorkflowStub(
+            ReleaseWorkflow::class.java,
+            WorkflowOptions.newBuilder().setWorkflowId("payment-${p.id}-release").setTaskQueue(settings.taskQueue).build(),
+        )
+        try {
+            WorkflowStub.fromTyped(stub).start(p.tenantId, p.id, by, caseId, settings.authorizationExpiry.seconds)
+        } catch (e: io.temporal.client.WorkflowExecutionAlreadyStarted) {
+            // Started by an earlier attempt at this decision: wait for it.
+        }
+        val deadline = System.nanoTime() + settings.chargeTimeout.toNanos()
+        while (true) {
+            val now = payments.payment(p.tenantId, p.id)
+            if (now.state != PaymentState.RISK_REVIEW && now.state != PaymentState.AUTHORIZING) return now
+            if (System.nanoTime() > deadline) return now
+            Thread.sleep(100)
+        }
+    }
 
     fun charge(p: PaymentRow): PaymentRow {
         val stub = client.newWorkflowStub(
@@ -125,7 +171,7 @@ data class TemporalSettings(
 object PaymentWorker {
     fun register(factory: WorkerFactory, settings: TemporalSettings, payments: Payments) {
         val worker = factory.newWorker(settings.taskQueue)
-        worker.registerWorkflowImplementationTypes(PaymentWorkflowImpl::class.java)
+        worker.registerWorkflowImplementationTypes(PaymentWorkflowImpl::class.java, ReleaseWorkflowImpl::class.java)
         worker.registerActivitiesImplementations(PaymentActivitiesImpl(payments))
     }
 }

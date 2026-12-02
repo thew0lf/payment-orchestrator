@@ -172,15 +172,27 @@ class Payments(
      * An analyst approved a payment held for review: it goes on to routing and authorization in this
      * process, with the risk assessment it already has. Anything but RISK_REVIEW is left alone.
      */
-    fun releaseReviewed(tenant: String, paymentId: String): PaymentRow? {
+    fun releaseReviewed(tenant: String, paymentId: String, by: String, caseId: String): PaymentRow? {
         val p = store.payment(tenant, paymentId) ?: return null
-        if (p.state != PaymentState.RISK_REVIEW) return p
         val method = store.method(tenant, p.paymentMethodId) ?: return p
-        val plan = route(p, card(method), p.risk) ?: return reload(p)
+        val plan = planRelease(tenant, paymentId, by, caseId) ?: return reload(p)
         for (hop in plan.hops.indices) {
             if (!attempt(reload(p), method, plan, hop)) break
         }
         return reload(p)
+    }
+
+    /**
+     * Routing for a payment an analyst released from review, with the release recorded on its risk
+     * assessment. Null when the payment is not in review or finished here. A payment already
+     * AUTHORIZING with no attempt (a retried release) is routed again.
+     */
+    fun planRelease(tenant: String, paymentId: String, by: String, caseId: String): Plan? {
+        val p = store.payment(tenant, paymentId) ?: return null
+        if (p.state != PaymentState.RISK_REVIEW) return null
+        val method = store.method(tenant, p.paymentMethodId) ?: return null
+        val risk = (p.risk ?: emptyMap()) + ("release" to mapOf("by" to by, "caseId" to caseId, "at" to Instant.now().toString()))
+        return route(p, card(method), risk)
     }
 
     /** An analyst declined a payment held for review. Anything but RISK_REVIEW is left alone. */
@@ -210,6 +222,11 @@ class Payments(
      */
     fun assess(start: PaymentRow, method: MethodRow): Plan? {
         var p = reload(start)
+        // Held for review on an earlier run that stopped before its case was written: write it now.
+        if (p.state == PaymentState.RISK_REVIEW) {
+            cases.openReview(p.tenantId, p.id, p.risk)
+            return null
+        }
         if (p.state != PaymentState.CREATED && !(p.state == PaymentState.AUTHORIZING && store.attempts(p.id).isEmpty())) return null
         val pm = card(method)
 

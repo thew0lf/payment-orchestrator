@@ -109,7 +109,7 @@ def test_kill_switch_runs_rules_only(tmp_path):
 def test_labels_are_recorded_for_training(stub, tmp_path):
     stub.ReportLabel(r.ReportLabelRequest(context=c.RequestContext(tenant=c.TenantRef(tenant_id="ten_1")), payment_id="pay_9", label=r.ReportLabelRequest.LABEL_CHARGEBACK_FRAUD, source="dispute.opened"), timeout=2)
     rows = [json.loads(l) for l in (tmp_path / "labels.jsonl").read_text().splitlines()]
-    assert rows == [{"payment_id": "pay_9", "tenant_id": "ten_1", "label": "LABEL_CHARGEBACK_FRAUD", "source": "dispute.opened", "occurred_at": None}]
+    assert rows == [{"payment_id": "pay_9", "tenant_id": "ten_1", "label": "LABEL_CHARGEBACK_FRAUD", "source": "dispute.opened", "occurred_at": None, "idempotency_key": None}]
 
 
 def test_p99_latency_under_budget(stub):
@@ -167,3 +167,22 @@ def test_redis_outage_degrades_velocity_and_still_scores():
     assert facts["velocity_card_1h"] == 0
     # One failed call opens the breaker; the rest of the request skips Redis.
     assert time.perf_counter() - started < 0.2
+
+
+def test_a_label_sent_twice_under_one_key_is_recorded_once(tmp_path):
+    path = tmp_path / "labels.jsonl"
+    server, stub = start({"RISK_LABELS_PATH": str(path)})
+    try:
+        req = r.ReportLabelRequest(context=c.RequestContext(tenant=c.TenantRef(tenant_id="ten_1"), idempotency_key="label/case_1"), payment_id="pay_1", label=r.ReportLabelRequest.LABEL_GOOD, source="analyst_review")
+        stub.ReportLabel(req, timeout=2)
+        stub.ReportLabel(req, timeout=2)
+    finally:
+        server.stop(0)
+    assert len(path.read_text().splitlines()) == 1
+    # A restarted service remembers keys from the file.
+    server, stub = start({"RISK_LABELS_PATH": str(path)})
+    try:
+        stub.ReportLabel(req, timeout=2)
+    finally:
+        server.stop(0)
+    assert len(path.read_text().splitlines()) == 1

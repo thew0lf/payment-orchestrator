@@ -326,6 +326,42 @@ class PaymentsTest {
     }
 
     @Test
+    fun `a decision whose payment did not move is applied again, by a repeat or by the sweep`() {
+        // As if the move after closing the case had failed: the case is closed, the payment still held.
+        val a = json(charge(2478))["id"] as String
+        val caseA = openCase(a)
+        db.sql("update cases set status = 'closed', decision = 'approve', label = 'good', decided_by = 'k', decided_at = now(), version = version + 1 where id = ?").param(caseA["id"]).update()
+        assertEquals("risk_review", json(call("GET", "/v1/payments/$a"))["state"])
+        assertEquals(200, decide(caseA, "approve", ifMatch = null).response.status)
+        assertEquals("captured", json(call("GET", "/v1/payments/$a"))["state"])
+        assertEquals(409, decide(caseA, "decline", ifMatch = null).response.status)
+
+        val b = json(charge(2578))["id"] as String
+        val caseB = openCase(b)
+        db.sql("update cases set status = 'closed', decision = 'decline', label = 'fraud', decided_by = 'k', decided_at = now() - interval '2 minutes', version = version + 1 where id = ?").param(caseB["id"]).update()
+        // A payment held for review whose case was never written.
+        val c = json(charge(2678))["id"] as String
+        db.sql("delete from cases where subject_id = ?").param(c).update()
+        db.sql("update payments set updated_at = now() - interval '2 minutes' where id = ?").param(c).update()
+        cases.sweep()
+        assertEquals("declined", json(call("GET", "/v1/payments/$b"))["state"])
+        assertEquals("review", openCase(c)["kind"])
+    }
+
+    @Test
+    fun `a review case refuses a decision once its payment left review, and alerts name only the tenant's payments`() {
+        val id = json(charge(2778))["id"] as String
+        val case = openCase(id)
+        db.sql("update payments set state = 'declined', version = version + 1 where id = ?").param(id).update()
+        assertEquals(409, decide(case, "approve").response.status)
+        val other = mapOf(
+            "eventId" to rid(), "eventType" to "rule.fired", "tenant" to mapOf("tenantId" to "OTHER"),
+            "body" to mapOf("rule_id" to "card-testing", "mode" to "live", "subject_type" to "payment", "subject_id" to id),
+        )
+        assertFalse(cases.fromRuleFired(other), "another tenant's event cannot open a case on this tenant's payment")
+    }
+
+    @Test
     fun `cases need the cases permissions`() {
         assertEquals(403, call("GET", "/v1/cases", key = KEY_READ).response.status)
     }

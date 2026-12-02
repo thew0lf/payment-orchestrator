@@ -527,7 +527,11 @@ export function handle(method: string, path: string, q: URLSearchParams, body: R
     const ifMatch = headers.get("if-match");
     if (ifMatch && ifMatch !== (c.etag ?? '"v1"')) return problem(412, "precondition-failed", "The case changed since it was read");
     const res = decideCase(s, c, body ?? {}, principal);
-    if (res.status < 300) s.receipts.set(key, { fingerprint, status: res.status, resource: () => c });
+    // Like the core, a definite answer (success or 4xx) is kept under the requestId.
+    if (res.status < 500) {
+      const answer = res.status < 300 ? null : res.body;
+      s.receipts.set(key, { fingerprint, status: res.status, resource: () => answer ?? c });
+    }
     return res;
   }
 

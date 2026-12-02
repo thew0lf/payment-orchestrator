@@ -110,6 +110,9 @@ describe("demo backend", () => {
     expect(store().payments.find((p) => p.id === review.subjectId)!.state).toBe("declined");
     expect(post(`cases/${review.id}:decide`, id, { decision: "decline", note: "stolen card" }, {}, "usr_risk").headers?.["idempotency-replayed"]).toBe("true");
     expect(post(`cases/${review.id}:decide`, rid(), { decision: "approve" }, {}, "usr_risk").status).toBe(409);
+    const refused = rid();
+    expect(post(`cases/${review.id}:decide`, refused, { decision: "dismiss" }, {}, "usr_risk").status).toBe(409);
+    expect(post(`cases/${review.id}:decide`, refused, { decision: "approve" }, {}, "usr_risk").status).toBe(422);
   });
 
   it("closes an alert about something other than a payment without a label", () => {

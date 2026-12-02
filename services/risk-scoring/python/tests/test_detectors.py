@@ -111,6 +111,9 @@ def test_command_line_reads_jsonl(det):
     lines = [json.dumps(ev("payment.created", i, payment_id=f"p{i}", customer_id="c", amount=money(100), fraud_signals={"fingerprint": f"f{i}", "device": "d"})) for i in range(7)]
     out = list(run(lines, det))
     assert out[0]["eventType"] == "rule.fired" and out[0]["body"]["rule_id"] == "enumeration"
+    # The outbox envelope, so the core's case intake can read it; the id is stable for a replay.
+    assert out[0]["tenant"]["tenantId"] and out[0]["eventId"] and out[0]["aggregateId"] == "enumeration"
+    assert len({o["eventId"] for o in out}) == len(out)
 
 
 def test_account_takeover_new_device_then_contact_change_then_large_charge(det):
