@@ -127,6 +127,7 @@ def _request(path: pathlib.Path, by: str) -> dict[str, Any]:
 
 
 def cancel(path: pathlib.Path, by: str) -> dict[str, Any]:
+    name = _name(by)
     with _locked(path):
         data = load(path)
         if not data["promotion"]:
@@ -134,7 +135,7 @@ def cancel(path: pathlib.Path, by: str) -> dict[str, Any]:
         model = data["promotion"]["model"]
         data["promotion"] = None
         _save(path, data)
-        _log(path, {"action": "cancel", "model": model, "by": _name(by), "at": _now()})
+        _log(path, {"action": "cancel", "model": model, "by": name, "at": _now()})
         return data
 
 

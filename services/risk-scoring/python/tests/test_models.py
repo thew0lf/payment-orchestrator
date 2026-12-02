@@ -113,6 +113,9 @@ def test_a_pending_promotion_can_be_cancelled(models_dir):
     path = models_dir / "registry.yaml"
     registry.set_challenger(path, "risk-test-challenger", "ana")
     registry.request(path, "ana")
+    with pytest.raises(registry.RegistryError):
+        registry.cancel(path, " ")
+    assert registry.load(path)["promotion"] is not None
     assert registry.cancel(path, "ben")["promotion"] is None
     with pytest.raises(registry.RegistryError):
         registry.approve(path, "ben")

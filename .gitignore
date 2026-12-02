@@ -7,3 +7,4 @@ __pycache__/
 *.pyc
 .next/
 deploy/docker/dist/
+services/risk-scoring/python/models/.registry.lock

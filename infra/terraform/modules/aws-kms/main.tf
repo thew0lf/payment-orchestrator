@@ -70,21 +70,41 @@ data "aws_iam_policy_document" "key" {
     }
   }
 
-  # CloudWatch alarms and EventBridge rules publish to the security alerts topic, which this key encrypts.
+  # CloudWatch alarms and EventBridge rules publish to the security alerts topic, which this key
+  # encrypts. CloudWatch supports the source conditions; EventBridge does not in a KMS key policy,
+  # so for it the topic policy's source account condition is the limit.
   dynamic "statement" {
     for_each = each.key == "logs" ? [1] : []
     content {
-      sid       = "AllowAlertPublishers"
+      sid       = "AllowAlarmPublishing"
       actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
       resources = ["*"]
       principals {
         type        = "Service"
-        identifiers = ["cloudwatch.amazonaws.com", "events.amazonaws.com"]
+        identifiers = ["cloudwatch.amazonaws.com"]
       }
       condition {
         test     = "StringEquals"
         variable = "aws:SourceAccount"
         values   = [local.account]
+      }
+      condition {
+        test     = "ArnLike"
+        variable = "aws:SourceArn"
+        values   = ["arn:${data.aws_partition.this.partition}:cloudwatch:${data.aws_region.this.region}:${local.account}:alarm:*"]
+      }
+    }
+  }
+
+  dynamic "statement" {
+    for_each = each.key == "logs" ? [1] : []
+    content {
+      sid       = "AllowRulePublishing"
+      actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
+      resources = ["*"]
+      principals {
+        type        = "Service"
+        identifiers = ["events.amazonaws.com"]
       }
     }
   }
