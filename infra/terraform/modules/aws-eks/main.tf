@@ -91,6 +91,11 @@ resource "aws_iam_role_policy_attachment" "cluster" {
   policy_arn = "arn:${local.partition}:iam::aws:policy/${each.value}"
 }
 
+moved {
+  from = aws_iam_role_policy_attachment.cluster
+  to   = aws_iam_role_policy_attachment.cluster["AmazonEKSClusterPolicy"]
+}
+
 resource "aws_eks_cluster" "this" {
   name     = var.name
   version  = var.kubernetes_version
@@ -148,6 +153,12 @@ locals {
       env = {
         ENABLE_POD_ENI                    = "true"
         POD_SECURITY_GROUP_ENFORCING_MODE = "standard"
+      }
+      # Kubelet's TCP probes reach pods on branch network interfaces.
+      init = {
+        env = {
+          DISABLE_TCP_EARLY_DEMUX = "true"
+        }
       }
     })
   }

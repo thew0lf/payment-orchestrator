@@ -67,5 +67,7 @@ networkPolicy:
   # Egress to the internet leaves through the egress firewall's allow list (aws-pci-zone), never directly.
   egressInternet: false
   egressInternetPorts: [443]
+  # Credentials from the EKS Pod Identity agent (169.254.170.23:80) for the pod's own service account.
+  podIdentity: true
 
 terminationGracePeriodSeconds: 30

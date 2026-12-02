@@ -60,7 +60,10 @@ resource "aws_security_group" "connector" {
   name        = "${var.name}-connector-gateway"
   description = "Connector gateway pods: gRPC from the app tier only"
   vpc_id      = var.vpc_id
-  tags        = merge(var.tags, var.ctrl.network_segmentation, var.ctrl.egress_control)
+  # Empty, so rules once defined inline are revoked; the group's rules are the resources below.
+  ingress = []
+  egress  = []
+  tags    = merge(var.tags, var.ctrl.network_segmentation, var.ctrl.egress_control)
 }
 
 resource "aws_vpc_security_group_ingress_rule" "connector_from_app" {
@@ -340,15 +343,17 @@ resource "aws_db_subnet_group" "vault" {
 }
 
 resource "aws_security_group" "vault_db" {
-  name        = "${var.name}-vault-db"
+  name = "${var.name}-vault-db"
+  # The description is the one the group was created with; changing it replaces the group, which
+  # the database holds. The rule below admits only the vault pods' group.
   description = "Vault PostgreSQL from the PCI subnets only"
   vpc_id      = var.vpc_id
   ingress {
-    description = "PostgreSQL from the PCI subnets"
-    from_port   = 5432
-    to_port     = 5432
-    protocol    = "tcp"
-    cidr_blocks = var.pci_cidrs
+    description     = "PostgreSQL from the vault pods' security group"
+    from_port       = 5432
+    to_port         = 5432
+    protocol        = "tcp"
+    security_groups = [aws_security_group.vault.id]
   }
   tags = merge(var.tags, var.ctrl.network_segmentation)
 }

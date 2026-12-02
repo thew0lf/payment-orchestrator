@@ -21,8 +21,8 @@ The chart's defaults are the strict ones and a values file loosens only what it 
   vault and connector pods get their own network interface with the aws-pci-zone security groups
   (`vault_security_group_id`, `connector_security_group_id`). The VPC CNI runs in standard mode,
   so a pod's traffic must pass both those groups and NetworkPolicy. Only the connector gateway
-  reaches the vault on 50061, only the app tier reaches the connector on 50063, and the vault
-  alone reaches its Aurora.
+  reaches the vault on 50061, only the app tier reaches the connector on 50063, and the vault's
+  Aurora admits only the vault's security group.
 - `mesh.enabled` (default true) labels the pod for Istio sidecar injection (`deploy/mesh`). The
   mesh accepts only mTLS between workloads, and the chart renders an AuthorizationPolicy from
   `ingressFrom`: each peer is admitted by the service account in its certificate

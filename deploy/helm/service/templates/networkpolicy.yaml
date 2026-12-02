@@ -50,6 +50,13 @@ spec:
       ports:
         - { port: 15012, protocol: TCP }
     {{- end }}
+    {{- if .Values.networkPolicy.podIdentity }}
+    # AWS credentials from the EKS Pod Identity agent on the node.
+    - to:
+        - ipBlock: { cidr: 169.254.170.23/32 }
+      ports:
+        - { port: 80, protocol: TCP }
+    {{- end }}
     {{- range .Values.networkPolicy.egressTo }}
     - to:
         - podSelector: { matchLabels: {{ toJson (.labels | default (dict "app" .app)) }} }

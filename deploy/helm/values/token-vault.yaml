@@ -33,5 +33,5 @@ networkPolicy:
   egressTo: []
   # Forward reaches processors only through the egress firewall's domain allow list.
   egressInternet: true
-  # The vault's Aurora in the PCI subnets.
-  egressCidrs: [{ cidr: 10.40.144.0/20, ports: [5432] }, { cidr: 10.40.160.0/20, ports: [5432] }, { cidr: 10.40.176.0/20, ports: [5432] }]
+  # The vault's Aurora in the PCI subnets, and the KMS and STS VPC endpoints in the app subnets.
+  egressCidrs: [{ cidr: 10.40.144.0/20, ports: [5432] }, { cidr: 10.40.160.0/20, ports: [5432] }, { cidr: 10.40.176.0/20, ports: [5432] }, { cidr: 10.40.48.0/20, ports: [443] }, { cidr: 10.40.64.0/20, ports: [443] }, { cidr: 10.40.80.0/20, ports: [443] }]
