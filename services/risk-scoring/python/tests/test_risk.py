@@ -186,3 +186,14 @@ def test_a_label_sent_twice_under_one_key_is_recorded_once(tmp_path):
     finally:
         server.stop(0)
     assert len(path.read_text().splitlines()) == 1
+
+
+def test_a_label_after_a_cut_off_line_starts_its_own_line(tmp_path):
+    path = tmp_path / "labels.jsonl"
+    path.write_text('{"payment_id": "pay_0", "idempotency_key": "label/a"}\n{"payment_id": "pay_1", "idem')
+    server, stub = start({"RISK_LABELS_PATH": str(path)})
+    try:
+        stub.ReportLabel(r.ReportLabelRequest(context=c.RequestContext(tenant=c.TenantRef(tenant_id="ten_1"), idempotency_key="label/b"), payment_id="pay_2", label=r.ReportLabelRequest.LABEL_GOOD), timeout=2)
+    finally:
+        server.stop(0)
+    assert json.loads(path.read_text().splitlines()[-1])["idempotency_key"] == "label/b"

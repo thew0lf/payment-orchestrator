@@ -27,6 +27,31 @@
     "rows": 60000
   },
   "trained_on": "synthetic",
+  "reference": {
+    "score_edges": [
+      0.00324,
+      0.004516,
+      0.006075,
+      0.00773,
+      0.010521,
+      0.012578,
+      0.016804,
+      0.025491,
+      0.049662
+    ],
+    "score_shares": [
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.098583,
+      0.10125,
+      0.100167,
+      0.1
+    ]
+  },
   "inputs_without_source": [
     "three_ds_authenticated",
     "three_ds_failed",

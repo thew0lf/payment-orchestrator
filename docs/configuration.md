@@ -71,12 +71,16 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 |---|---|---|
 | `RISK_ADDR` | `0.0.0.0:50071` | gRPC listen address |
 | `RISK_RULES` | `rules/default.yaml` | Rules, including shadow rules that record without acting |
-| `RISK_MODEL` | `models/risk-2026.12.1.txt` | Model file, with its metadata beside it |
+| `RISK_MODEL_REGISTRY` | `models/registry.yaml` | Names the champion, which scores, and any challenger, which scores the same payments in shadow and is logged as `risk.challenger`; reread when the file changes |
+| `RISK_MODEL` | empty | Pins one model file, with its metadata beside it, in place of the registry |
+| `RISK_DRIFT_WINDOW`, `RISK_DRIFT_EVERY`, `RISK_DRIFT_PSI` | `2000`, `500`, `0.2` | Every `RISK_DRIFT_EVERY` scores, the population stability index of the last window of champion scores against the training distribution; at or above the threshold a `risk.drift` event is logged and the `risk-model-drift` CloudWatch alarm notifies the security topic |
 | `RISK_MODEL_ENABLED` | `true` | Kill switch: `false` runs rules only |
 | `RISK_BLOCKLIST` | empty | Comma list of email hashes |
-| `RISK_LABELS_PATH` | `labels.jsonl` (`/tmp/labels.jsonl` in the image) | Where reported outcomes are appended for retraining |
+| `RISK_LABELS_PATH` | `labels.jsonl` (`/tmp/labels.jsonl` in the image) | Where reported outcomes are appended for retraining; a label is recorded once per idempotency key |
 | `REDIS_URL` | empty | Velocity windows shared by every replica; empty keeps them in process |
 | `RISK_REDIS_TIMEOUT_MS` | `20` | Redis timeout; on an error scoring continues without velocity and `velocity_degraded` is set |
+
+Models change through `python -m risk_scoring.registry` (in `services/risk-scoring/python`): `challenger <version> --by <name>` sets the challenger, `request --by <name>` asks for its promotion, and `approve --by <name>` makes it the champion and is refused for the person who asked. Each step is appended to `models/promotions.jsonl`.
 
 ### Payments core (Kotlin)
 

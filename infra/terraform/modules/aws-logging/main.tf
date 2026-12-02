@@ -62,6 +62,39 @@ resource "aws_cloudwatch_log_group" "services" {
   tags              = merge(var.tags, var.ctrl.audit_logging, var.ctrl.log_retention)
 }
 
+variable "alarm_topic_arn" {
+  type        = string
+  description = "SNS topic for alarms raised from service logs (aws-baseline output security_topic_arn)."
+}
+
+# The risk service logs a risk.drift event when the champion's recent scores move away from the
+# distribution it was trained on (population stability index at or above RISK_DRIFT_PSI).
+resource "aws_cloudwatch_log_metric_filter" "model_drift" {
+  name           = "${var.name}-risk-model-drift"
+  log_group_name = aws_cloudwatch_log_group.services.name
+  pattern        = "{ $.event = \"risk.drift\" }"
+  metric_transformation {
+    name      = "RiskModelDrift"
+    namespace = "${var.name}/Risk"
+    value     = "1"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "model_drift" {
+  alarm_name          = "${var.name}-risk-model-drift"
+  alarm_description   = "The risk champion model's recent scores moved away from its training distribution (risk.drift events)."
+  namespace           = "${var.name}/Risk"
+  metric_name         = "RiskModelDrift"
+  statistic           = "Sum"
+  period              = 900
+  evaluation_periods  = 1
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [var.alarm_topic_arn]
+  tags                = merge(var.tags, var.ctrl.log_review)
+}
+
 resource "aws_cloudwatch_log_group" "audit" {
   name              = "/payorch/${var.name}/audit"
   retention_in_days = var.log_retention_days

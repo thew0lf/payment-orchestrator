@@ -5,11 +5,6 @@ spring:
   # The environment still wins, so local runs keep using variables.
   config:
     import: "optional:configtree:${SECRETS_DIR:/run/secrets}/*/"
-  # The outbox relay, the reconciler and the case sweep each get a thread, so one cannot stall another.
-  task:
-    scheduling:
-      pool:
-        size: 4
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/payorch}
     username: ${DATABASE_USER:payorch}

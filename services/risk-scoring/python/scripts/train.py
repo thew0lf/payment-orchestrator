@@ -82,8 +82,12 @@ def main() -> None:
     metrics = {"auc": round(auc(y[split:], p), 4), "positive_rate": round(float(y.mean()), 4), "rows": int(len(y))}
     out = pathlib.Path(__file__).resolve().parents[1] / "models" / f"{VERSION}.txt"
     booster.save_model(str(out))
+    # The holdout's score distribution in ten equal bins: drift is measured against it (drift.py).
+    edges = [float(v) for v in np.quantile(p, [i / 10 for i in range(1, 10)])]
+    shares = [float(v) for v in np.bincount(np.searchsorted(edges, p, side="right"), minlength=10) / len(p)]
     meta = {
         "version": VERSION, "features": FEATURES, "seed": SEED, "metrics": metrics, "trained_on": "synthetic",
+        "reference": {"score_edges": [round(e, 6) for e in edges], "score_shares": [round(s, 6) for s in shares]},
         # Inputs no caller sends: the core runs no 3DS before scoring and charges cards only.
         "inputs_without_source": ["three_ds_authenticated", "three_ds_failed", "wallet"],
     }

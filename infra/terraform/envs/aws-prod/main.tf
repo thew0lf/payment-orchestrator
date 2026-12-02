@@ -189,6 +189,7 @@ module "logging" {
   siem_subnet_ids        = module.network.subnet_ids["data"]
   siem_client_cidrs      = module.network.app_cidrs
   siem_admin_role_arn    = var.admin_role_arns[0]
+  alarm_topic_arn        = module.baseline.security_topic_arn
   ctrl                   = local.ctrl
   kms_key_arns           = module.kms.key_arns
 }

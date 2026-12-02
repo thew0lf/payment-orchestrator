@@ -315,6 +315,20 @@ class CasesApi(private val cases: Cases, private val store: CaseStore, private v
     }
 }
 
+/**
+ * Scheduled jobs (the outbox relay, the reconciler, the case sweep) run on a pool of four platform
+ * threads, so a slow one cannot stall another. With virtual threads on, Boot's default scheduler gives
+ * fixed-delay jobs one thread.
+ */
+@org.springframework.context.annotation.Configuration
+class Scheduling {
+    @org.springframework.context.annotation.Bean
+    fun taskScheduler() = org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler().apply {
+        poolSize = 4
+        setThreadNamePrefix("scheduled-")
+    }
+}
+
 /** Runs the case sweep on the reconciler's schedule. */
 @Component
 class CaseLabels(private val cases: Cases) {
@@ -380,7 +394,9 @@ class RuleFiredIntake(private val cases: Cases, private val env: Environment, pr
                         cases.fromRuleFired(envelope)
                     }
                     if (!records.isEmpty) it.commitSync()
-                    failures.clear()
+                    // Counts for the partitions this batch read are settled; others keep theirs.
+                    val done = records.partitions().map { tp -> "${tp.topic()}/${tp.partition()}/" }
+                    failures.keys.removeIf { k -> done.any(k::startsWith) }
                 } catch (e: org.apache.kafka.common.errors.WakeupException) {
                     break
                 } catch (e: Exception) {
@@ -389,10 +405,12 @@ class RuleFiredIntake(private val cases: Cases, private val env: Environment, pr
                     val n = key?.let { k -> failures.merge(k, 1, Int::plus) } ?: 0
                     // Back to the start of the failed batch, so no record is skipped; a record that failed
                     // five times is logged and passed over, so it cannot hold up the rest.
-                    batchStart.forEach { (tp, offset) -> it.seek(tp, offset) }
+                    val assigned = it.assignment()
+                    batchStart.filterKeys(assigned::contains).forEach { (tp, offset) -> runCatching { it.seek(tp, offset) } }
                     if (r != null && n >= 5) {
                         log.error("rule.fired intake: skipped {} after {} failures: {}", key, n, e.message)
-                        it.seek(org.apache.kafka.common.TopicPartition(r.topic(), r.partition()), r.offset() + 1)
+                        val tp = org.apache.kafka.common.TopicPartition(r.topic(), r.partition())
+                        if (tp in assigned) runCatching { it.seek(tp, r.offset() + 1) }
                         failures.remove(key)
                     } else {
                         log.warn("rule.fired intake: {}; the batch is read again", e.message)
