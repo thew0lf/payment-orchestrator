@@ -96,6 +96,8 @@ class Payments(
             // In the catalog shape (payment.created.v1): card facts and the attempt kind, for fraud detectors and velocity.
             val signals = linkedMapOf<String, Any?>(
                 "fingerprint" to method.fingerprint, "bin" to method.bin, "issuer_country" to method.issuerCountry, "funding" to method.funding, "attempt_kind" to "initial",
+                "avs_result" to method.lastAvsResult, "cvv_result" to method.lastCvvResult, "three_ds" to "not_attempted",
+                "network_token" to (method.credentialSource == "network_token"),
             ).filterValues { it != null }
             store.emit(
                 principal.tenantId, "payment", id, "payment.created",
@@ -145,6 +147,16 @@ class Payments(
         return Common.PaymentMethodRef.newBuilder().setType(Common.PaymentMethodType.PAYMENT_METHOD_TYPE_CARD).setToken(method.credentialRef).setCard(card).build()
     }
 
+    /**
+     * Network signals known before authorization: AVS and CVV from the method's last authorization,
+     * and whether the credential is a network token. No 3DS runs before scoring, so it is not attempted.
+     */
+    private fun network(method: MethodRow): Risk.NetworkSignals = Risk.NetworkSignals.newBuilder()
+        .setThreeDs(Risk.ThreeDsOutcome.THREE_DS_OUTCOME_NOT_ATTEMPTED)
+        .setAvsResult(method.lastAvsResult.orEmpty()).setCvvResult(method.lastCvvResult.orEmpty())
+        .setNetworkToken(method.credentialSource == "network_token")
+        .build()
+
     /** Runs the whole charge in this process: assess, then each hop until one finishes the payment. */
     fun charge(start: PaymentRow, method: MethodRow): PaymentRow {
         val plan = assess(start, method) ?: return reload(start)
@@ -172,7 +184,8 @@ class Payments(
         val risk: Map<String, Any?> = try {
             val r = down.risk().score(
                 Risk.ScoreRequest.newBuilder().setContext(context(p.tenantId)).setPaymentId(p.id).setAmount(money(p.amountMinor, p.currency))
-                    .setPaymentMethod(pm).setCustomerId(p.customerId).setAttemptKind(Common.AttemptKind.ATTEMPT_KIND_INITIAL).build(),
+                    .setPaymentMethod(pm).setCustomerId(p.customerId).setAttemptKind(Common.AttemptKind.ATTEMPT_KIND_INITIAL)
+                    .setNetwork(network(method)).build(),
             )
             // Shadow rule hits are kept for review but are not reasons: they changed nothing.
             val (shadow, live) = r.ruleHitsList.partition { it.ruleId.endsWith(" (shadow)") }
@@ -269,7 +282,10 @@ class Payments(
         val ms = ((System.nanoTime() - started) / 1_000_000).toInt()
         val outcome = res?.outcome ?: Connector.Outcome.OUTCOME_UNKNOWN
         val dec = res?.takeIf { it.hasDecline() }?.let { decline(it.decline) }
-        tx.executeWithoutResult { store.finishAttempt(p.id, n, wire(outcome, "OUTCOME_"), dec, ms) }
+        tx.executeWithoutResult {
+            store.finishAttempt(p.id, n, wire(outcome, "OUTCOME_"), dec, ms)
+            if (res != null) store.recordChecks(p.tenantId, method.id, res.avsResult, res.cvvResult)
+        }
 
         if (outcome != Connector.Outcome.OUTCOME_UNKNOWN) {
             report(p, plan.decisionId, c.merchantAccountId, hop, outcome == Connector.Outcome.OUTCOME_APPROVED, res?.decline, method.fingerprint)

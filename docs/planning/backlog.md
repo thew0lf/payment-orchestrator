@@ -122,7 +122,7 @@ See `../design/fraud-and-ai.md` and ADR 14.
 | ID | Ticket | Status | Acceptance criteria |
 |---|---|---|---|
 | J1 | Real-time velocity features | DONE | Redis counters per fingerprint, email hash, device, IP and BIN over 1 minute, 1 hour, 24 hours; within the 30 ms p99 budget |
-| J2 | Network signals as features | TODO | 3DS, AVS, CVV, network token and wallet signals reach the model |
+| J2 | Network signals as features | DONE | `ScoreRequest.network` carries 3DS outcome and ECI, AVS and CVV results, network token and wallet; the core stores each authorization's AVS and CVV on the payment method and sends them on the method's next payment; seven model features (model risk-2026.12.1), two rules (`three-ds-rejected`, `cvv-no-match-first-charge`), and the same features in `payment.created` and the PySpark training set |
 | J3 | Score explanations | DONE | Top contributions returned with every score and shown on the payment |
 | J4 | Streaming detectors | DONE | Card testing, enumeration, refund abuse and payout to a new destination as shadow-first detectors on the event stream, emitting `rule.fired` (`risk_scoring.detectors`) |
 | J4b | Account takeover detector | DONE | `customer.session_started` and `customer.profile_changed` events in the catalog; a shadow detector fires when a customer with a known device starts a session from a new one, changes contact details within a day of that session, and within a day of that change creates a payment at or above the configured amount |

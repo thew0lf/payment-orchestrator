@@ -70,3 +70,19 @@ rules:
     mode: shadow
     reason: More than 3 attempts on this card in one minute
     when: { op: all, children: [ { field: velocity_card_1m, op: is_over, value: 3 } ] }
+
+  - id: three-ds-rejected
+    version: 1
+    action: decline
+    reason: The issuer rejected 3DS authentication
+    when: { op: all, children: [ { field: three_ds, op: is_any_of, values: [rejected] } ] }
+
+  - id: cvv-no-match-first-charge
+    version: 1
+    action: step_up
+    reason: CVV did not match on the card's last authorization and this is a first charge
+    when:
+      op: all
+      children:
+        - { field: attempt_kind, op: is_any_of, values: [initial, trial] }
+        - { field: cvv_result, op: is_any_of, values: [N] }

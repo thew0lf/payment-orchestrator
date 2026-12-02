@@ -80,6 +80,41 @@
             "reattempt",
             "salvage"
           ]
+        },
+        "avs_result": {
+          "type": "string",
+          "pattern": "^[A-Z]$",
+          "description": "AVS result letter from the payment method's last authorization."
+        },
+        "cvv_result": {
+          "type": "string",
+          "pattern": "^[A-Z]$",
+          "description": "CVV result letter from the payment method's last authorization."
+        },
+        "three_ds": {
+          "type": "string",
+          "enum": [
+            "not_attempted",
+            "authenticated",
+            "attempted",
+            "failed",
+            "unavailable",
+            "rejected"
+          ],
+          "description": "3DS outcome for this payment."
+        },
+        "network_token": {
+          "type": "boolean",
+          "description": "The credential is a network token."
+        },
+        "wallet": {
+          "type": "string",
+          "enum": [
+            "apple_pay",
+            "google_pay",
+            "amazon_pay"
+          ],
+          "description": "Wallet the credential came from."
         }
       }
     }

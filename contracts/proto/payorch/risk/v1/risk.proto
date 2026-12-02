@@ -50,6 +50,42 @@ message ScoreRequest {
   payorch.common.v1.AttemptKind attempt_kind = 11;
   // Tenant-defined signals passed through to rules.
   map<string, string> signals = 12;
+  // Card network and wallet signals known before authorization.
+  NetworkSignals network = 13;
+}
+
+// NetworkSignals are results from the card networks and wallets: 3DS authentication, and the AVS and
+// CVV checks from the payment method's most recent authorization or verification.
+message NetworkSignals {
+  // 3DS outcome for this payment.
+  ThreeDsOutcome three_ds = 1;
+  // Electronic commerce indicator from 3DS, such as "05" or "02".
+  string eci = 2;
+  // AVS result code (ISO 8583 style letter) from the method's last authorization; empty when none.
+  string avs_result = 3;
+  // CVV result code (M, N, P, S, U) from the method's last authorization; empty when none.
+  string cvv_result = 4;
+  // The credential is a network token.
+  bool network_token = 5;
+  // Wallet the credential came from (apple_pay, google_pay, amazon_pay); empty when none.
+  string wallet = 6;
+}
+
+// ThreeDsOutcome is the 3DS transaction status.
+enum ThreeDsOutcome {
+  THREE_DS_OUTCOME_UNSPECIFIED = 0;
+  // 3DS did not run.
+  THREE_DS_OUTCOME_NOT_ATTEMPTED = 1;
+  // Authenticated (status Y).
+  THREE_DS_OUTCOME_AUTHENTICATED = 2;
+  // Attempted; the issuer did not take part (status A).
+  THREE_DS_OUTCOME_ATTEMPTED = 3;
+  // Not authenticated (status N).
+  THREE_DS_OUTCOME_FAILED = 4;
+  // Authentication could not run (status U).
+  THREE_DS_OUTCOME_UNAVAILABLE = 5;
+  // The issuer rejected the transaction (status R).
+  THREE_DS_OUTCOME_REJECTED = 6;
 }
 
 // ScoreResponse is the advice plus the audit trail.

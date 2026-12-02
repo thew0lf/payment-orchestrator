@@ -132,7 +132,7 @@ def charge():
         ("Tenant", "Core", "POST /payments  requestId", "call"),
         ("Core", "Core", "receipt reserved · payment created", "self"),
         ("Core", "Risk", "Score", "call"),
-        ("Risk", "Core", "approve 0.21 · model risk-2026.11.1", "reply"),
+        ("Risk", "Core", "approve 0.21 · model risk-2026.12.1", "reply"),
         ("Core", "Router", "Route", "call"),
         ("Router", "Core", "A, cascade [B] · config default v4", "reply"),
         ("Core", "Core", "commit authorizing · hop 0", "self"),

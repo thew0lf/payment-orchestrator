@@ -28,7 +28,19 @@ FEATURES = [
     "velocity_email_24h",
     "distinct_cards_email_24h",
     "hour_of_day",
+    "avs_no_match",
+    "avs_partial",
+    "cvv_no_match",
+    "three_ds_authenticated",
+    "three_ds_failed",
+    "network_token",
+    "wallet",
 ]
+
+# AVS letters (ISO 8583 style): N is no match; A, Z, W and P match only one of address or postal code.
+AVS_NO_MATCH = {"N"}
+AVS_PARTIAL = {"A", "Z", "W", "P"}
+THREE_DS = {0: "unspecified", 1: "not_attempted", 2: "authenticated", 3: "attempted", 4: "failed", 5: "unavailable", 6: "rejected"}
 
 # Rough fixed rates for the slice; production reads a daily FX table.
 USD_RATES = {"USD": 1.0, "EUR": 1.08, "GBP": 1.27, "CAD": 0.73, "BRL": 0.18, "JPY": 0.0067}
@@ -190,6 +202,9 @@ def build_facts(req: Any, velocity: VelocityStore, blocklist: set[str], now: flo
         return velocity.distinct(keys[name], window, now) if keys[name] else 0
 
     t = now or time.time()
+    net = req.network if req.HasField("network") else None
+    avs = (net.avs_result if net else "").strip().upper()
+    cvv = (net.cvv_result if net else "").strip().upper()
     facts = {
         "tenant_id": tenant,
         "amount_usd": usd,
@@ -208,6 +223,12 @@ def build_facts(req: Any, velocity: VelocityStore, blocklist: set[str], now: flo
         "distinct_cards_bin_1h": dist("bin", 3600),
         "velocity_degraded": bool(getattr(velocity, "degraded", False)),
         "hour_of_day": time.gmtime(t).tm_hour,
+        "avs_result": avs,
+        "cvv_result": cvv,
+        "three_ds": THREE_DS.get(net.three_ds if net else 0, "unspecified"),
+        "eci": net.eci if net else "",
+        "network_token": bool(net and net.network_token),
+        "wallet": (net.wallet if net else "") or "",
     }
     facts.update(dict(req.signals))
     return facts
@@ -226,4 +247,11 @@ def vector(facts: dict[str, Any]) -> list[float]:
         float(facts["velocity_email_24h"]),
         float(facts["distinct_cards_email_24h"]),
         float(facts["hour_of_day"]),
+        float(facts["avs_result"] in AVS_NO_MATCH),
+        float(facts["avs_result"] in AVS_PARTIAL),
+        float(facts["cvv_result"] == "N"),
+        float(facts["three_ds"] == "authenticated"),
+        float(facts["three_ds"] in ("failed", "rejected")),
+        float(facts["network_token"]),
+        float(bool(facts["wallet"])),
     ]

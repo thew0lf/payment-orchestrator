@@ -71,7 +71,7 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 |---|---|---|
 | `RISK_ADDR` | `0.0.0.0:50071` | gRPC listen address |
 | `RISK_RULES` | `rules/default.yaml` | Rules, including shadow rules that record without acting |
-| `RISK_MODEL` | `models/risk-2026.11.1.txt` | Model file, with its metadata beside it |
+| `RISK_MODEL` | `models/risk-2026.12.1.txt` | Model file, with its metadata beside it |
 | `RISK_MODEL_ENABLED` | `true` | Kill switch: `false` runs rules only |
 | `RISK_BLOCKLIST` | empty | Comma list of email hashes |
 | `RISK_LABELS_PATH` | `labels.jsonl` (`/tmp/labels.jsonl` in the image) | Where reported outcomes are appended for retraining |

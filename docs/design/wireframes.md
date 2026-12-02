@@ -60,7 +60,7 @@ pay_0003yj
 | Customer cus_00009i   Method card   Reference ord-20131 | [Capture] [Void]    |
 | Merchant ma_00002x    Processor proc_cobalt             | [402.04  ] [Refund] |
 | Decline issuer unavailable (soft, cascade)              | requestId + If-Match|
-| Risk approve 0.10 risk-2026.11.1                        +---------------------+
+| Risk approve 0.10 risk-2026.12.1                        +---------------------+
 +---------------------------------------------------------+
 +-- Attempts: every hop of the cascade ---------------------------------------+
 | #  Hop  Merchant account  Outcome   Decline                 Config     Lat.  |

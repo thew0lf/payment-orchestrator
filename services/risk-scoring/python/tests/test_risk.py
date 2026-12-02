@@ -20,7 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def start(env: dict[str, str]):
-    svc = build({"RISK_RULES": str(ROOT / "rules/default.yaml"), "RISK_MODEL": str(ROOT / "models/risk-2026.11.1.txt"), **env})
+    svc = build({"RISK_RULES": str(ROOT / "rules/default.yaml"), "RISK_MODEL": str(ROOT / "models/risk-2026.12.1.txt"), **env})
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
     risk_pb2_grpc.add_RiskScoringServiceServicer_to_server(svc, server)
     port = server.add_insecure_port("127.0.0.1:0")
@@ -53,7 +53,7 @@ def req(**kw) -> r.ScoreRequest:
 def test_ordinary_charge_is_approved_with_model_and_contributions(stub):
     resp = stub.Score(req(), timeout=2)
     assert resp.decision == r.RISK_DECISION_APPROVE
-    assert resp.model_version == "risk-2026.11.1"
+    assert resp.model_version == "risk-2026.12.1"
     assert not resp.rules_only
     assert 0 <= resp.score < 0.35
     assert len(resp.contributions) == 5

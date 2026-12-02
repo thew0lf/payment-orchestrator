@@ -21,7 +21,10 @@ from .archive import field
 FEATURES = [
     "log_amount_usd", "is_initial", "is_trial", "is_rebill", "country_mismatch", "prepaid",
     "velocity_card_1h", "velocity_email_24h", "distinct_cards_email_24h", "hour_of_day",
+    "avs_no_match", "avs_partial", "cvv_no_match", "three_ds_authenticated", "three_ds_failed", "network_token", "wallet",
 ]
+AVS_NO_MATCH = ["N"]
+AVS_PARTIAL = ["A", "Z", "W", "P"]
 # Equal to the online service's table; tests/test_jobs.py checks both.
 USD_RATES = {"USD": 1.0, "EUR": 1.08, "GBP": 1.27, "CAD": 0.73, "BRL": 0.18, "JPY": 0.0067}
 MINOR_DIGITS = {"JPY": 0}
@@ -43,6 +46,11 @@ def build(events: DataFrame, labels: DataFrame, cutoff: datetime, maturity_days:
         field("$.fraud_signals.billing_country").alias("billing_country"),
         F.coalesce(field("$.fraud_signals.funding"), F.lit("unknown")).alias("funding"),
         F.coalesce(field("$.fraud_signals.attempt_kind"), F.lit("initial")).alias("attempt_kind"),
+        F.upper(F.coalesce(field("$.fraud_signals.avs_result"), F.lit(""))).alias("avs_result"),
+        F.upper(F.coalesce(field("$.fraud_signals.cvv_result"), F.lit(""))).alias("cvv_result"),
+        F.coalesce(field("$.fraud_signals.three_ds"), F.lit("")).alias("three_ds"),
+        F.coalesce(field("$.fraud_signals.network_token", "boolean"), F.lit(False)).alias("network_token"),
+        F.coalesce(field("$.fraud_signals.wallet"), F.lit("")).alias("wallet"),
     )
     rate = F.create_map(*[x for k, v in USD_RATES.items() for x in (F.lit(k), F.lit(v))])
     digits = F.coalesce(F.create_map(*[x for k, v in MINOR_DIGITS.items() for x in (F.lit(k), F.lit(v))])[F.col("currency")], F.lit(2))
@@ -67,6 +75,13 @@ def build(events: DataFrame, labels: DataFrame, cutoff: datetime, maturity_days:
         email_24h.cast("double").alias("velocity_email_24h"),
         distinct_24h.cast("double").alias("distinct_cards_email_24h"),
         F.hour("occurred_at").cast("double").alias("hour_of_day"),
+        F.col("avs_result").isin(AVS_NO_MATCH).cast("double").alias("avs_no_match"),
+        F.col("avs_result").isin(AVS_PARTIAL).cast("double").alias("avs_partial"),
+        (F.col("cvv_result") == "N").cast("double").alias("cvv_no_match"),
+        (F.col("three_ds") == "authenticated").cast("double").alias("three_ds_authenticated"),
+        F.col("three_ds").isin("failed", "rejected").cast("double").alias("three_ds_failed"),
+        F.col("network_token").cast("double").alias("network_token"),
+        (F.col("wallet") != "").cast("double").alias("wallet"),
     )
     known = labels.where((F.col("occurred_at") <= F.lit(cutoff)) & F.col("label").isin(FRAUD_LABELS)).select("payment_id").distinct().withColumn("fraud", F.lit(1))
     matured = feats.where(F.col("created_at") <= F.lit(cutoff - timedelta(days=maturity_days)))

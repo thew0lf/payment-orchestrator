@@ -17,8 +17,10 @@ private fun <T> StreamObserver<T>.reply(v: T) { onNext(v); onCompleted() }
 /** Risk: approves, except amounts ending in .77 (decline) and .78 (review). `down` simulates an outage. */
 class FakeRisk : RiskScoringServiceGrpc.RiskScoringServiceImplBase() {
     @Volatile var down = false
+    val requests = CopyOnWriteArrayList<Risk.ScoreRequest>()
     override fun score(req: Risk.ScoreRequest, out: StreamObserver<Risk.ScoreResponse>) {
         if (down) return out.onError(Status.UNAVAILABLE.asRuntimeException())
+        requests += req
         val d = when (req.amount.amountMinor % 100) {
             77L -> Risk.RiskDecision.RISK_DECISION_DECLINE
             78L -> Risk.RiskDecision.RISK_DECISION_REVIEW
@@ -84,6 +86,8 @@ class FakeConnector : ProcessorConnectorServiceGrpc.ProcessorConnectorServiceImp
         val state = if (req.captureNow) Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_CAPTURED else Connector.GetStatusResponse.ProcessorState.PROCESSOR_STATE_AUTHORIZED
         txns[id] = Txn(id, req.merchantAccount.merchantAccountId, req.paymentId, state, req.amount.amountMinor, if (req.captureNow) req.amount.amountMinor else 0)
         if (cents == 99L) return out.onError(Status.DEADLINE_EXCEEDED.asRuntimeException())
+        // Cents 55: approved, but AVS found no match and CVV matched.
+        if (cents == 55L) res.setAvsResult("N").setCvvResult("M")
         out.reply(res.setOutcome(Connector.Outcome.OUTCOME_APPROVED).setProcessorTransactionId(id).build())
     }
 

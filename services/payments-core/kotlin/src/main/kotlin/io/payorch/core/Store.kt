@@ -34,6 +34,7 @@ data class PaymentRow(
 data class MethodRow(
     val id: String, val tenantId: String, val customerId: String, val type: String, val credentialRef: String, val brand: String?, val fingerprint: String?,
     val bin: String? = null, val last4: String? = null, val issuerCountry: String? = null, val funding: String? = null,
+    val credentialSource: String? = null, val lastAvsResult: String? = null, val lastCvvResult: String? = null,
 )
 
 @Repository
@@ -64,8 +65,18 @@ class Store(private val db: JdbcClient, private val json: JsonMapper) {
             MethodRow(
                 rs.getString("id"), rs.getString("tenant_id"), rs.getString("customer_id"), rs.getString("type"), rs.getString("credential_ref"), rs.getString("brand"), rs.getString("fingerprint"),
                 rs.getString("bin"), rs.getString("last4"), rs.getString("issuer_country"), rs.getString("funding"),
+                rs.getString("credential_source"), rs.getString("last_avs_result"), rs.getString("last_cvv_result"),
             )
         }.optional().orElse(null)
+
+    /** Records the AVS and CVV results of an authorization on its payment method; blank results leave the old ones. */
+    fun recordChecks(tenant: String, methodId: String, avs: String?, cvv: String?) {
+        val a = avs?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        val c = cvv?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        if (a == null && c == null) return
+        db.sql("update payment_methods set last_avs_result = coalesce(?, last_avs_result), last_cvv_result = coalesce(?, last_cvv_result) where tenant_id = ? and id = ?")
+            .params(listOf<Any?>(a, c, tenant, methodId)).update()
+    }
 
     // Payments
 

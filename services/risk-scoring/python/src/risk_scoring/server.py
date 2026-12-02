@@ -4,7 +4,7 @@
 |---|---|---|
 | `RISK_ADDR` | `0.0.0.0:50071` | gRPC listen address |
 | `RISK_RULES` | `rules/default.yaml` | Rule file |
-| `RISK_MODEL` | `models/risk-2026.11.1.txt` | Model file (metadata beside it) |
+| `RISK_MODEL` | `models/risk-2026.12.1.txt` | Model file (metadata beside it) |
 | `RISK_MODEL_ENABLED` | `true` | Kill switch: `false` runs rules only |
 | `RISK_BLOCKLIST` | empty | Comma list of email hashes |
 | `RISK_LABELS_PATH` | `labels.jsonl` | Where ReportLabel appends ground truth |
@@ -36,7 +36,7 @@ def build(env: dict[str, str] | None = None) -> RiskService:
     env = dict(os.environ if env is None else env)
     rules = RuleSet.from_yaml(pathlib.Path(env.get("RISK_RULES", ROOT / "rules" / "default.yaml")).read_text())
     enabled = env.get("RISK_MODEL_ENABLED", "true").lower() != "false"
-    model = Model(pathlib.Path(env.get("RISK_MODEL", ROOT / "models" / "risk-2026.11.1.txt"))) if enabled else None
+    model = Model(pathlib.Path(env.get("RISK_MODEL", ROOT / "models" / "risk-2026.12.1.txt"))) if enabled else None
     settings = Settings(
         model_enabled=enabled,
         blocklist={h.strip() for h in env.get("RISK_BLOCKLIST", "").split(",") if h.strip()},

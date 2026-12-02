@@ -18,14 +18,31 @@ class RiskDecision(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     RISK_DECISION_REVIEW: _ClassVar[RiskDecision]
     RISK_DECISION_STEP_UP: _ClassVar[RiskDecision]
     RISK_DECISION_DECLINE: _ClassVar[RiskDecision]
+
+class ThreeDsOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    THREE_DS_OUTCOME_UNSPECIFIED: _ClassVar[ThreeDsOutcome]
+    THREE_DS_OUTCOME_NOT_ATTEMPTED: _ClassVar[ThreeDsOutcome]
+    THREE_DS_OUTCOME_AUTHENTICATED: _ClassVar[ThreeDsOutcome]
+    THREE_DS_OUTCOME_ATTEMPTED: _ClassVar[ThreeDsOutcome]
+    THREE_DS_OUTCOME_FAILED: _ClassVar[ThreeDsOutcome]
+    THREE_DS_OUTCOME_UNAVAILABLE: _ClassVar[ThreeDsOutcome]
+    THREE_DS_OUTCOME_REJECTED: _ClassVar[ThreeDsOutcome]
 RISK_DECISION_UNSPECIFIED: RiskDecision
 RISK_DECISION_APPROVE: RiskDecision
 RISK_DECISION_REVIEW: RiskDecision
 RISK_DECISION_STEP_UP: RiskDecision
 RISK_DECISION_DECLINE: RiskDecision
+THREE_DS_OUTCOME_UNSPECIFIED: ThreeDsOutcome
+THREE_DS_OUTCOME_NOT_ATTEMPTED: ThreeDsOutcome
+THREE_DS_OUTCOME_AUTHENTICATED: ThreeDsOutcome
+THREE_DS_OUTCOME_ATTEMPTED: ThreeDsOutcome
+THREE_DS_OUTCOME_FAILED: ThreeDsOutcome
+THREE_DS_OUTCOME_UNAVAILABLE: ThreeDsOutcome
+THREE_DS_OUTCOME_REJECTED: ThreeDsOutcome
 
 class ScoreRequest(_message.Message):
-    __slots__ = ("context", "payment_id", "amount", "payment_method", "customer_id", "email_hash", "ip_address", "billing_country", "billing_address_hash", "device_fingerprint", "attempt_kind", "signals")
+    __slots__ = ("context", "payment_id", "amount", "payment_method", "customer_id", "email_hash", "ip_address", "billing_country", "billing_address_hash", "device_fingerprint", "attempt_kind", "signals", "network")
     class SignalsEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -45,6 +62,7 @@ class ScoreRequest(_message.Message):
     DEVICE_FINGERPRINT_FIELD_NUMBER: _ClassVar[int]
     ATTEMPT_KIND_FIELD_NUMBER: _ClassVar[int]
     SIGNALS_FIELD_NUMBER: _ClassVar[int]
+    NETWORK_FIELD_NUMBER: _ClassVar[int]
     context: _common_pb2.RequestContext
     payment_id: str
     amount: _common_pb2.Money
@@ -57,7 +75,24 @@ class ScoreRequest(_message.Message):
     device_fingerprint: str
     attempt_kind: _common_pb2.AttemptKind
     signals: _containers.ScalarMap[str, str]
-    def __init__(self, context: _Optional[_Union[_common_pb2.RequestContext, _Mapping]] = ..., payment_id: _Optional[str] = ..., amount: _Optional[_Union[_common_pb2.Money, _Mapping]] = ..., payment_method: _Optional[_Union[_common_pb2.PaymentMethodRef, _Mapping]] = ..., customer_id: _Optional[str] = ..., email_hash: _Optional[str] = ..., ip_address: _Optional[str] = ..., billing_country: _Optional[str] = ..., billing_address_hash: _Optional[str] = ..., device_fingerprint: _Optional[str] = ..., attempt_kind: _Optional[_Union[_common_pb2.AttemptKind, str]] = ..., signals: _Optional[_Mapping[str, str]] = ...) -> None: ...
+    network: NetworkSignals
+    def __init__(self, context: _Optional[_Union[_common_pb2.RequestContext, _Mapping]] = ..., payment_id: _Optional[str] = ..., amount: _Optional[_Union[_common_pb2.Money, _Mapping]] = ..., payment_method: _Optional[_Union[_common_pb2.PaymentMethodRef, _Mapping]] = ..., customer_id: _Optional[str] = ..., email_hash: _Optional[str] = ..., ip_address: _Optional[str] = ..., billing_country: _Optional[str] = ..., billing_address_hash: _Optional[str] = ..., device_fingerprint: _Optional[str] = ..., attempt_kind: _Optional[_Union[_common_pb2.AttemptKind, str]] = ..., signals: _Optional[_Mapping[str, str]] = ..., network: _Optional[_Union[NetworkSignals, _Mapping]] = ...) -> None: ...
+
+class NetworkSignals(_message.Message):
+    __slots__ = ("three_ds", "eci", "avs_result", "cvv_result", "network_token", "wallet")
+    THREE_DS_FIELD_NUMBER: _ClassVar[int]
+    ECI_FIELD_NUMBER: _ClassVar[int]
+    AVS_RESULT_FIELD_NUMBER: _ClassVar[int]
+    CVV_RESULT_FIELD_NUMBER: _ClassVar[int]
+    NETWORK_TOKEN_FIELD_NUMBER: _ClassVar[int]
+    WALLET_FIELD_NUMBER: _ClassVar[int]
+    three_ds: ThreeDsOutcome
+    eci: str
+    avs_result: str
+    cvv_result: str
+    network_token: bool
+    wallet: str
+    def __init__(self, three_ds: _Optional[_Union[ThreeDsOutcome, str]] = ..., eci: _Optional[str] = ..., avs_result: _Optional[str] = ..., cvv_result: _Optional[str] = ..., network_token: _Optional[bool] = ..., wallet: _Optional[str] = ...) -> None: ...
 
 class ScoreResponse(_message.Message):
     __slots__ = ("decision", "score", "model_version", "rule_hits", "contributions", "latency_ms", "rules_only", "evaluated_at")
