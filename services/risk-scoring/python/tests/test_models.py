@@ -43,13 +43,14 @@ def test_promotion_takes_two_people(models_dir):
     registry.set_challenger(path, "risk-test-challenger", "ana")
     registry.request(path, "ana")
     with pytest.raises(registry.RegistryError, match="cannot approve"):
-        registry.approve(path, "ana")
+        registry.approve(path, " Ana ")  # the same name, however it is typed
     with pytest.raises(registry.RegistryError):
         registry.set_challenger(path, None, "ben")  # a pending promotion pins the challenger
     after = registry.approve(path, "ben")
     assert after == {"champion": "risk-test-challenger", "challenger": None, "promotion": None}
     actions = [json.loads(line)["action"] for line in (models_dir / "promotions.jsonl").read_text().splitlines()]
     assert actions == ["challenger", "request", "approve"]
+    assert oct(path.stat().st_mode & 0o777) == "0o644"
     assert registry.main(["--registry", str(path), "approve", "--by", "ben"]) == 2
 
 
@@ -106,3 +107,12 @@ def test_drift_logs_an_event_when_scores_move(models_dir, caplog):
     events = [json.loads(m) for m in caplog.messages if '"risk.drift' in m]
     assert events and events[-1]["model"] == CHAMPION
     assert events[-1]["event"] == "risk.drift" and events[-1]["psi"] >= 0.2
+
+
+def test_a_pending_promotion_can_be_cancelled(models_dir):
+    path = models_dir / "registry.yaml"
+    registry.set_challenger(path, "risk-test-challenger", "ana")
+    registry.request(path, "ana")
+    assert registry.cancel(path, "ben")["promotion"] is None
+    with pytest.raises(registry.RegistryError):
+        registry.approve(path, "ben")

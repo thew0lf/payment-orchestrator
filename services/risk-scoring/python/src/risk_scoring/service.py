@@ -62,7 +62,7 @@ class Models:
         self.champion: Model | None = None
         self.challenger: Model | None = None
         self.drift: DriftMonitor | None = None
-        self._mtime = 0.0
+        self._stamp_seen: tuple[int, int, int] = (0, 0, 0)
         self._checked = 0.0
         self._lock = threading.Lock()
         self._load()
@@ -70,7 +70,12 @@ class Models:
     def _model(self, version: str) -> Model:
         return Model(self.path.parent / f"{version}.txt")
 
+    def _stamp(self) -> tuple[int, int, int]:
+        st = self.path.stat()
+        return (st.st_ino, st.st_mtime_ns, st.st_size)
+
     def _load(self) -> None:
+        stamp = self._stamp()  # before reading, so a write during the load is seen on the next check
         entry = registry.load(self.path)
         champion = self._model(entry["champion"])
         challenger = self._model(entry["challenger"]) if entry["challenger"] else None
@@ -79,7 +84,7 @@ class Models:
         if self.champion is None or champion.version != self.champion.version:
             self.drift = drift
         self.champion, self.challenger = champion, challenger
-        self._mtime = self.path.stat().st_mtime
+        self._stamp_seen = stamp
         log.info(json.dumps({"event": "risk.models", "champion": champion.version, "challenger": challenger.version if challenger else None}))
 
     def refresh(self) -> None:
@@ -89,7 +94,7 @@ class Models:
         with self._lock:
             self._checked = now
             try:
-                if self.path.stat().st_mtime != self._mtime:
+                if self._stamp() != self._stamp_seen:
                     self._load()
             except Exception as e:  # noqa: BLE001 (a bad registry must not stop scoring)
                 log.error(json.dumps({"event": "risk.models_error", "error": str(e)}))
@@ -138,18 +143,21 @@ class RiskService(risk_pb2_grpc.RiskScoringServiceServicer):
         live = [h for h in hits if not h.shadow]
         decision = max((h.rule.action for h in live), key=SEVERITY.get, default="approve")
 
+        # One champion, challenger and drift monitor for the whole request, even if the registry changes meanwhile.
         if self.models is not None:
             self.models.refresh()
-            self.model = self.models.champion
-        rules_only = not (self.settings.model_enabled and self.model is not None)
+            model, challenger, drift = self.models.champion, self.models.challenger, self.models.drift
+        else:
+            model, challenger, drift = self.model, None, None
+        rules_only = not (self.settings.model_enabled and model is not None)
         score, contributions, version = 0.0, [], "rules-only"
         if not rules_only:
             x = vector(facts)
-            pred = self.model.predict(x)
-            score, contributions, version = pred.score, pred.contributions, self.model.version
+            pred = model.predict(x)
+            score, contributions, version = pred.score, pred.contributions, model.version
             can_step_up = request.payment_method.type == 1  # cards can do 3DS
             model_band = self.settings.thresholds.band(score, can_step_up)
-            self._shadow(request.payment_id, facts["tenant_id"], x, score, model_band, can_step_up)
+            self._shadow(request.payment_id, facts["tenant_id"], x, model.version, score, model_band, can_step_up, challenger, drift)
             if SEVERITY[model_band] > SEVERITY[decision]:
                 decision = model_band
 
@@ -172,25 +180,22 @@ class RiskService(risk_pb2_grpc.RiskScoringServiceServicer):
         log.info(json.dumps({"event": "risk.scored", "payment_id": request.payment_id, "tenant_id": facts["tenant_id"], "decision": decision, "score": round(score, 4), "model_version": version, "rules": [h.rule.id for h in hits], "latency_ms": latency_ms}))
         return response
 
-    def _shadow(self, payment_id: str, tenant: str, x: list[float], score: float, band: str, can_step_up: bool) -> None:
+    def _shadow(self, payment_id: str, tenant: str, x: list[float], champion: str, score: float, band: str, can_step_up: bool,
+                challenger: Model | None, drift: DriftMonitor | None) -> None:
         """The challenger scores the same payment in shadow, and the champion's score feeds the drift check."""
-        if self.models is None:
-            return
-        challenger = self.models.challenger
         if challenger is not None:
             try:
                 c = challenger.predict(x, top=0).score
                 c_band = self.settings.thresholds.band(c, can_step_up)
-                log.info(json.dumps({"event": "risk.challenger", "payment_id": payment_id, "tenant_id": tenant, "champion": self.model.version, "champion_score": round(score, 4), "champion_band": band,
+                log.info(json.dumps({"event": "risk.challenger", "payment_id": payment_id, "tenant_id": tenant, "champion": champion, "champion_score": round(score, 4), "champion_band": band,
                                      "challenger": challenger.version, "challenger_score": round(c, 4), "challenger_band": c_band, "agree": c_band == band}))
             except Exception as e:  # noqa: BLE001 (a challenger never affects scoring)
                 log.warning(json.dumps({"event": "risk.challenger_error", "challenger": challenger.version, "error": str(e)}))
-        drift = self.models.drift
         if drift is not None:
             value = drift.add(score)
             if value is not None:
                 level = logging.WARNING if value >= drift.threshold else logging.INFO
-                log.log(level, json.dumps({"event": "risk.drift" if value >= drift.threshold else "risk.drift_check", "model": self.model.version, "psi": round(value, 4), "threshold": drift.threshold, "window": drift.window}))
+                log.log(level, json.dumps({"event": "risk.drift" if value >= drift.threshold else "risk.drift_check", "model": champion, "psi": round(value, 4), "threshold": drift.threshold, "window": drift.window}))
 
     def ReportLabel(self, request, context):  # noqa: N802
         # A label sent again under the same idempotency key is recorded once. The key is kept only after

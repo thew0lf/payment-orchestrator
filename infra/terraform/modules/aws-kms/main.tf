@@ -69,6 +69,25 @@ data "aws_iam_policy_document" "key" {
       }
     }
   }
+
+  # CloudWatch alarms and EventBridge rules publish to the security alerts topic, which this key encrypts.
+  dynamic "statement" {
+    for_each = each.key == "logs" ? [1] : []
+    content {
+      sid       = "AllowAlertPublishers"
+      actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
+      resources = ["*"]
+      principals {
+        type        = "Service"
+        identifiers = ["cloudwatch.amazonaws.com", "events.amazonaws.com"]
+      }
+      condition {
+        test     = "StringEquals"
+        variable = "aws:SourceAccount"
+        values   = [local.account]
+      }
+    }
+  }
 }
 
 resource "aws_kms_key" "this" {

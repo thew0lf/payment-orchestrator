@@ -71,7 +71,7 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 |---|---|---|
 | `RISK_ADDR` | `0.0.0.0:50071` | gRPC listen address |
 | `RISK_RULES` | `rules/default.yaml` | Rules, including shadow rules that record without acting |
-| `RISK_MODEL_REGISTRY` | `models/registry.yaml` | Names the champion, which scores, and any challenger, which scores the same payments in shadow and is logged as `risk.challenger`; reread when the file changes |
+| `RISK_MODEL_REGISTRY` | `models/registry.yaml` | Names the champion, which scores, and any challenger, which scores the same payments in shadow and is logged as `risk.challenger`; reread when the file changes where it is writable |
 | `RISK_MODEL` | empty | Pins one model file, with its metadata beside it, in place of the registry |
 | `RISK_DRIFT_WINDOW`, `RISK_DRIFT_EVERY`, `RISK_DRIFT_PSI` | `2000`, `500`, `0.2` | Every `RISK_DRIFT_EVERY` scores, the population stability index of the last window of champion scores against the training distribution; at or above the threshold a `risk.drift` event is logged and the `risk-model-drift` CloudWatch alarm notifies the security topic |
 | `RISK_MODEL_ENABLED` | `true` | Kill switch: `false` runs rules only |
@@ -80,7 +80,7 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `REDIS_URL` | empty | Velocity windows shared by every replica; empty keeps them in process |
 | `RISK_REDIS_TIMEOUT_MS` | `20` | Redis timeout; on an error scoring continues without velocity and `velocity_degraded` is set |
 
-Models change through `python -m risk_scoring.registry` (in `services/risk-scoring/python`): `challenger <version> --by <name>` sets the challenger, `request --by <name>` asks for its promotion, and `approve --by <name>` makes it the champion and is refused for the person who asked. Each step is appended to `models/promotions.jsonl`.
+Models change through `python -m risk_scoring.registry` (in `services/risk-scoring/python`): `challenger <version> --by <name>` sets the challenger, `request --by <name>` asks for its promotion, `approve --by <name>` makes it the champion and is refused for the name that asked (compared without case or surrounding spaces), and `cancel --by <name>` drops a pending request. Each step is appended to `models/promotions.jsonl`. Names are not authenticated: the registry and its log are committed and reviewed, and the image ships the registry read-only, so a promotion reaches production with a release. With a challenger set, the service logs one `risk.challenger` line per scored payment in addition to its own.
 
 ### Payments core (Kotlin)
 
