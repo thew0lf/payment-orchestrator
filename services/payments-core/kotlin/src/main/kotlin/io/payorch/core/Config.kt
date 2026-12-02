@@ -18,6 +18,8 @@ data class CoreProperties(
     val riskTarget: String = "localhost:50071",
     val payoutTarget: String = "localhost:50064",
     val riskFailOpenBelowMinor: Long = 5_000,
+    /** AVS and CVV results older than this are not sent to risk. */
+    val networkChecksMaxAge: Duration = Duration.ofDays(30),
     val reconcileEvery: Duration = Duration.ofSeconds(30),
     val unknownGiveUpAfter: Duration = Duration.ofMinutes(30),
     val apiKeys: String = "",

@@ -57,17 +57,17 @@ message ScoreRequest {
 // NetworkSignals are results from the card networks and wallets: 3DS authentication, and the AVS and
 // CVV checks from the payment method's most recent authorization or verification.
 message NetworkSignals {
-  // 3DS outcome for this payment.
+  // 3DS outcome for this payment; unspecified when the caller has no 3DS result.
   ThreeDsOutcome three_ds = 1;
   // Electronic commerce indicator from 3DS, such as "05" or "02".
   string eci = 2;
-  // AVS result code (ISO 8583 style letter) from the method's last authorization; empty when none.
+  // Card network AVS letter from the method's last authorization; empty when none or too old.
   string avs_result = 3;
-  // CVV result code (M, N, P, S, U) from the method's last authorization; empty when none.
+  // CVV result letter (M, N, P, S, U) from the method's last authorization; empty when none or too old.
   string cvv_result = 4;
   // The credential is a network token.
   bool network_token = 5;
-  // Wallet the credential came from (apple_pay, google_pay, amazon_pay); empty when none.
+  // Wallet the credential came from (apple_pay, google_pay, amazon_pay, paypal); empty when none.
   string wallet = 6;
 }
 

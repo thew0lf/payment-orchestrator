@@ -21,7 +21,7 @@ def test_facts_and_vector_carry_the_signals():
     assert facts["network_token"] is True and facts["wallet"] == "apple_pay"
     v = dict(zip(FEATURES, vector(facts)))
     assert len(vector(facts)) == len(FEATURES)
-    assert v["avs_partial"] == 1.0 and v["avs_no_match"] == 0.0 and v["cvv_no_match"] == 1.0
+    assert v["avs_partial"] == 1.0 and v["avs_no_match"] == 0.0 and v["avs_match"] == 0.0 and v["cvv_no_match"] == 1.0
     assert v["three_ds_authenticated"] == 1.0 and v["three_ds_failed"] == 0.0
     assert v["network_token"] == 1.0 and v["wallet"] == 1.0
 
@@ -30,7 +30,7 @@ def test_absent_signals_are_neutral():
     facts = build_facts(req(payment_id="pay_none", fp="fp_none"), Velocity(), set())
     assert facts["three_ds"] == "unspecified" and facts["avs_result"] == "" and not facts["network_token"]
     v = dict(zip(FEATURES, vector(facts)))
-    assert all(v[f] == 0.0 for f in ("avs_no_match", "avs_partial", "cvv_no_match", "three_ds_authenticated", "three_ds_failed", "network_token", "wallet"))
+    assert all(v[f] == 0.0 for f in ("avs_match", "avs_no_match", "avs_partial", "cvv_no_match", "three_ds_authenticated", "three_ds_failed", "network_token", "wallet"))
 
 
 def test_rejected_3ds_declines(stub):  # noqa: F811
@@ -39,10 +39,28 @@ def test_rejected_3ds_declines(stub):  # noqa: F811
     assert "three-ds-rejected" in [h.rule_id for h in resp.rule_hits]
 
 
-def test_cvv_no_match_on_first_charge_steps_up(stub):  # noqa: F811
+def test_cvv_no_match_rule_is_shadow_only(stub):  # noqa: F811
     resp = stub.Score(with_network(payment_id="pay_c", fp="fp_c", cvv_result="N"), timeout=2)
-    assert resp.decision == r.RISK_DECISION_STEP_UP
-    assert "cvv-no-match-first-charge" in [h.rule_id for h in resp.rule_hits]
+    assert resp.decision != r.RISK_DECISION_STEP_UP
+    assert "cvv-no-match-last-authorization (shadow)" in [h.rule_id for h in resp.rule_hits]
+
+
+def test_tenant_signals_never_replace_network_facts():
+    q = with_network(payment_id="pay_t", fp="fp_t", network_token=True)
+    q.signals["network_token"] = "false"
+    q.signals["wallet"] = "none"
+    q.signals["campaign"] = "spring"
+    facts = build_facts(q, Velocity(), set())
+    assert facts["network_token"] is True and facts["wallet"] == "" and facts["campaign"] == "spring"
+    v = dict(zip(FEATURES, vector(facts)))
+    assert v["network_token"] == 1.0 and v["wallet"] == 0.0
+
+
+def test_full_avs_match_is_its_own_feature():
+    v = dict(zip(FEATURES, vector(build_facts(with_network(payment_id="pay_y", fp="fp_y", avs_result="Y"), Velocity(), set()))))
+    assert (v["avs_match"], v["avs_no_match"], v["avs_partial"]) == (1.0, 0.0, 0.0)
+    v = dict(zip(FEATURES, vector(build_facts(with_network(payment_id="pay_p", fp="fp_p", avs_result="P"), Velocity(), set()))))
+    assert (v["avs_match"], v["avs_no_match"], v["avs_partial"]) == (0.0, 0.0, 0.0)
 
 
 def test_authenticated_network_token_scores_lower_than_failed_checks(stub):  # noqa: F811

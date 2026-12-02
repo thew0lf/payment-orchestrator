@@ -230,7 +230,7 @@ message AuthorizeResponse {
   string auth_code = 3;
   // Decline details when declined.
   payorch.common.v1.Decline decline = 4;
-  // AVS result code, normalized to the ISO 8583 style letters.
+  // AVS result, normalized to the card network AVS letters.
   string avs_result = 5;
   // CVV result code.
   string cvv_result = 6;

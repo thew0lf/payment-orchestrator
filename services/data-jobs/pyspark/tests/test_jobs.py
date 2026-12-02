@@ -78,10 +78,10 @@ def test_network_signals_become_features(spark, tmp_path):
         created("n3", T0, "fp_n3"),
     ]
     rows = {r.payment_id: r for r in training_set.build(archive(spark, tmp_path, items), labels(spark, []), CUTOFF).collect()}
-    net = ["avs_no_match", "avs_partial", "cvv_no_match", "three_ds_authenticated", "three_ds_failed", "network_token", "wallet"]
-    assert [rows["n1"][f] for f in net] == [0, 1, 1, 1, 0, 1, 1]
-    assert [rows["n2"][f] for f in net] == [1, 0, 0, 0, 1, 0, 0]
-    assert [rows["n3"][f] for f in net] == [0, 0, 0, 0, 0, 0, 0]
+    net = ["avs_match", "avs_no_match", "avs_partial", "cvv_no_match", "three_ds_authenticated", "three_ds_failed", "network_token", "wallet"]
+    assert [rows["n1"][f] for f in net] == [0, 0, 1, 1, 1, 0, 1, 1]
+    assert [rows["n2"][f] for f in net] == [0, 1, 0, 0, 0, 1, 0, 0]
+    assert [rows["n3"][f] for f in net] == [0, 0, 0, 0, 0, 0, 0, 0]
 
 
 def test_events_after_a_payment_never_change_its_features(spark, tmp_path):

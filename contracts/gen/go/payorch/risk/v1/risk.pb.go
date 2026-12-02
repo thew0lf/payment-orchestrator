@@ -365,17 +365,17 @@ func (x *ScoreRequest) GetNetwork() *NetworkSignals {
 // CVV checks from the payment method's most recent authorization or verification.
 type NetworkSignals struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 3DS outcome for this payment.
+	// 3DS outcome for this payment; unspecified when the caller has no 3DS result.
 	ThreeDs ThreeDsOutcome `protobuf:"varint,1,opt,name=three_ds,json=threeDs,proto3,enum=payorch.risk.v1.ThreeDsOutcome" json:"three_ds,omitempty"`
 	// Electronic commerce indicator from 3DS, such as "05" or "02".
 	Eci string `protobuf:"bytes,2,opt,name=eci,proto3" json:"eci,omitempty"`
-	// AVS result code (ISO 8583 style letter) from the method's last authorization; empty when none.
+	// Card network AVS letter from the method's last authorization; empty when none or too old.
 	AvsResult string `protobuf:"bytes,3,opt,name=avs_result,json=avsResult,proto3" json:"avs_result,omitempty"`
-	// CVV result code (M, N, P, S, U) from the method's last authorization; empty when none.
+	// CVV result letter (M, N, P, S, U) from the method's last authorization; empty when none or too old.
 	CvvResult string `protobuf:"bytes,4,opt,name=cvv_result,json=cvvResult,proto3" json:"cvv_result,omitempty"`
 	// The credential is a network token.
 	NetworkToken bool `protobuf:"varint,5,opt,name=network_token,json=networkToken,proto3" json:"network_token,omitempty"`
-	// Wallet the credential came from (apple_pay, google_pay, amazon_pay); empty when none.
+	// Wallet the credential came from (apple_pay, google_pay, amazon_pay, paypal); empty when none.
 	Wallet        string `protobuf:"bytes,6,opt,name=wallet,proto3" json:"wallet,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

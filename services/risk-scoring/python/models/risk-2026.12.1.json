@@ -11,6 +11,7 @@
     "velocity_email_24h",
     "distinct_cards_email_24h",
     "hour_of_day",
+    "avs_match",
     "avs_no_match",
     "avs_partial",
     "cvv_no_match",
@@ -21,9 +22,14 @@
   ],
   "seed": 20261202,
   "metrics": {
-    "auc": 0.8275,
-    "positive_rate": 0.0263,
+    "auc": 0.834,
+    "positive_rate": 0.0226,
     "rows": 60000
   },
-  "trained_on": "synthetic"
+  "trained_on": "synthetic",
+  "inputs_without_source": [
+    "three_ds_authenticated",
+    "three_ds_failed",
+    "wallet"
+  ]
 }

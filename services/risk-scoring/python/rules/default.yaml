@@ -77,12 +77,11 @@ rules:
     reason: The issuer rejected 3DS authentication
     when: { op: all, children: [ { field: three_ds, op: is_any_of, values: [rejected] } ] }
 
-  - id: cvv-no-match-first-charge
+  # Shadow: stored-credential charges return no CVV result, so one mismatch stays the method's
+  # last result for the age the core allows (payorch.network-checks-max-age).
+  - id: cvv-no-match-last-authorization
     version: 1
+    mode: shadow
     action: step_up
-    reason: CVV did not match on the card's last authorization and this is a first charge
-    when:
-      op: all
-      children:
-        - { field: attempt_kind, op: is_any_of, values: [initial, trial] }
-        - { field: cvv_result, op: is_any_of, values: [N] }
+    reason: CVV did not match on the payment method's last authorization
+    when: { op: all, children: [ { field: cvv_result, op: is_any_of, values: [N] } ] }

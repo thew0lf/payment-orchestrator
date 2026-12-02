@@ -28,6 +28,7 @@ FEATURES = [
     "velocity_email_24h",
     "distinct_cards_email_24h",
     "hour_of_day",
+    "avs_match",
     "avs_no_match",
     "avs_partial",
     "cvv_no_match",
@@ -37,9 +38,11 @@ FEATURES = [
     "wallet",
 ]
 
-# AVS letters (ISO 8583 style): N is no match; A, Z, W and P match only one of address or postal code.
+# Card network AVS letters: Y, X, D and M match address and postal code; N matches neither; A, Z and W
+# match only one. Other letters (P, U, R, S, G and others) are neither, and count as no result.
+AVS_MATCH = {"Y", "X", "D", "M"}
 AVS_NO_MATCH = {"N"}
-AVS_PARTIAL = {"A", "Z", "W", "P"}
+AVS_PARTIAL = {"A", "Z", "W"}
 THREE_DS = {0: "unspecified", 1: "not_attempted", 2: "authenticated", 3: "attempted", 4: "failed", 5: "unavailable", 6: "rejected"}
 
 # Rough fixed rates for the slice; production reads a daily FX table.
@@ -230,7 +233,9 @@ def build_facts(req: Any, velocity: VelocityStore, blocklist: set[str], now: flo
         "network_token": bool(net and net.network_token),
         "wallet": (net.wallet if net else "") or "",
     }
-    facts.update(dict(req.signals))
+    # Tenant signals add facts for rules; they never replace the service's own facts, which feed the model.
+    for k, v in req.signals.items():
+        facts.setdefault(k, v)
     return facts
 
 
@@ -247,6 +252,7 @@ def vector(facts: dict[str, Any]) -> list[float]:
         float(facts["velocity_email_24h"]),
         float(facts["distinct_cards_email_24h"]),
         float(facts["hour_of_day"]),
+        float(facts["avs_result"] in AVS_MATCH),
         float(facts["avs_result"] in AVS_NO_MATCH),
         float(facts["avs_result"] in AVS_PARTIAL),
         float(facts["cvv_result"] == "N"),

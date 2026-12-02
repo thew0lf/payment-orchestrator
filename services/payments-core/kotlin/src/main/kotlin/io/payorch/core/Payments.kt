@@ -96,7 +96,7 @@ class Payments(
             // In the catalog shape (payment.created.v1): card facts and the attempt kind, for fraud detectors and velocity.
             val signals = linkedMapOf<String, Any?>(
                 "fingerprint" to method.fingerprint, "bin" to method.bin, "issuer_country" to method.issuerCountry, "funding" to method.funding, "attempt_kind" to "initial",
-                "avs_result" to method.lastAvsResult, "cvv_result" to method.lastCvvResult, "three_ds" to "not_attempted",
+                "avs_result" to checks(method).first, "cvv_result" to checks(method).second,
                 "network_token" to (method.credentialSource == "network_token"),
             ).filterValues { it != null }
             store.emit(
@@ -147,15 +147,25 @@ class Payments(
         return Common.PaymentMethodRef.newBuilder().setType(Common.PaymentMethodType.PAYMENT_METHOD_TYPE_CARD).setToken(method.credentialRef).setCard(card).build()
     }
 
+    /** AVS and CVV from the method's last authorization, when recent enough to send. */
+    private fun checks(method: MethodRow): Pair<String?, String?> {
+        val at = method.lastChecksAt ?: return null to null
+        if (at.isBefore(Instant.now().minus(props.networkChecksMaxAge))) return null to null
+        return method.lastAvsResult to method.lastCvvResult
+    }
+
     /**
-     * Network signals known before authorization: AVS and CVV from the method's last authorization,
-     * and whether the credential is a network token. No 3DS runs before scoring, so it is not attempted.
+     * Network signals known before authorization: recent AVS and CVV from the method's last
+     * authorization, and whether the credential is a network token. The core has no 3DS result, so
+     * the 3DS outcome is left unspecified.
      */
-    private fun network(method: MethodRow): Risk.NetworkSignals = Risk.NetworkSignals.newBuilder()
-        .setThreeDs(Risk.ThreeDsOutcome.THREE_DS_OUTCOME_NOT_ATTEMPTED)
-        .setAvsResult(method.lastAvsResult.orEmpty()).setCvvResult(method.lastCvvResult.orEmpty())
-        .setNetworkToken(method.credentialSource == "network_token")
-        .build()
+    private fun network(method: MethodRow): Risk.NetworkSignals {
+        val (avs, cvv) = checks(method)
+        return Risk.NetworkSignals.newBuilder()
+            .setAvsResult(avs.orEmpty()).setCvvResult(cvv.orEmpty())
+            .setNetworkToken(method.credentialSource == "network_token")
+            .build()
+    }
 
     /** Runs the whole charge in this process: assess, then each hop until one finishes the payment. */
     fun charge(start: PaymentRow, method: MethodRow): PaymentRow {

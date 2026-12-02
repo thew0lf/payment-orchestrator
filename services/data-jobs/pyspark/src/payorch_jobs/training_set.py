@@ -21,10 +21,11 @@ from .archive import field
 FEATURES = [
     "log_amount_usd", "is_initial", "is_trial", "is_rebill", "country_mismatch", "prepaid",
     "velocity_card_1h", "velocity_email_24h", "distinct_cards_email_24h", "hour_of_day",
-    "avs_no_match", "avs_partial", "cvv_no_match", "three_ds_authenticated", "three_ds_failed", "network_token", "wallet",
+    "avs_match", "avs_no_match", "avs_partial", "cvv_no_match", "three_ds_authenticated", "three_ds_failed", "network_token", "wallet",
 ]
+AVS_MATCH = ["Y", "X", "D", "M"]
 AVS_NO_MATCH = ["N"]
-AVS_PARTIAL = ["A", "Z", "W", "P"]
+AVS_PARTIAL = ["A", "Z", "W"]
 # Equal to the online service's table; tests/test_jobs.py checks both.
 USD_RATES = {"USD": 1.0, "EUR": 1.08, "GBP": 1.27, "CAD": 0.73, "BRL": 0.18, "JPY": 0.0067}
 MINOR_DIGITS = {"JPY": 0}
@@ -75,6 +76,7 @@ def build(events: DataFrame, labels: DataFrame, cutoff: datetime, maturity_days:
         email_24h.cast("double").alias("velocity_email_24h"),
         distinct_24h.cast("double").alias("distinct_cards_email_24h"),
         F.hour("occurred_at").cast("double").alias("hour_of_day"),
+        F.col("avs_result").isin(AVS_MATCH).cast("double").alias("avs_match"),
         F.col("avs_result").isin(AVS_NO_MATCH).cast("double").alias("avs_no_match"),
         F.col("avs_result").isin(AVS_PARTIAL).cast("double").alias("avs_partial"),
         (F.col("cvv_result") == "N").cast("double").alias("cvv_no_match"),

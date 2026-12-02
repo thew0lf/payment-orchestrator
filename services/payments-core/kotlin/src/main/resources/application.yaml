@@ -29,6 +29,8 @@ payorch:
   # Below this amount a risk outage lets the payment continue; at or above it, the payment fails
   # closed. The choice is recorded on the payment.
   risk-fail-open-below-minor: ${RISK_FAIL_OPEN_BELOW_MINOR:5000}
+  # AVS and CVV results of a payment method's last authorization go to risk while younger than this.
+  network-checks-max-age: ${NETWORK_CHECKS_MAX_AGE:30d}
   reconcile-every: ${RECONCILE_EVERY:30s}
   unknown-give-up-after: ${UNKNOWN_GIVE_UP_AFTER:30m}
   # API keys as "sha256hex:tenant:scope scope ...", comma separated. Keys never appear in config.

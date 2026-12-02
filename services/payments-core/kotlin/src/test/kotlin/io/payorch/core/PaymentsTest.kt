@@ -214,7 +214,7 @@ class PaymentsTest {
         ) as Map<String, Any?>
         assertEquals(mapOf("amount_minor" to 2200, "currency" to "USD"), event["amount"])
         assertEquals(
-            mapOf("fingerprint" to "fp_vt_gb_card", "bin" to "411111", "issuer_country" to "GB", "funding" to "debit", "attempt_kind" to "initial", "three_ds" to "not_attempted", "network_token" to false),
+            mapOf("fingerprint" to "fp_vt_gb_card", "bin" to "411111", "issuer_country" to "GB", "funding" to "debit", "attempt_kind" to "initial", "network_token" to false),
             event["fraud_signals"],
         )
     }
@@ -222,7 +222,7 @@ class PaymentsTest {
     @Test
     fun `AVS and CVV from an authorization reach risk on the method's next payment`() {
         val first = json(charge(3155))["id"] as String
-        assertEquals(Risk.ThreeDsOutcome.THREE_DS_OUTCOME_NOT_ATTEMPTED, risk.requests.last { it.paymentId == first }.network.threeDs)
+        assertEquals(Risk.ThreeDsOutcome.THREE_DS_OUTCOME_UNSPECIFIED, risk.requests.last { it.paymentId == first }.network.threeDs)
         assertEquals("", risk.requests.last { it.paymentId == first }.network.avsResult)
 
         val next = json(charge(3100))["id"] as String
@@ -233,6 +233,14 @@ class PaymentsTest {
         // An authorization without results keeps the last ones.
         val third = json(charge(3101))["id"] as String
         assertEquals("N", risk.requests.last { it.paymentId == third }.network.avsResult)
+        // Results older than the configured age are not sent.
+        db.sql("update payment_methods set last_checks_at = now() - interval '31 days' where id = ?").param(method).update()
+        val old = json(charge(3102))["id"] as String
+        assertEquals("", risk.requests.last { it.paymentId == old }.network.avsResult)
+        // Only single letters are stored.
+        store.recordChecks("TENANT", method, "YY", "1")
+        db.sql("update payment_methods set last_checks_at = now() where id = ?").param(method).update()
+        assertEquals("N", store.method("TENANT", method)!!.lastAvsResult)
     }
 
     @Test

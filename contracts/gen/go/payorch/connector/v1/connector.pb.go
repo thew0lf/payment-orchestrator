@@ -1124,7 +1124,7 @@ type AuthorizeResponse struct {
 	AuthCode string `protobuf:"bytes,3,opt,name=auth_code,json=authCode,proto3" json:"auth_code,omitempty"`
 	// Decline details when declined.
 	Decline *v1.Decline `protobuf:"bytes,4,opt,name=decline,proto3" json:"decline,omitempty"`
-	// AVS result code, normalized to the ISO 8583 style letters.
+	// AVS result, normalized to the card network AVS letters.
 	AvsResult string `protobuf:"bytes,5,opt,name=avs_result,json=avsResult,proto3" json:"avs_result,omitempty"`
 	// CVV result code.
 	CvvResult string `protobuf:"bytes,6,opt,name=cvv_result,json=cvvResult,proto3" json:"cvv_result,omitempty"`
