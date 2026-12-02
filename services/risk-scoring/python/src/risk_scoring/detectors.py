@@ -257,9 +257,11 @@ def run(lines: Iterable[str], detectors: Detectors) -> Iterator[dict[str, Any]]:
         if line.strip():
             env = json.loads(line)
             tenant = (env.get("tenant") or {}).get("tenantId", "")
+            source = env.get("eventId")
             for f in detectors.handle(env):
                 yield {
-                    "eventId": str(uuid.uuid5(uuid.NAMESPACE_URL, f"rule.fired/{env.get('eventId', '')}/{f.rule_id}/{f.subject_id}")),
+                    # Without a source event id there is nothing stable to derive from, so the id is random.
+                    "eventId": str(uuid.uuid5(uuid.NAMESPACE_URL, f"rule.fired/{source}/{f.rule_id}/{f.subject_id}")) if source else str(uuid.uuid4()),
                     "eventType": "rule.fired", "schemaVersion": 1, "tenant": {"tenantId": tenant},
                     "aggregateType": "rule", "aggregateId": f.rule_id, "occurredAt": env.get("occurredAt"),
                     "producer": "risk-detectors", "body": f.body(), "evidence": f.evidence,

@@ -117,8 +117,8 @@ class PaymentWorkflowImpl : PaymentWorkflow {
 class PaymentWorkflows(private val client: WorkflowClient, private val settings: TemporalSettings, private val payments: Payments) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** Starts the release workflow for a payment approved from review and waits like [charge]. */
-    fun release(p: PaymentRow, by: String, caseId: String): PaymentRow {
+    /** Starts the release workflow for a payment approved from review, once; a running one is left as it is. */
+    fun startRelease(p: PaymentRow, by: String, caseId: String) {
         val stub = client.newWorkflowStub(
             ReleaseWorkflow::class.java,
             WorkflowOptions.newBuilder().setWorkflowId("payment-${p.id}-release").setTaskQueue(settings.taskQueue).build(),
@@ -126,8 +126,13 @@ class PaymentWorkflows(private val client: WorkflowClient, private val settings:
         try {
             WorkflowStub.fromTyped(stub).start(p.tenantId, p.id, by, caseId, settings.authorizationExpiry.seconds)
         } catch (e: io.temporal.client.WorkflowExecutionAlreadyStarted) {
-            // Started by an earlier attempt at this decision: wait for it.
+            // Started by an earlier attempt at this decision.
         }
+    }
+
+    /** Starts the release workflow and waits like [charge]. */
+    fun release(p: PaymentRow, by: String, caseId: String): PaymentRow {
+        startRelease(p, by, caseId)
         val deadline = System.nanoTime() + settings.chargeTimeout.toNanos()
         while (true) {
             val now = payments.payment(p.tenantId, p.id)

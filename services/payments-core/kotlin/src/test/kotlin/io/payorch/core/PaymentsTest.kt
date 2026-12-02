@@ -362,6 +362,17 @@ class PaymentsTest {
     }
 
     @Test
+    fun `a release retried after routing committed is routed again, and only for its own case`() {
+        val id = json(charge(2878))["id"] as String
+        val case = openCase(id)["id"] as String
+        // As if the release activity routed, then timed out before its first attempt.
+        db.sql("update payments set state = 'authorizing', risk = jsonb_set(coalesce(risk, '{}'), '{release}', jsonb_build_object('caseId', ?::text)), version = version + 1 where id = ?")
+            .params(listOf(case, id)).update()
+        assertNull(payments.planRelease("TENANT", id, "k", "case_other"))
+        assertNotNull(payments.planRelease("TENANT", id, "k", case))
+    }
+
+    @Test
     fun `cases need the cases permissions`() {
         assertEquals(403, call("GET", "/v1/cases", key = KEY_READ).response.status)
     }

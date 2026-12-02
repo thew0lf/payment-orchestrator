@@ -33,7 +33,7 @@ function Subject({ c }: { c: Case }) {
 function Decide({ c, onDone }: { c: Case; onDone: (m: string) => void }) {
   const [note, setNote] = useState("");
   // A requestId belongs to one request (this decision with this note). It is reused only to retry
-  // that same request after a network error or a 5xx; any answer the core gave keeps its receipt, so
+  // that same request after a network error, a 5xx or request-in-progress; any answer the core gave keeps its receipt, so
   // a new decision, a new note or a retry after a 4xx gets a new id.
   const pending = useRef<{ key: string; id: string } | null>(null);
   const qc = useQueryClient();
@@ -51,7 +51,8 @@ function Decide({ c, onDone }: { c: Case; onDone: (m: string) => void }) {
       void qc.invalidateQueries({ queryKey: ["payments"] });
     },
     onError: (e) => {
-      if (e instanceof ApiError && e.status < 500) pending.current = null;
+      // 409 request-in-progress means the same request is still running: keep its id for the retry.
+      if (e instanceof ApiError && e.status < 500 && e.problem?.type !== "urn:payorch:problem:request-in-progress") pending.current = null;
       onDone((e as ApiError).problem?.title ?? e.message);
       void qc.invalidateQueries({ queryKey: ["cases"] });
     },

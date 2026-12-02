@@ -68,7 +68,10 @@ class RiskService(risk_pb2_grpc.RiskScoringServiceServicer):
         self._label_keys: set[str] = set()
         if settings.labels_path and settings.labels_path.exists():
             for line in settings.labels_path.read_text().splitlines():
-                key = json.loads(line).get("idempotency_key") if line.strip() else None
+                try:
+                    key = json.loads(line).get("idempotency_key") if line.strip() else None
+                except json.JSONDecodeError:
+                    continue  # a line cut short by a crash mid-append
                 if key:
                     self._label_keys.add(key)
 
@@ -109,13 +112,10 @@ class RiskService(risk_pb2_grpc.RiskScoringServiceServicer):
         return response
 
     def ReportLabel(self, request, context):  # noqa: N802
-        # A label sent again under the same idempotency key is recorded once.
+        # A label sent again under the same idempotency key is recorded once. The key is kept only after
+        # the record is written, so a failed write is recorded on the retry. One key per label stays in
+        # memory; without RISK_LABELS_PATH the keys last until the process restarts.
         key = request.context.idempotency_key
-        with self._labels_lock:
-            if key and key in self._label_keys:
-                return risk_pb2.ReportLabelResponse()
-            if key:
-                self._label_keys.add(key)
         record = {
             "payment_id": request.payment_id,
             "tenant_id": request.context.tenant.tenant_id,
@@ -124,8 +124,13 @@ class RiskService(risk_pb2_grpc.RiskScoringServiceServicer):
             "occurred_at": request.occurred_at.ToJsonString() if request.HasField("occurred_at") else None,
             "idempotency_key": key or None,
         }
-        if self.settings.labels_path:
-            with self._labels_lock, self.settings.labels_path.open("a") as fh:
-                fh.write(json.dumps(record) + "\n")
+        with self._labels_lock:
+            if key and key in self._label_keys:
+                return risk_pb2.ReportLabelResponse()
+            if self.settings.labels_path:
+                with self.settings.labels_path.open("a") as fh:
+                    fh.write(json.dumps(record) + "\n")
+            if key:
+                self._label_keys.add(key)
         log.info(json.dumps({"event": "risk.label", **record}))
         return risk_pb2.ReportLabelResponse()

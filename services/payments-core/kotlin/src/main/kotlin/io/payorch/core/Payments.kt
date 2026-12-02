@@ -189,7 +189,9 @@ class Payments(
      */
     fun planRelease(tenant: String, paymentId: String, by: String, caseId: String): Plan? {
         val p = store.payment(tenant, paymentId) ?: return null
-        if (p.state != PaymentState.RISK_REVIEW) return null
+        @Suppress("UNCHECKED_CAST")
+        val retried = p.state == PaymentState.AUTHORIZING && store.attempts(p.id).isEmpty() && ((p.risk?.get("release") as? Map<String, Any?>)?.get("caseId") == caseId)
+        if (p.state != PaymentState.RISK_REVIEW && !retried) return null
         val method = store.method(tenant, p.paymentMethodId) ?: return null
         val risk = (p.risk ?: emptyMap()) + ("release" to mapOf("by" to by, "caseId" to caseId, "at" to Instant.now().toString()))
         return route(p, card(method), risk)

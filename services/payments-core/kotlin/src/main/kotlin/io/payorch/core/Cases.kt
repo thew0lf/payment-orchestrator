@@ -188,12 +188,19 @@ class Cases(
         return ApiResult(200, view(cases.get(principal.tenantId, id)!!))
     }
 
-    /** Applies a closed review case's decision to its payment, through the release workflow when Temporal runs the charges. */
-    private fun move(c: CaseRow) {
+    /**
+     * Applies a closed review case's decision to its payment, through the release workflow when
+     * Temporal runs the charges. [wait] is false for the sweep, which only starts the workflow.
+     */
+    private fun move(c: CaseRow, wait: Boolean = true) {
         if (c.decision == "approve") {
             val wf = workflows.ifAvailable
-            if (wf != null) store.payment(c.tenantId, c.subjectId)?.let { wf.release(it, c.decidedBy ?: "", c.id) }
-            else payments.releaseReviewed(c.tenantId, c.subjectId, c.decidedBy ?: "", c.id)
+            val p = store.payment(c.tenantId, c.subjectId) ?: return
+            when {
+                wf != null && wait -> wf.release(p, c.decidedBy ?: "", c.id)
+                wf != null -> wf.startRelease(p, c.decidedBy ?: "", c.id)
+                else -> payments.releaseReviewed(c.tenantId, c.subjectId, c.decidedBy ?: "", c.id)
+            }
         } else {
             payments.declineReviewed(c.tenantId, c.subjectId)
         }
@@ -206,7 +213,7 @@ class Cases(
     fun sweep(limit: Int = 50) {
         cases.undelivered(limit).forEach { c ->
             try {
-                move(c)
+                move(c, wait = false)
             } catch (e: Exception) {
                 log.warn("case {}: moving payment {} failed: {}", c.id, c.subjectId, e.message)
             }
@@ -326,6 +333,7 @@ class RuleFiredIntake(private val cases: Cases, private val env: Environment, pr
     private val log = LoggerFactory.getLogger(RuleFiredIntake::class.java)
 
     @Volatile private var running = true
+    private val failures = HashMap<String, Int>()
 
     private val worker: Thread? = env.getProperty("KAFKA_BROKERS")?.takeIf { it.isNotBlank() }?.let { brokers ->
         thread(name = "rule-fired-intake", isDaemon = true) { consume(brokers) }
@@ -359,23 +367,35 @@ class RuleFiredIntake(private val cases: Cases, private val env: Environment, pr
         consumer.use {
             it.subscribe(listOf(env.getProperty("CASES_TOPIC", "payorch.rule.v1")))
             while (running) {
+                var batchStart: Map<org.apache.kafka.common.TopicPartition, Long> = emptyMap()
+                var current: org.apache.kafka.clients.consumer.ConsumerRecord<String, String>? = null
                 try {
                     val records = it.poll(Duration.ofSeconds(1))
+                    batchStart = records.partitions().associateWith { tp -> records.records(tp).first().offset() }
                     for (r in records) {
+                        current = r
                         // A record that is not JSON is skipped; any other failure stops the batch below.
                         @Suppress("UNCHECKED_CAST")
                         val envelope = runCatching { json.readValue(r.value(), Map::class.java) as Map<String, Any?> }.getOrNull() ?: continue
                         cases.fromRuleFired(envelope)
                     }
                     if (!records.isEmpty) it.commitSync()
+                    failures.clear()
                 } catch (e: org.apache.kafka.common.errors.WakeupException) {
                     break
                 } catch (e: Exception) {
-                    log.warn("rule.fired intake: {}; the batch is read again", e.message)
-                    // Back to the last committed offsets, so the failed batch is not skipped.
-                    runCatching {
-                        val committed = it.committed(it.assignment())
-                        it.assignment().forEach { tp -> committed[tp]?.let { o -> it.seek(tp, o.offset()) } ?: it.seekToBeginning(listOf(tp)) }
+                    val r = current
+                    val key = r?.let { x -> "${x.topic()}/${x.partition()}/${x.offset()}" }
+                    val n = key?.let { k -> failures.merge(k, 1, Int::plus) } ?: 0
+                    // Back to the start of the failed batch, so no record is skipped; a record that failed
+                    // five times is logged and passed over, so it cannot hold up the rest.
+                    batchStart.forEach { (tp, offset) -> it.seek(tp, offset) }
+                    if (r != null && n >= 5) {
+                        log.error("rule.fired intake: skipped {} after {} failures: {}", key, n, e.message)
+                        it.seek(org.apache.kafka.common.TopicPartition(r.topic(), r.partition()), r.offset() + 1)
+                        failures.remove(key)
+                    } else {
+                        log.warn("rule.fired intake: {}; the batch is read again", e.message)
                     }
                     try {
                         Thread.sleep(1000)
