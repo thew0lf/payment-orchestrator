@@ -6,6 +6,8 @@ import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -64,7 +66,7 @@ class PaymentsTest {
             r.add("spring.datasource.password") { System.getenv("TEST_DATABASE_PASSWORD") ?: "" }
             r.add("payorch.reconcile-every") { "1h" }
             r.add("payorch.api-keys") {
-                "${sha256(KEY_ALL)}:TENANT:payments:read payments:write payments:refund payment_methods:write payees:read payees:write payouts:read payouts:write," +
+                "${sha256(KEY_ALL)}:TENANT:payments:read payments:write payments:refund payment_methods:write payees:read payees:write payouts:read payouts:write cases:read cases:write," +
                     "${sha256(KEY_READ)}:TENANT:payments:read"
             }
             r.add("payorch.operator-issuers[0].issuer") { "payorch-console" }
@@ -127,6 +129,7 @@ class PaymentsTest {
     @Autowired lateinit var json: JsonMapper
     @Autowired lateinit var store: Store
     @Autowired lateinit var payments: Payments
+    @Autowired lateinit var cases: Cases
     @Autowired lateinit var tx: TransactionTemplate
     @Autowired lateinit var db: org.springframework.jdbc.core.simple.JdbcClient
     @Autowired lateinit var receipts: Receipts
@@ -241,6 +244,90 @@ class PaymentsTest {
         store.recordChecks("TENANT", method, "YY", "1")
         db.sql("update payment_methods set last_checks_at = now() where id = ?").param(method).update()
         assertEquals("N", store.method("TENANT", method)!!.lastAvsResult)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun openCase(subjectId: String): Map<String, Any?> {
+        val r = mvc.perform(get("/v1/cases").param("filter", "status eq \"open\"").header("X-API-Key", KEY_ALL)).andReturn()
+        assertEquals(200, r.response.status, r.response.contentAsString)
+        return (json(r)["cases"] as List<Map<String, Any?>>).single { it["subjectId"] == subjectId }
+    }
+
+    private fun decide(case: Map<String, Any?>, decision: String, ifMatch: String? = case["etag"] as String) =
+        call("POST", "/v1/cases/${case["id"]}:decide", mapOf("decision" to decision, "note" to "checked"), ifMatch = ifMatch)
+
+    @Test
+    fun `a payment held for review opens a case, and approving it routes the payment and reports a good label`() {
+        val pay = json(charge(2278))
+        assertEquals("risk_review", pay["state"])
+        val id = pay["id"] as String
+        val case = openCase(id)
+        assertEquals("review", case["kind"])
+        assertEquals("payment", case["subjectType"])
+        assertEquals(listOf("Prepaid card on a trial signup"), case["reasons"])
+
+        assertEquals(400, decide(case, "dismiss").response.status, "a review case takes approve or decline")
+        assertEquals(412, decide(case, "approve", ifMatch = "\"stale\"").response.status)
+        val decided = decide(case, "approve")
+        assertEquals(200, decided.response.status, decided.response.contentAsString)
+        val closed = json(decided)
+        assertEquals("closed", closed["status"])
+        assertEquals("good", closed["label"])
+        assertNotNull(closed["labelReportedAt"])
+        assertEquals("captured", json(call("GET", "/v1/payments/$id"))["state"])
+        assertEquals(Risk.ReportLabelRequest.Label.LABEL_GOOD, risk.labels.last { it.paymentId == id }.label)
+        assertEquals("analyst_review", risk.labels.last { it.paymentId == id }.source)
+        assertEquals(listOf("case.decided"), store.events(case["id"] as String))
+        assertEquals(409, decide(case, "decline", ifMatch = null).response.status, "a closed case stays closed")
+    }
+
+    @Test
+    fun `declining a review declines the payment, and a label the risk service missed is reported later`() {
+        val id = json(charge(2378))["id"] as String
+        val case = openCase(id)
+        risk.labelsDown = true
+        try {
+            val closed = json(decide(case, "decline"))
+            assertEquals("fraud", closed["label"])
+            assertNull(closed["labelReportedAt"])
+        } finally {
+            risk.labelsDown = false
+        }
+        assertEquals("declined", json(call("GET", "/v1/payments/$id"))["state"])
+        cases.reportPending()
+        assertNotNull(json(call("GET", "/v1/cases/${case["id"]}"))["labelReportedAt"])
+        assertEquals(Risk.ReportLabelRequest.Label.LABEL_FRAUD_REPORT, risk.labels.last { it.paymentId == id }.label)
+    }
+
+    @Test
+    fun `a live rule fire opens one alert case and shadow fires open none`() {
+        val payment = json(charge(2500))["id"] as String
+        fun fired(eventId: String, mode: String, subjectType: String, subjectId: String) = mapOf(
+            "eventId" to eventId, "eventType" to "rule.fired", "tenant" to mapOf("tenantId" to "TENANT"),
+            "body" to mapOf("rule_id" to "card-testing", "rule_version" to 1, "scope_type" to "platform", "mode" to mode, "subject_type" to subjectType, "subject_id" to subjectId, "effects" to emptyList<Any>()),
+        )
+        val evt = rid()
+        assertTrue(cases.fromRuleFired(fired(evt, "live", "payment", payment)))
+        assertFalse(cases.fromRuleFired(fired(evt, "live", "payment", payment)), "a redelivered event opens no second case")
+        assertFalse(cases.fromRuleFired(fired(rid(), "shadow", "payment", "pay_other")))
+        val alert = openCase(payment)
+        assertEquals("alert", alert["kind"])
+        assertEquals("card-testing", alert["ruleId"])
+        assertEquals(400, decide(alert, "approve").response.status)
+        assertEquals("fraud", json(decide(alert, "confirm_fraud"))["label"])
+        assertEquals(Risk.ReportLabelRequest.Label.LABEL_FRAUD_REPORT, risk.labels.last { it.paymentId == payment }.label)
+
+        // A case about something other than a payment closes without a label.
+        val customer = "cus_" + rid().take(8)
+        assertTrue(cases.fromRuleFired(fired(rid(), "live", "customer", customer)))
+        val dismissed = json(decide(openCase(customer), "dismiss"))
+        assertEquals("dismiss", dismissed["decision"])
+        assertNull(dismissed["label"])
+    }
+
+    @Test
+    fun `cases need the cases permissions`() {
+        assertEquals(403, call("GET", "/v1/cases", key = KEY_READ).response.status)
     }
 
     @Test

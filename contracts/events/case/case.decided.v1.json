@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/case/case.decided.v1.json",
+  "title": "case.decided",
+  "description": "An analyst closed a review or alert case. The label is the training label for the subject payment.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "case_id",
+    "kind",
+    "subject_type",
+    "subject_id",
+    "decision",
+    "decided_by"
+  ],
+  "properties": {
+    "case_id": {
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "review",
+        "alert"
+      ]
+    },
+    "subject_type": {
+      "type": "string"
+    },
+    "subject_id": {
+      "type": "string"
+    },
+    "decision": {
+      "enum": [
+        "approve",
+        "decline",
+        "confirm_fraud",
+        "dismiss"
+      ]
+    },
+    "label": {
+      "enum": [
+        "good",
+        "fraud"
+      ],
+      "description": "Set when the subject is a payment."
+    },
+    "decided_by": {
+      "type": "string",
+      "description": "The API key or operator that decided."
+    }
+  }
+}

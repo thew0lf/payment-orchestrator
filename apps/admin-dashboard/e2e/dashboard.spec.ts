@@ -61,6 +61,25 @@ test("every page renders for ops", async ({ page }) => {
   }
 });
 
+test("risk approves a payment held for review, and the case closes with a good label", async ({ page }) => {
+  await signIn(page, "risk");
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Cases" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Cases" })).toBeVisible();
+  const card = page.locator("section, div").filter({ has: page.getByText("case_rev1") }).filter({ has: page.getByRole("button", { name: "Approve" }) }).last();
+  await card.getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByRole("status").first()).toContainText("case_rev1 closed: approve, labeled good");
+  await page.getByRole("tab", { name: "Closed" }).click();
+  await expect(page.getByText(/^case_rev1 · opened/)).toBeVisible();
+  await expect(page.getByText(/label good/)).toBeVisible();
+});
+
+test("ops reads cases but is offered no decisions", async ({ page }) => {
+  await signIn(page, "ops");
+  await page.goto("/cases");
+  await expect(page.getByText("case_alr1")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
+});
+
 test("risk builds a rule, previews and simulates it, and is not offered its own promotion to approve", async ({ page }) => {
   await signIn(page, "risk");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Rules" }).click();

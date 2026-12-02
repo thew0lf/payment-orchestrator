@@ -180,6 +180,8 @@ tags:
   description: 'Alert groups: channels and event subscriptions for tenant operators.'
 - name: Events
   description: Tenant event feed, the same events delivered to webhooks.
+- name: Cases
+  description: Manual reviews and detector alerts as cases; an analyst's decision becomes a training label.
 paths:
   /alertGroups:
     get:
@@ -533,6 +535,142 @@ paths:
           $ref: '#/components/responses/Problem'
       x-required-permissions:
       - settlement:read
+  /cases:
+    get:
+      tags:
+      - Cases
+      operationId: listCases
+      summary: List cases
+      description: A case opens when risk sends a payment to review and when a detector fires live.
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/PageToken'
+      - $ref: '#/components/parameters/Filter'
+      - $ref: '#/components/parameters/OrderBy'
+      - $ref: '#/components/parameters/Fields'
+      responses:
+        '200':
+          description: Page of results
+          headers: {}
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - cases
+                - totalSize
+                properties:
+                  cases:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Case'
+                  nextPageToken:
+                    type: string
+                  totalSize:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - cases:read
+  /cases/{caseId}:
+    get:
+      tags:
+      - Cases
+      operationId: getCase
+      summary: Get a case
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/Fields'
+      responses:
+        '200':
+          description: Resource
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Case'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - cases:read
+    parameters:
+    - in: path
+      name: caseId
+      required: true
+      schema:
+        type: string
+  /cases/{caseId}:decide:
+    post:
+      tags:
+      - Cases
+      operationId: decideCase
+      summary: Close the case with an analyst decision. The decision becomes a training label for the subject payment.
+      parameters:
+      - in: path
+        name: caseId
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseDecisionInput'
+      responses:
+        '200':
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
+          headers:
+            ETag:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Case'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - cases:write
   /customers:
     get:
       tags:
@@ -5313,6 +5451,8 @@ components:
       - rules:write
       - rules:promote
       - events:read
+      - cases:read
+      - cases:write
   parameters:
     RequestId:
       in: query
@@ -5610,6 +5750,99 @@ components:
           format: date
         holiday:
           type: string
+    Case:
+      type: object
+      required:
+      - id
+      - kind
+      - status
+      - subjectType
+      - subjectId
+      - openedAt
+      properties:
+        id:
+          type: string
+        etag:
+          type: string
+        kind:
+          allOf:
+          - type: string
+            enum:
+            - review
+            - alert
+          description: '`review`: a payment the risk service sent to manual review. `alert`: a live rule fire from a streaming
+            detector.'
+        status:
+          type: string
+          enum:
+          - open
+          - closed
+        subjectType:
+          type: string
+          description: What the case is about, for example `payment` or `customer`.
+        subjectId:
+          type: string
+        ruleId:
+          type: string
+        reasons:
+          type: array
+          items:
+            type: string
+        risk:
+          allOf:
+          - $ref: '#/components/schemas/RiskAssessment'
+          description: The risk assessment that opened a review case.
+        decision:
+          allOf:
+          - type: string
+            enum:
+            - approve
+            - decline
+            - confirm_fraud
+            - dismiss
+          description: Set when the case closes.
+        label:
+          allOf:
+          - type: string
+            enum:
+            - good
+            - fraud
+          description: The training label the decision produced, reported to the risk service for the subject payment.
+        labelReportedAt:
+          allOf:
+          - type: string
+            format: date-time
+          description: When the risk service accepted the label; empty while it is pending.
+        note:
+          type: string
+          maxLength: 2000
+        decidedBy:
+          type: string
+        decidedAt:
+          type: string
+          format: date-time
+        openedAt:
+          type: string
+          format: date-time
+    CaseDecisionInput:
+      type: object
+      required:
+      - decision
+      properties:
+        decision:
+          allOf:
+          - type: string
+            enum:
+            - approve
+            - decline
+            - confirm_fraud
+            - dismiss
+          description: Review cases take `approve` (the payment continues to routing; label good) or `decline` (the payment
+            is declined; label fraud). Alert cases take `confirm_fraud` (label fraud) or `dismiss` (label good). A label is
+            reported only when the subject is a payment.
+        note:
+          type: string
+          maxLength: 2000
     Customer:
       allOf:
       - $ref: '#/components/schemas/CustomerInput'
@@ -6343,62 +6576,7 @@ components:
         settlement:
           $ref: '#/components/schemas/Settlement'
         risk:
-          type: object
-          description: Risk advice at authorization. Shadow rules are listed but changed nothing.
-          properties:
-            decision:
-              type: string
-              enum:
-              - approve
-              - review
-              - step_up
-              - decline
-              - unavailable
-            score:
-              type: number
-              minimum: 0
-              maximum: 1
-            modelVersion:
-              type: string
-            policy:
-              type: string
-              enum:
-              - fail_open
-              - fail_closed
-              description: Set when risk scoring was unavailable.
-            reasons:
-              type: array
-              items:
-                type: string
-              description: Reasons from live rule hits.
-            rules:
-              type: array
-              items:
-                type: object
-                properties:
-                  id:
-                    type: string
-                  version:
-                    type: integer
-            shadowRules:
-              type: array
-              items:
-                type: object
-                properties:
-                  id:
-                    type: string
-                  version:
-                    type: integer
-            contributions:
-              type: array
-              description: Largest per-feature contributions to the score, signed, in log-odds.
-              items:
-                type: object
-                properties:
-                  feature:
-                    type: string
-                  weight:
-                    type: number
+          $ref: '#/components/schemas/RiskAssessment'
         reference:
           type: string
         metadata:
@@ -7196,6 +7374,63 @@ components:
           type: array
           items:
             type: string
+    RiskAssessment:
+      type: object
+      description: Risk advice at authorization. Shadow rules are listed but changed nothing.
+      properties:
+        decision:
+          type: string
+          enum:
+          - approve
+          - review
+          - step_up
+          - decline
+          - unavailable
+        score:
+          type: number
+          minimum: 0
+          maximum: 1
+        modelVersion:
+          type: string
+        policy:
+          type: string
+          enum:
+          - fail_open
+          - fail_closed
+          description: Set when risk scoring was unavailable.
+        reasons:
+          type: array
+          items:
+            type: string
+          description: Reasons from live rule hits.
+        rules:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              version:
+                type: integer
+        shadowRules:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              version:
+                type: integer
+        contributions:
+          type: array
+          description: Largest per-feature contributions to the score, signed, in log-odds.
+          items:
+            type: object
+            properties:
+              feature:
+                type: string
+              weight:
+                type: number
     RoutingConfig:
       allOf:
       - $ref: '#/components/schemas/RoutingConfigInput'

@@ -33,6 +33,9 @@ export const RULES: Rule[] = [
   { method: "POST", pattern: new RegExp(`^rules/${ID}:approvePromotion$`), permission: "rules:promote" },
   { method: "GET", pattern: /^alertGroups$/, permission: "alert_groups:read" },
   { method: "GET", pattern: /^events$/, permission: "events:read" },
+  { method: "GET", pattern: /^cases$/, permission: "cases:read" },
+  { method: "GET", pattern: new RegExp(`^cases/${ID}$`), permission: "cases:read" },
+  { method: "POST", pattern: new RegExp(`^cases/${ID}:decide$`), permission: "cases:write" },
 ];
 
 /** Query parameters the BFF passes through; everything else is dropped. */

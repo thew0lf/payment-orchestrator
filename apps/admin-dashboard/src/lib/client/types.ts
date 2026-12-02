@@ -15,3 +15,4 @@ export type Page<K extends string, T> = { [key in K]: T[] } & { nextPageToken?: 
 export type Rule = S["Rule"];
 export type AlertGroup = S["AlertGroup"];
 export type Event = S["Event"];
+export type Case = S["Case"];

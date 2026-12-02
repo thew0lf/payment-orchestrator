@@ -33,6 +33,14 @@ class FakeRisk : RiskScoringServiceGrpc.RiskScoringServiceImplBase() {
         if (d == Risk.RiskDecision.RISK_DECISION_REVIEW) b.addRuleHits(Risk.RuleHit.newBuilder().setRuleId("prepaid-trial").setRuleVersion(1).setReason("Prepaid card on a trial signup"))
         out.reply(b.build())
     }
+
+    @Volatile var labelsDown = false
+    val labels = CopyOnWriteArrayList<Risk.ReportLabelRequest>()
+    override fun reportLabel(req: Risk.ReportLabelRequest, out: StreamObserver<Risk.ReportLabelResponse>) {
+        if (labelsDown) return out.onError(Status.UNAVAILABLE.asRuntimeException())
+        labels += req
+        out.reply(Risk.ReportLabelResponse.getDefaultInstance())
+    }
 }
 
 /** Router: always ma_a on acq_north first, then ma_b on acq_west. Records every outcome. */

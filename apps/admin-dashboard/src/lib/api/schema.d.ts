@@ -97,6 +97,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List cases
+         * @description A case opens when risk sends a payment to review and when a detector fires live.
+         */
+        get: operations["listCases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{caseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        /** Get a case */
+        get: operations["getCase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{caseId}:decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close the case with an analyst decision. The decision becomes a training label for the subject payment. */
+        post: operations["decideCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/customers": {
         parameters: {
             query?: never;
@@ -1757,6 +1813,38 @@ export interface components {
             nextBankingDay?: string;
             holiday?: string;
         };
+        Case: {
+            id: string;
+            etag?: string;
+            /** @description `review`: a payment the risk service sent to manual review. `alert`: a live rule fire from a streaming detector. */
+            kind: "review" | "alert";
+            /** @enum {string} */
+            status: "open" | "closed";
+            /** @description What the case is about, for example `payment` or `customer`. */
+            subjectType: string;
+            subjectId: string;
+            ruleId?: string;
+            reasons?: string[];
+            /** @description The risk assessment that opened a review case. */
+            risk?: components["schemas"]["RiskAssessment"];
+            /** @description Set when the case closes. */
+            decision?: "approve" | "decline" | "confirm_fraud" | "dismiss";
+            /** @description The training label the decision produced, reported to the risk service for the subject payment. */
+            label?: "good" | "fraud";
+            /** @description When the risk service accepted the label; empty while it is pending. */
+            labelReportedAt?: string;
+            note?: string;
+            decidedBy?: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            /** Format: date-time */
+            openedAt: string;
+        };
+        CaseDecisionInput: {
+            /** @description Review cases take `approve` (the payment continues to routing; label good) or `decline` (the payment is declined; label fraud). Alert cases take `confirm_fraud` (label fraud) or `dismiss` (label good). A label is reported only when the subject is a payment. */
+            decision: "approve" | "decline" | "confirm_fraud" | "dismiss";
+            note?: string;
+        };
         Customer: components["schemas"]["CustomerInput"] & {
             id: string;
             etag?: string;
@@ -2064,33 +2152,7 @@ export interface components {
             decline?: components["schemas"]["Decline"];
             nextAction?: components["schemas"]["NextAction"];
             settlement?: components["schemas"]["Settlement"];
-            /** @description Risk advice at authorization. Shadow rules are listed but changed nothing. */
-            risk?: {
-                /** @enum {string} */
-                decision?: "approve" | "review" | "step_up" | "decline" | "unavailable";
-                score?: number;
-                modelVersion?: string;
-                /**
-                 * @description Set when risk scoring was unavailable.
-                 * @enum {string}
-                 */
-                policy?: "fail_open" | "fail_closed";
-                /** @description Reasons from live rule hits. */
-                reasons?: string[];
-                rules?: {
-                    id?: string;
-                    version?: number;
-                }[];
-                shadowRules?: {
-                    id?: string;
-                    version?: number;
-                }[];
-                /** @description Largest per-feature contributions to the score, signed, in log-odds. */
-                contributions?: {
-                    feature?: string;
-                    weight?: number;
-                }[];
-            };
+            risk?: components["schemas"]["RiskAssessment"];
             reference?: string;
             metadata?: {
                 [key: string]: string;
@@ -2420,6 +2482,33 @@ export interface components {
                 enum?: string[];
             }[];
             customMethods?: string[];
+        };
+        /** @description Risk advice at authorization. Shadow rules are listed but changed nothing. */
+        RiskAssessment: {
+            /** @enum {string} */
+            decision?: "approve" | "review" | "step_up" | "decline" | "unavailable";
+            score?: number;
+            modelVersion?: string;
+            /**
+             * @description Set when risk scoring was unavailable.
+             * @enum {string}
+             */
+            policy?: "fail_open" | "fail_closed";
+            /** @description Reasons from live rule hits. */
+            reasons?: string[];
+            rules?: {
+                id?: string;
+                version?: number;
+            }[];
+            shadowRules?: {
+                id?: string;
+                version?: number;
+            }[];
+            /** @description Largest per-feature contributions to the score, signed, in log-odds. */
+            contributions?: {
+                feature?: string;
+                weight?: number;
+            }[];
         };
         RoutingConfig: components["schemas"]["RoutingConfigInput"] & {
             id: string;
@@ -3126,6 +3215,125 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listCases: {
+        parameters: {
+            query?: {
+                pageSize?: components["parameters"]["PageSize"];
+                /** @description Opaque token from `nextPageToken`. Bound to the other list parameters. */
+                pageToken?: components["parameters"]["PageToken"];
+                /** @description RFC 7644 filter subset, for example `state eq "captured" and createdAt ge "2026-01-01T00:00:00Z"`. */
+                filter?: components["parameters"]["Filter"];
+                /** @description Comma list of `field [desc]`, limited to the caller's sortable fields from `:describe`. */
+                orderBy?: components["parameters"]["OrderBy"];
+                /** @description Comma list of fields to return. Unknown and unavailable fields return the same 400 `invalid-field-selection`. */
+                fields?: components["parameters"]["Fields"];
+            };
+            header?: {
+                /** @description Scope the request to a brand or company within the tenant. */
+                "X-Brand-Id"?: components["parameters"]["BrandId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page of results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cases: components["schemas"]["Case"][];
+                        nextPageToken?: string;
+                        totalSize: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getCase: {
+        parameters: {
+            query?: {
+                /** @description Comma list of fields to return. Unknown and unavailable fields return the same 400 `invalid-field-selection`. */
+                fields?: components["parameters"]["Fields"];
+            };
+            header?: {
+                /** @description Scope the request to a brand or company within the tenant. */
+                "X-Brand-Id"?: components["parameters"]["BrandId"];
+            };
+            path: {
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resource */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Case"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    decideCase: {
+        parameters: {
+            query: {
+                /** @description Client generated UUID4, the same on every retry of one operation. Required here (deviation 5). */
+                requestId: components["parameters"]["RequestIdRequired"];
+            };
+            header?: {
+                /** @description Scope the request to a brand or company within the tenant. */
+                "X-Brand-Id"?: components["parameters"]["BrandId"];
+                /** @description ETag from the last read. Mismatch returns 412 `precondition-failed`. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description Resource after the action A replay of an earlier request with the same `requestId` returns the same shape with `Idempotency-Replayed: true`. */
+            200: {
+                headers: {
+                    ETag?: string;
+                    "Idempotency-Replayed"?: boolean;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Case"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
             default: components["responses"]["Problem"];
         };
     };

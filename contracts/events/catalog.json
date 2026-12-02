@@ -56,6 +56,15 @@
       "partition_key": "aggregate_id"
     },
     {
+      "type": "case.decided",
+      "aggregate": "case",
+      "schema_version": 1,
+      "schema": "case/case.decided.v1.json",
+      "description": "An analyst closed a case; its decision is a training label for the subject payment.",
+      "topic": "payorch.case.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
       "type": "customer.profile_changed",
       "aggregate": "customer",
       "schema_version": 1,

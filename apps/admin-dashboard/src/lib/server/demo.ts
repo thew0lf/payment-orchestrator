@@ -20,6 +20,7 @@ type Delivery = S["WebhookDelivery"];
 type Rule = S["Rule"];
 type AlertGroup = S["AlertGroup"];
 type Event = S["Event"];
+type Case = S["Case"];
 
 export type DemoResponse = { status: number; body: unknown; headers?: Record<string, string> };
 
@@ -160,7 +161,7 @@ function buildPayments(accounts: MerchantAccount[]) {
         ? { rail: method === "ach_debit" ? "ach_standard" : "card", expectedSettlementAt: iso(created + 2 * 86_400_000), settledAt: created + 2 * 86_400_000 < BASE ? iso(created + 2 * 86_400_000 + 3_600_000) : undefined, status: created + 2 * 86_400_000 < BASE ? "settled" : "pending" }
         : undefined,
       risk: {
-        decision: score > 0.85 ? "decline" : score > 0.55 ? "step_up" : score > 0.35 ? "review" : "approve", score, modelVersion: "risk-2026.11.1",
+        decision: score > 0.85 ? "decline" : score > 0.55 ? "step_up" : score > 0.35 ? "review" : "approve", score, modelVersion: "risk-2026.12.1",
         contributions: [
           { feature: "log_amount_usd", weight: +(score * 1.4 - 0.3).toFixed(3) },
           { feature: "velocity_card_1h", weight: +(score * 0.9 - 0.2).toFixed(3) },
@@ -272,6 +273,46 @@ function buildAlerts(): { groups: AlertGroup[]; events: Event[] } {
   return { groups, events };
 }
 
+/** Two payments held for review and two live alerts, each an open case. */
+function buildCases(payments: Payment[]): Case[] {
+  const at = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+  const held = payments.filter((p) => p.state === "authorized").slice(0, 2);
+  const reviews: Case[] = held.map((p, i) => {
+    p.state = "risk_review" as Payment["state"];
+    p.risk = { ...p.risk, decision: "review" } as Payment["risk"];
+    return {
+      id: `case_rev${i + 1}`, etag: '"v1"', kind: "review", status: "open", subjectType: "payment", subjectId: p.id!,
+      reasons: [i === 0 ? "Prepaid card on a trial signup" : "First charge over $500 with card country different from billing country"],
+      risk: p.risk, openedAt: at(i + 1),
+    };
+  });
+  const alerts: Case[] = [
+    { id: "case_alr1", etag: '"v1"', kind: "alert", status: "open", subjectType: "merchant_account", subjectId: "ma_atlas_1", ruleId: "rul_disputealert", reasons: [], openedAt: at(2) },
+    { id: "case_alr2", etag: '"v1"', kind: "alert", status: "open", subjectType: "card", subjectId: "fp_7d1c", ruleId: "rul_velocity", reasons: [], openedAt: at(11) },
+  ];
+  return [...reviews, ...alerts];
+}
+
+const CASE_DECISIONS: Record<string, string[]> = { review: ["approve", "decline"], alert: ["confirm_fraud", "dismiss"] };
+
+function decideCase(s: Store, c: Case, body: Record<string, unknown>, principal: string): DemoResponse {
+  if (c.status !== "open") return problem(409, "case-closed", "The case is already closed");
+  const decision = String(body.decision ?? "");
+  if (!CASE_DECISIONS[c.kind]!.includes(decision)) {
+    return problem(400, "invalid-argument", `A ${c.kind} case takes ${CASE_DECISIONS[c.kind]!.join(" or ")}`, { errors: [{ field: "decision", code: "invalid", message: "not allowed for this case" }] });
+  }
+  const note = typeof body.note === "string" ? body.note : undefined;
+  if ((note?.length ?? 0) > 2000) return problem(400, "invalid-argument", "note is at most 2000 characters");
+  const label = c.subjectType === "payment" ? (decision === "approve" || decision === "dismiss" ? "good" : "fraud") : undefined;
+  const now = new Date().toISOString();
+  Object.assign(c, { status: "closed", decision, label, labelReportedAt: label ? now : undefined, note, decidedBy: principal, decidedAt: now, etag: '"v2"' });
+  if (c.kind === "review") {
+    const p = s.payments.find((x) => x.id === c.subjectId);
+    if (p && (p.state as string) === "risk_review") p.state = decision === "approve" ? "captured" : "declined";
+  }
+  return { status: 200, body: c, headers: { etag: c.etag! } };
+}
+
 // store
 
 class Store {
@@ -285,6 +326,7 @@ class Store {
   deliveries: Delivery[];
   rules = buildRules();
   alerts = buildAlerts();
+  cases: Case[];
   receipts = new Map<string, { fingerprint: string; status: number; resource: () => unknown }>();
   version = new Map<string, number>();
 
@@ -294,6 +336,7 @@ class Store {
     this.attempts = p.attempts;
     this.decisions = p.decisions;
     this.refunds = p.refunds;
+    this.cases = buildCases(this.payments);
     const w = buildWebhooks();
     this.endpoints = w.endpoints;
     this.deliveries = w.deliveries;
@@ -428,6 +471,15 @@ export function handle(method: string, path: string, q: URLSearchParams, body: R
         return s.rules.find((r) => r.id === itemId) ? { status: 200, body: s.rules.find((r) => r.id === itemId) } : problem(404, "not-found", "Not found");
       case "alertGroups":
         return { status: 200, body: { alertGroups: s.alerts.groups, totalSize: s.alerts.groups.length } };
+      case "cases": {
+        if (rawId) {
+          const c = s.cases.find((x) => x.id === itemId);
+          return c ? { status: 200, body: c, headers: { etag: c.etag ?? '"v1"' } } : problem(404, "not-found", "Not found");
+        }
+        const status = /status eq "(open|closed)"/.exec(q.get("filter") ?? "")?.[1];
+        const rows = status ? s.cases.filter((c) => c.status === status) : s.cases;
+        return { status: 200, body: { cases: rows, totalSize: rows.length } };
+      }
       case "events": {
         const type = /^type eq "([a-z_.]+)"$/.exec(q.get("filter") ?? "")?.[1];
         const rows = type ? s.alerts.events.filter((e) => e.type === type) : s.alerts.events;
@@ -457,6 +509,25 @@ export function handle(method: string, path: string, q: URLSearchParams, body: R
       const created = res.body;
       s.receipts.set(key, { fingerprint, status: res.status, resource: () => (verb === "refund" ? created : s.payments.find((x) => x.id === itemId)) });
     }
+    return res;
+  }
+
+  if (method === "POST" && colName === "cases" && itemId && verb === "decide") {
+    const requestId = q.get("requestId");
+    if (!requestId) return problem(400, "request-id-required", "Request id required");
+    const c = s.cases.find((x) => x.id === itemId);
+    if (!c) return problem(404, "not-found", "Not found");
+    const key = `${principal}|POST|${path}|${requestId}`;
+    const fingerprint = JSON.stringify(body ?? {});
+    const prior = s.receipts.get(key);
+    if (prior) {
+      if (prior.fingerprint !== fingerprint) return problem(422, "request-id-reused", "Request id reused with a different request");
+      return { status: prior.status, body: prior.resource(), headers: { "idempotency-replayed": "true" } };
+    }
+    const ifMatch = headers.get("if-match");
+    if (ifMatch && ifMatch !== (c.etag ?? '"v1"')) return problem(412, "precondition-failed", "The case changed since it was read");
+    const res = decideCase(s, c, body ?? {}, principal);
+    if (res.status < 300) s.receipts.set(key, { fingerprint, status: res.status, resource: () => c });
     return res;
   }
 

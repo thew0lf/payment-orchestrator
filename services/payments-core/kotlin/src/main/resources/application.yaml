@@ -50,9 +50,9 @@ payorch:
     charge-timeout: ${CHARGE_TIMEOUT:60s}
   # Permissions per operator role. Tokens name a role; the core decides what it may do.
   operator-roles:
-    ops: payments:read payments:write payments:refund merchant_accounts:read merchant_accounts:write routing:read payouts:read webhooks:read webhooks:manage rules:read alert_groups:read events:read
+    ops: payments:read payments:write payments:refund merchant_accounts:read merchant_accounts:write routing:read payouts:read webhooks:read webhooks:manage rules:read alert_groups:read events:read cases:read
     finance: payments:read payees:read payees:write payouts:read payouts:write merchant_accounts:read events:read
-    risk: payments:read routing:read merchant_accounts:read rules:read rules:write rules:promote alert_groups:read events:read
+    risk: payments:read routing:read merchant_accounts:read rules:read rules:write rules:promote alert_groups:read events:read cases:read cases:write
     viewer: payments:read merchant_accounts:read
     security: security:review events:read
 logging:

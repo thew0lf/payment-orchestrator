@@ -176,13 +176,7 @@ schemas["Payment"] = {"type": "object", "required": ["id", "state", "amount", "c
     "merchantAccountId": {"type": "string", "description": "Account that approved the payment; refunds and voids always go here."},
     "processorId": ID, "processorTransactionId": ID, "decline": ref("Decline"), "nextAction": ref("NextAction"),
     "settlement": ref("Settlement"),
-    "risk": {"type": "object", "description": "Risk advice at authorization. Shadow rules are listed but changed nothing.", "properties": {
-        "decision": ENUM("approve", "review", "step_up", "decline", "unavailable"), "score": {"type": "number", "minimum": 0, "maximum": 1}, "modelVersion": ID,
-        "policy": {**ENUM("fail_open", "fail_closed"), "description": "Set when risk scoring was unavailable."},
-        "reasons": {"type": "array", "items": {"type": "string"}, "description": "Reasons from live rule hits."},
-        "rules": {"type": "array", "items": {"type": "object", "properties": {"id": ID, "version": {"type": "integer"}}}},
-        "shadowRules": {"type": "array", "items": {"type": "object", "properties": {"id": ID, "version": {"type": "integer"}}}},
-        "contributions": {"type": "array", "description": "Largest per-feature contributions to the score, signed, in log-odds.", "items": {"type": "object", "properties": {"feature": ID, "weight": {"type": "number"}}}}}},
+    "risk": ref("RiskAssessment"),
     "reference": ID, "metadata": {"type": "object", "additionalProperties": ID}, "createdAt": TS, "updatedAt": TS}}
 
 schemas["PaymentAttempt"] = {"type": "object", "required": ["attemptNumber", "merchantAccountId", "outcome", "createdAt"], "properties": {
@@ -395,6 +389,28 @@ schemas["Event"] = {"type": "object", "required": ["id", "type", "schemaVersion"
     "schemaVersion": {"type": "integer"}, "aggregateType": ID, "aggregateId": ID, "aggregateSequence": {"type": "integer"}, "occurredAt": TS,
     "data": {"type": "object", "description": "Body validated against contracts/events/<aggregate>/<type>.v<schemaVersion>.json"}}}
 
+schemas["RiskAssessment"] = {"type": "object", "description": "Risk advice at authorization. Shadow rules are listed but changed nothing.", "properties": {
+        "decision": ENUM("approve", "review", "step_up", "decline", "unavailable"), "score": {"type": "number", "minimum": 0, "maximum": 1}, "modelVersion": ID,
+        "policy": {**ENUM("fail_open", "fail_closed"), "description": "Set when risk scoring was unavailable."},
+        "reasons": {"type": "array", "items": {"type": "string"}, "description": "Reasons from live rule hits."},
+        "rules": {"type": "array", "items": {"type": "object", "properties": {"id": ID, "version": {"type": "integer"}}}},
+        "shadowRules": {"type": "array", "items": {"type": "object", "properties": {"id": ID, "version": {"type": "integer"}}}},
+        "contributions": {"type": "array", "description": "Largest per-feature contributions to the score, signed, in log-odds.", "items": {"type": "object", "properties": {"feature": ID, "weight": {"type": "number"}}}}}}
+schemas["Case"] = {"type": "object", "required": ["id", "kind", "status", "subjectType", "subjectId", "openedAt"], "properties": {
+    "id": ID, "etag": ID,
+    "kind": {"allOf": [ENUM("review", "alert")], "description": "`review`: a payment the risk service sent to manual review. `alert`: a live rule fire from a streaming detector."},
+    "status": ENUM("open", "closed"),
+    "subjectType": {"type": "string", "description": "What the case is about, for example `payment` or `customer`."}, "subjectId": ID,
+    "ruleId": ID, "reasons": arr({"type": "string"}),
+    "risk": {"allOf": [ref("RiskAssessment")], "description": "The risk assessment that opened a review case."},
+    "decision": {"allOf": [ENUM("approve", "decline", "confirm_fraud", "dismiss")], "description": "Set when the case closes."},
+    "label": {"allOf": [ENUM("good", "fraud")], "description": "The training label the decision produced, reported to the risk service for the subject payment."},
+    "labelReportedAt": {"allOf": [TS], "description": "When the risk service accepted the label; empty while it is pending."},
+    "note": {"type": "string", "maxLength": 2000}, "decidedBy": ID, "decidedAt": TS, "openedAt": TS}}
+schemas["CaseDecisionInput"] = {"type": "object", "required": ["decision"], "properties": {
+    "decision": {"allOf": [ENUM("approve", "decline", "confirm_fraud", "dismiss")], "description": "Review cases take `approve` (the payment continues to routing; label good) or `decline` (the payment is declined; label fraud). Alert cases take `confirm_fraud` (label fraud) or `dismiss` (label good). A label is reported only when the subject is a payment."},
+    "note": {"type": "string", "maxLength": 2000}}}
+
 # ------------------------------------------------------------------ resources
 
 # Each resource: collection (plural camelCase), schema, input schema, methods, custom methods, filterable fields.
@@ -456,6 +472,8 @@ RESOURCES = [
      "custom": [("requestPromotion", "POST", "Ask for the rule to move to its next stage (draft to shadow, shadow to live)", None, "Rule", True, True),
                 ("approvePromotion", "POST", "Approve a pending promotion; refused for the person who requested it", None, "Rule", True, True)]},
     {"collection": "events", "tag": "Events", "schema": "Event", "methods": ["list", "get"], "note": "The same events delivered to webhook endpoints, kept 90 days."},
+    {"collection": "cases", "tag": "Cases", "schema": "Case", "methods": ["list", "get"], "note": "A case opens when risk sends a payment to review and when a detector fires live.",
+     "custom": [("decide", "POST", "Close the case with an analyst decision. The decision becomes a training label for the subject payment.", ref("CaseDecisionInput"), "Case", True, True)]},
 ]
 
 WEBHOOK_DOC = """## Webhooks
@@ -625,7 +643,7 @@ paths["/bankingCalendar:holidays"] = {"get": op("bankingCalendarHolidays", "Sett
 
 # The permission each operation requires, as x-required-permissions. The core's guard reads this
 # field from this document, so the docs and the enforcement cannot disagree.
-SCOPES = ["payments:read", "payments:write", "payments:refund", "customers:read", "customers:write", "payment_methods:read", "payment_methods:write", "wallet_sessions:write", "subscriptions:read", "subscriptions:write", "invoices:read", "invoices:write", "disputes:read", "disputes:write", "payees:read", "payees:write", "payouts:read", "payouts:write", "settlement:read", "merchant_accounts:read", "merchant_accounts:write", "routing:read", "routing:write", "webhooks:read", "webhooks:manage", "alert_groups:read", "alert_groups:write", "rules:read", "rules:write", "rules:promote", "events:read"]
+SCOPES = ["payments:read", "payments:write", "payments:refund", "customers:read", "customers:write", "payment_methods:read", "payment_methods:write", "wallet_sessions:write", "subscriptions:read", "subscriptions:write", "invoices:read", "invoices:write", "disputes:read", "disputes:write", "payees:read", "payees:write", "payouts:read", "payouts:write", "settlement:read", "merchant_accounts:read", "merchant_accounts:write", "routing:read", "routing:write", "webhooks:read", "webhooks:manage", "alert_groups:read", "alert_groups:write", "rules:read", "rules:write", "rules:promote", "events:read", "cases:read", "cases:write"]
 SCOPE_OF = {"refunds": "payments", "paymentMethods": "payment_methods", "walletSessions": "wallet_sessions", "plans": "subscriptions",
             "payoutBatches": "payouts", "merchantAccounts": "merchant_accounts", "routingConfigs": "routing", "routingDecisions": "routing",
             "webhookEndpoints": "webhooks", "webhookDeliveries": "webhooks", "alertGroups": "alert_groups", "bankingCalendar": "settlement"}
@@ -685,6 +703,7 @@ doc = {
         {"name": "Rules", "description": "Routing, risk and alert rules on the shared condition tree, with shadow results and two-person promotion."},
         {"name": "Notifications", "description": "Alert groups: channels and event subscriptions for tenant operators."},
         {"name": "Events", "description": "Tenant event feed, the same events delivered to webhooks."},
+        {"name": "Cases", "description": "Manual reviews and detector alerts as cases; an analyst's decision becomes a training label."},
     ],
     "paths": dict(sorted(paths.items())),
     "components": {

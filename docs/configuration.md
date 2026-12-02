@@ -92,6 +92,7 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `TEMPORAL_TARGET` | empty | Temporal frontend; when set, each charge runs as a workflow and this process is also a worker; empty runs the charge in the request |
 | `TEMPORAL_NAMESPACE`, `TEMPORAL_TASK_QUEUE` | `default`, `payments-core` | Namespace and task queue of the payment workflows |
 | `RISK_FAIL_OPEN_BELOW_MINOR` | `5000` | Below this amount a risk outage lets the payment continue; at or above it the payment fails closed |
+| `CASES_TOPIC`, `CASES_CONSUMER_GROUP` | `payorch.rule.v1`, `payments-core-cases` | With `KAFKA_BROKERS` set, live `rule.fired` events on this topic open alert cases; the group commits after each batch |
 | `NETWORK_CHECKS_MAX_AGE` | `30d` | AVS and CVV results of a payment method's last authorization are sent to risk while younger than this |
 | `AUTHORIZATION_EXPIRY` | `7d` | An authorization not captured within this time is voided at the processor |
 | `CHARGE_TIMEOUT` | `60s` | How long the API waits for the charge workflow before answering with the payment as it stands |

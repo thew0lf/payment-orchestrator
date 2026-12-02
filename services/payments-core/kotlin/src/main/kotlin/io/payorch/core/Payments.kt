@@ -38,10 +38,11 @@ class Payments(
     private val down: Downstream,
     private val props: CoreProperties,
     private val workflows: org.springframework.beans.factory.ObjectProvider<PaymentWorkflows>,
+    private val cases: CaseStore,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    private fun context(tenant: String, key: String = "") =
+    internal fun context(tenant: String, key: String = "") =
         Common.RequestContext.newBuilder().setTenant(Common.TenantRef.newBuilder().setTenantId(tenant)).setIdempotencyKey(key).build()
 
     private fun money(amount: Long, currency: String) = Common.Money.newBuilder().setAmountMinor(amount).setCurrency(currency).build()
@@ -167,6 +168,28 @@ class Payments(
             .build()
     }
 
+    /**
+     * An analyst approved a payment held for review: it goes on to routing and authorization in this
+     * process, with the risk assessment it already has. Anything but RISK_REVIEW is left alone.
+     */
+    fun releaseReviewed(tenant: String, paymentId: String): PaymentRow? {
+        val p = store.payment(tenant, paymentId) ?: return null
+        if (p.state != PaymentState.RISK_REVIEW) return p
+        val method = store.method(tenant, p.paymentMethodId) ?: return p
+        val plan = route(p, card(method), p.risk) ?: return reload(p)
+        for (hop in plan.hops.indices) {
+            if (!attempt(reload(p), method, plan, hop)) break
+        }
+        return reload(p)
+    }
+
+    /** An analyst declined a payment held for review. Anything but RISK_REVIEW is left alone. */
+    fun declineReviewed(tenant: String, paymentId: String): PaymentRow? {
+        val p = store.payment(tenant, paymentId) ?: return null
+        if (p.state != PaymentState.RISK_REVIEW) return p
+        return finish(p, PaymentState.DECLINED, decline = platformDecline("fraud_suspected", "hard"))
+    }
+
     /** Runs the whole charge in this process: assess, then each hop until one finishes the payment. */
     fun charge(start: PaymentRow, method: MethodRow): PaymentRow {
         val plan = assess(start, method) ?: return reload(start)
@@ -214,6 +237,8 @@ class Payments(
             }
             if (stop != null) {
                 finish(p, stop, decline = if (stop == PaymentState.DECLINED) platformDecline("fraud_suspected", "hard") else null, risk = scored)
+                // A payment held for review gets a case an analyst closes (Cases).
+                if (stop == PaymentState.RISK_REVIEW && reload(p).state == PaymentState.RISK_REVIEW) cases.openReview(p.tenantId, p.id, scored)
                 return null
             }
             scored
@@ -227,7 +252,12 @@ class Payments(
             mapOf("decision" to "unavailable", "policy" to "fail_open")
         }
 
-        // 2. Route.
+        return route(p, pm, risk)
+    }
+
+    /** Routing for an assessed payment: AUTHORIZING with the plan, or null when the payment finished here. */
+    private fun route(p0: PaymentRow, pm: Common.PaymentMethodRef, risk: Map<String, Any?>?): Plan? {
+        var p = p0
         val route = try {
             down.router().route(
                 Router.RouteRequest.newBuilder().setContext(context(p.tenantId)).setPaymentId(p.id).setKind(Common.AttemptKind.ATTEMPT_KIND_INITIAL)

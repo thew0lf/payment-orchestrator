@@ -97,6 +97,28 @@ describe("demo backend", () => {
     expect(post(`rules/${id}:approvePromotion`, rid(), {}, {}, "usr_risk_2").status).toBe(409);
   });
 
+  it("closes a review case once, moves its payment and labels it", () => {
+    const open = get("cases", { filter: 'status eq "open"' }).body as { cases: { id: string; kind: string; subjectId: string; etag: string }[] };
+    const review = open.cases.find((c) => c.kind === "review")!;
+    expect(store().payments.find((p) => p.id === review.subjectId)!.state).toBe("risk_review");
+    expect(post(`cases/${review.id}:decide`, rid(), { decision: "dismiss" }, {}, "usr_risk").status).toBe(400);
+    expect(post(`cases/${review.id}:decide`, rid(), { decision: "approve" }, { "if-match": '"stale"' }, "usr_risk").status).toBe(412);
+    const id = rid();
+    const ok = post(`cases/${review.id}:decide`, id, { decision: "decline", note: "stolen card" }, { "if-match": review.etag }, "usr_risk");
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ status: "closed", decision: "decline", label: "fraud", decidedBy: "usr_risk" });
+    expect(store().payments.find((p) => p.id === review.subjectId)!.state).toBe("declined");
+    expect(post(`cases/${review.id}:decide`, id, { decision: "decline", note: "stolen card" }, {}, "usr_risk").headers?.["idempotency-replayed"]).toBe("true");
+    expect(post(`cases/${review.id}:decide`, rid(), { decision: "approve" }, {}, "usr_risk").status).toBe(409);
+  });
+
+  it("closes an alert about something other than a payment without a label", () => {
+    const alert = (get("cases").body as { cases: { id: string; kind: string; subjectType: string }[] }).cases.find((c) => c.kind === "alert" && c.subjectType !== "payment")!;
+    const res = post(`cases/${alert.id}:decide`, rid(), { decision: "dismiss" }, {}, "usr_risk");
+    expect(res.status).toBe(200);
+    expect((res.body as { label?: string }).label).toBeUndefined();
+  });
+
   it("rotates a credential once per requestId", () => {
     const a = store().accounts[0]!;
     const r = rid();
