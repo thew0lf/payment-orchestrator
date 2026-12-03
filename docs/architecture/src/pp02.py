@@ -104,7 +104,7 @@ def context():
     b = []
     b.append(zone(200, 20, 320, 250, "PAYMENT ORCHESTRATOR"))
     b.append(box(220, 44, 280, 34, "Public API · AIP profile", "requestId · If-Match · RFC 9457 problems", fill=TINT))
-    b.append(box(220, 88, 135, 40, "Payments core", "Kotlin · Temporal", em=True))
+    b.append(box(220, 88, 135, 40, "Payments core", "Kotlin · Spring Boot", em=True))
     b.append(box(365, 88, 135, 40, "Risk scoring", "Python · rules + model"))
     b.append(box(220, 138, 135, 40, "Router", "Go · caps · cascade"))
     b.append(box(365, 138, 135, 40, "Payout gateway", "Kotlin · rails"))
@@ -122,7 +122,7 @@ def context():
     b.append(f'<text x="635" y="97" text-anchor="middle" fill="{NAVY}" font-size="8.5">Forward over TLS, from the vault</text>')
     b.append(arrow(500, 158, 558, 136, mid="c1"))
     b.append(arrow(500, 236, 558, 210, mid="c1"))
-    b.append(box(200, 284, 320, 30, "Ledger + outbox → Kafka → BigQuery · webhooks out", fill=TINT))
+    b.append(box(200, 284, 320, 30, "Ledger + outbox → Kafka → detectors · cases · archive", fill=TINT))
     return figure(svg(730, 324, "".join(b), "c1"), "System context. Tenants and their customers on the left, the institutions that move money on the right. Only the two services in the red zone ever see a card.")
 
 
@@ -136,13 +136,13 @@ def charge():
         ("Core", "Router", "Route", "call"),
         ("Router", "Core", "A, cascade [B] · config default v4", "reply"),
         ("Core", "Core", "commit authorizing · hop 0", "self"),
-        ("Core", "Connector", "Authorize  key pay_1/0", "call"),
+        ("Core", "Connector", "Authorize  key pay_1/1", "call"),
         ("Connector", "Vault", "Forward template", "call"),
         ("Vault", "Processor A", "card inside TLS", "call"),
         ("Processor A", "Vault", "91 issuer unavailable", "reply", "bad"),
         ("Connector", "Core", "DECLINED · soft · advice cascade", "reply", "bad"),
         ("Core", "Router", "RecordOutcome hop 0", "call"),
-        ("Core", "Connector", "Authorize  key pay_1/1", "call"),
+        ("Core", "Connector", "Authorize  key pay_1/2", "call"),
         ("Connector", "Vault", "Forward template", "call"),
         ("Vault", "Processor B", "card inside TLS", "call"),
         ("Processor B", "Vault", "approved", "reply", "good"),
@@ -155,23 +155,22 @@ def charge():
 
 
 def unknown():
-    parts = [("Core", "Kotlin"), ("Workflow", "Temporal"), ("Connector", "Go"), ("Processor", ""), ("Reconciler", "Temporal")]
+    parts = [("Core", "Kotlin"), ("Workflow", "Temporal"), ("Connector", "Go"), ("Processor", ""), ("Reconciler", "scheduled, 30 s")]
     m = [
-        ("Core", "Connector", "Authorize  key pay_2/0", "call"),
+        ("Core", "Connector", "Authorize  key pay_2/1", "call"),
         ("Connector", "Processor", "authorize", "call"),
         ("Processor", "Processor", "charge recorded", "self"),
         ("Processor", "Connector", "answer lost (timeout)", "reply", "bad"),
         ("Connector", "Core", "UNKNOWN", "reply", "bad"),
         ("Core", "Core", "commit state unknown · no retry", "self"),
-        ("Core", "Reconciler", "start reconcile(pay_2)", "call"),
-        ("", "", "backoff: 30 s, 2 min, 10 min ...", "gap"),
+        ("", "", "every 30 s until found, failed after 30 min", "gap"),
         ("Reconciler", "Connector", "GetStatus  payment pay_2", "call"),
         ("Connector", "Processor", "lookup by merchant reference", "call"),
         ("Processor", "Connector", "captured · ptx ATL_8", "reply", "good"),
         ("Connector", "Reconciler", "found · CAPTURED", "reply", "good"),
         ("Reconciler", "Core", "resolve: captured", "call"),
         ("Core", "Core", "state captured + ledger + event", "self"),
-        ("", "", "not found after the window: failed, with nothing charged", "gap"),
+        ("", "", "not found after 30 min: failed, with nothing charged", "gap"),
     ]
     return figure(sequence(parts, m, "s2", width=720), "A lost answer. The payment waits in UNKNOWN and the reconciler asks the processor; nothing re-charges it. A replay of the same key returns the processor's true answer as well.")
 
@@ -222,29 +221,26 @@ def deployment():
     b = []
     b.append(zone(14, 14, 420, 300, "AWS · PRIMARY REGION"))
     b.append(zone(28, 36, 190, 128, "EKS general pool"))
-    for i, t in enumerate(["Payments core", "Router", "Risk", "Payout gateway", "Console"]):
+    for i, t in enumerate(["Payments core", "Router", "Risk", "Payout gateway", "Console", "Assistant"]):
         b.append(box(38 + (i % 2) * 88, 56 + (i // 2) * 34, 82, 26, t))
     b.append(zone(232, 36, 190, 128, "EKS PCI pool · tainted", color=RED, fill="#fbf3f3"))
     b.append(box(244, 60, 82, 40, "Connector", "gateway"))
     b.append(box(332, 60, 82, 40, "Token", "vault"))
     b.append(box(244, 112, 170, 40, "Egress firewall", "domain allow list · 443"))
-    for i, (t, s) in enumerate([("Aurora PostgreSQL", "ledger · outbox"), ("MSK + Debezium", "events"), ("ElastiCache", "Valkey")]):
+    for i, (t, s) in enumerate([("Aurora PostgreSQL", "ledger · outbox"), ("MSK", "events from the outbox relay"), ("ElastiCache", "Valkey · router")]):
         b.append(box(28 + i * 134, 180, 126, 40, t, s, fill=TINT))
-    for i, (t, s) in enumerate([("KMS + CloudHSM opt.", "keys by data class"), ("S3 Object Lock", "audit · evidence"), ("CloudTrail · Config", "Security Hub")]):
+    for i, (t, s) in enumerate([("KMS + CloudHSM opt.", "vault KEK · vault role only"), ("S3 Object Lock", "audit · evidence"), ("Vault Aurora", "PCI subnets")]):
         b.append(box(28 + i * 134, 232, 126, 40, t, s, fill=TINT))
-    b.append(f'<text x="28" y="300" fill="{MUTED}" font-size="8.5">Three availability zones · WAF on the public load balancer · PrivateLink to processors where offered</text>')
+    b.append(f'<text x="28" y="300" fill="{MUTED}" font-size="8.5">Three availability zones · WAF on the public load balancer · EMR Serverless data jobs · Bedrock for the assistant</text>')
     b.append(zone(470, 14, 236, 196, "GCP · LIVE EDGE", color=BLUE))
     b.append(box(484, 40, 208, 34, "Cloud Armor · global LB", fill=TINT))
     b.append(box(484, 84, 100, 40, "Webhook", "ingester"))
-    b.append(box(592, 84, 100, 40, "Connector", "edge"))
+    b.append(box(592, 84, 100, 40, "Connector", "gateway"))
     b.append(box(484, 134, 100, 40, "Risk", "scoring"))
-    b.append(box(592, 134, 100, 40, "BigQuery", "reports"))
-    b.append(zone(470, 226, 236, 88, "SPANS BOTH CLOUDS", color=MUTED))
-    b.append(box(484, 248, 100, 40, "Temporal", "Cloud"))
-    b.append(box(592, 248, 100, 40, "MongoDB", "Atlas · config"))
+    b.append(box(592, 134, 100, 40, "Router"))
     b.append(arrow(434, 200, 482, 154, "events", mid="d1", lx=452, ly=170))
     b.append(arrow(468, 104, 436, 104, "verified webhooks", mid="d1", lx=452, ly=96))
-    return figure(svg(720, 324, "".join(b), "d1"), "Two clouds. The ledger is written only in AWS; GCP runs the edge, risk and analytics live, and Temporal and MongoDB Atlas span both. Azure equivalents are mapped in Section 06.")
+    return figure(svg(720, 324, "".join(b), "d1"), "Two clouds. The ledger is written only in AWS; the GCP edge module runs the connector gateway, router, webhook ingester and risk service on GKE Autopilot. Azure equivalents are mapped in Section 06.")
 
 
 def network():
@@ -262,9 +258,10 @@ def network():
         ("public → app", "ingress controller to console, API and ingester", "ok"),
         ("app → data", "5432 · 6379 · 9098, per service in NetworkPolicy", "ok"),
         ("app → pci", "core and ingester to connector gateway 50063", "ok"),
-        ("pci → pci", "connector gateway to vault 50061, nothing else", "ok"),
+        ("pci → pci", "connector gateway to vault 50061", "ok"),
+        ("pci → data (vault)", "vault to its own Aurora 5432 in the PCI subnets", "ok"),
         ("pci → firewall → internet", "processor domains on the allow list, 443", "ok"),
-        ("pci → data", "denied: the CDE stores nothing outside itself", "deny"),
+        ("pci → app data", "denied: the CDE reaches no store outside itself", "deny"),
         ("anything else", "denied by default in every direction", "deny"),
     ]
     b.append(f'<text x="400" y="30" font-weight="600" fill="{INK}">Allowed flows</text>')
@@ -272,7 +269,7 @@ def network():
         y = 50 + i * 30
         col = GREEN if k == "ok" else RED
         b.append(f'<circle cx="406" cy="{y - 3}" r="4" fill="{col}"/><text x="418" y="{y}" font-weight="600" fill="{INK}">{e(a)}</text><text x="418" y="{y + 12}" fill="{MUTED}" font-size="8.5">{e(d)}</text>')
-    return figure(svg(720, 290, "".join(b), "n1"), "Network zones in the primary VPC (aws-network module, default 10.40.0.0/16). Security groups and Kubernetes NetworkPolicy enforce the list today; security groups for pods (G9) add a per-pod layer.")
+    return figure(svg(720, 290, "".join(b), "n1"), "Network zones in the primary VPC (aws-network module, default 10.40.0.0/16). Network ACLs, security groups, security groups for the connector gateway and vault pods, Kubernetes NetworkPolicy, and Istio AuthorizationPolicy over STRICT mTLS enforce the list; AWS Network Firewall enforces the domain allow list.")
 
 
 def scopes():
@@ -298,15 +295,15 @@ def scopes():
     for i, n in enumerate(notes):
         b.append(f'<text x="20" y="{270 + i * 15}" fill="{INK}" font-size="8.8">· {e(n)}</text>')
     b.append(f'<rect x="306" y="140" width="0" height="0"/><text x="306" y="138" fill="{RED}" font-size="8.5">DENY payments:refund</text>')
-    return figure(svg(720, 350, "".join(b), "p1"), "The authorization scope tree (ADR 3). Here a DENY on the Acme Go brand removes refunds from everyone beneath it, even holders of payments:* at the tenant.")
+    return figure(svg(720, 350, "".join(b), "p1"), "The authorization model of ADR 3. The core enforces permission codes per role and per API key from x-required-permissions.")
 
 
 def events():
     b = []
     b.append(box(20, 60, 130, 50, "Payments core", "state + ledger + outbox", em=True))
-    b.append(box(190, 60, 110, 50, "Debezium", "outbox connector"))
+    b.append(box(190, 60, 110, 50, "Outbox relay", "in the core"))
     b.append(box(340, 60, 120, 50, "Kafka", "partitioned by aggregate", fill=TINT))
-    consumers = [("Webhooks out", "signed · retried · logged"), ("Notifications", "alert groups · preferences"), ("BigQuery", "reports · routing history"), ("Risk features", "velocity from events"), ("Reconciliation", "settlement files")]
+    consumers = [("Cases", "rule.fired → alert cases"), ("Risk detectors", "streaming · shadow first"), ("Velocity features", "risk-scoring stream"), ("Event archive", "S3 · read by data jobs")]
     for i, (t, s) in enumerate(consumers):
         y = 10 + i * 46
         b.append(box(530, y, 170, 38, t, s))
@@ -316,22 +313,22 @@ def events():
     b.append(box(190, 150, 270, 52, "Webhook ingester", "processor webhooks, verified and deduplicated", fill=TINT))
     b.append(arrow(400, 150, 400, 112, mid="e1"))
     b.append(f'<text x="20" y="232" fill="{INK}" font-size="8.8">· An event exists if and only if its state change committed: the outbox row is in the same transaction.</text>')
-    b.append(f'<text x="20" y="247" fill="{INK}" font-size="8.8">· Every consumer deduplicates on event id; order is guaranteed per aggregate, never across aggregates.</text>')
-    b.append(f'<text x="20" y="262" fill="{INK}" font-size="8.8">· Tenants receive the same events, with the same schemas, as webhooks and through the event feed.</text>')
-    return figure(svg(720, 272, "".join(b), "e1"), "Events. One outbox, one stream, many consumers; reports are built from events and never from the transactional tables.")
+    b.append(f'<text x="20" y="247" fill="{INK}" font-size="8.8">· Events are keyed by aggregate id, so events of one aggregate share a partition.</text>')
+    b.append(f'<text x="20" y="262" fill="{INK}" font-size="8.8">· Every event body is validated against its schema in contracts/events by the catalog consistency check.</text>')
+    return figure(svg(720, 272, "".join(b), "e1"), "Events. One outbox, one stream, several consumers; batch jobs read the archive and never the transactional tables.")
 
 
 AZURE = [
     ("Kubernetes", "EKS", "GKE", "AKS"),
-    ("Relational, store of record", "Aurora PostgreSQL", "AlloyDB (reads only)", "Azure Database for PostgreSQL Flexible Server"),
-    ("Event stream", "MSK + Debezium", "Managed Kafka (consumers)", "Event Hubs (Kafka API) or HDInsight Kafka"),
-    ("Hot state", "ElastiCache (Valkey)", "Memorystore (Valkey)", "Azure Cache for Redis"),
-    ("Keys", "KMS, CloudHSM", "Cloud KMS, Cloud HSM", "Key Vault, Managed HSM"),
+    ("Relational, store of record", "Aurora PostgreSQL", "none", "Azure Database for PostgreSQL Flexible Server"),
+    ("Event stream", "MSK", "none", "Event Hubs (Kafka API) or HDInsight Kafka"),
+    ("Hot state", "ElastiCache (Valkey)", "none", "Azure Cache for Redis"),
+    ("Keys", "KMS, optional CloudHSM", "Cloud KMS", "Key Vault, Managed HSM"),
     ("Edge protection", "WAF, Shield", "Cloud Armor", "Front Door WAF, DDoS Protection"),
     ("Egress control", "Network Firewall", "Cloud NGFW", "Azure Firewall"),
-    ("Immutable storage", "S3 Object Lock", "GCS bucket lock", "Blob immutable storage"),
+    ("Immutable storage", "S3 Object Lock", "locked log bucket", "Blob immutable storage"),
     ("Audit", "CloudTrail, Config, Security Hub", "Cloud Audit Logs, SCC", "Activity Log, Policy, Defender for Cloud"),
-    ("Analytics", "(exports to BigQuery)", "BigQuery", "Synapse or Fabric"),
+    ("Batch jobs", "EMR Serverless over the S3 archive", "none", "Synapse or Fabric"),
 ]
 
 
@@ -347,7 +344,7 @@ def body() -> str:
   <div class="eyebrow">SECTION 02</div>
   <h2>A charge, end to end</h2>
   {charge()}
-  <p>The same sequence runs locally against the simulator: <code>deploy/local/smoke.sh</code> drives the router and connector exactly as the core does, including the issuer outage that cascades from <code>acq_north</code> to <code>acq_west</code>.</p>
+  <p><code>deploy/local/smoke.sh</code> drives the router and the connector simulator the way the core does; the simulator answers in place of the vault and the processors, including the issuer outage that cascades from <code>acq_north</code> to <code>acq_west</code>.</p>
 </section>
 <section class="pb">
   <div class="eyebrow">SECTION 03</div>

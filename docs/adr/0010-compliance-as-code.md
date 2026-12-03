@@ -14,10 +14,11 @@ sets cost four times as much and drift apart.
 - `infra/terraform/controls/matrix.yaml` defines each control once (for example
   `encryption_at_rest`, `network_segmentation`) and maps it to the requirement ids in all four
   frameworks.
-- Terraform tags every AWS resource `ctrl:<id>` and labels every GCP resource `ctrl-<id>`; the
-  Helm chart labels every workload `ctrl.payorch.io/<id>`. Evidence queries select by control.
-- Policy tests fail when a control has no implementing resource, and Checkov runs on Terraform and
-  rendered Kubernetes manifests, with every skip carrying a written reason.
+- Terraform tags every AWS resource `ctrl:<id>` and labels every GCP resource
+  `ctrl-<id with hyphens>` with the value `on`; the Helm chart labels every workload
+  `ctrl.payorch.io/<id with hyphens>`. Evidence queries select by control.
+- Policy tests fail when a control implemented by Terraform has no tagged resource, and Checkov runs
+  on Terraform and rendered Kubernetes manifests, with every skip carrying a written reason.
 - AWS Config conformance packs for PCI DSS and HIPAA run in the account.
 - HIPAA is offered per tenant under a BAA and described as aligned, never certified.
 

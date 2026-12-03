@@ -8,8 +8,11 @@ and Redis is a local binary. Containers exist only for the Kubernetes deploy, an
 
 ```bash
 mise install          # Java 25, Kotlin, Go, Python, Node, Rust, buf, Redis, process-compose, jq
-deploy/local/init.sh  # fresh random development keys in deploy/local/.env (git ignored)
+deploy/local/init.sh  # fresh random development keys in deploy/local/.env and deploy/local/.env.vault (git ignored)
 ```
+
+PostgreSQL (`initdb`, `postgres`, `pg_isready`, `createdb`) must be on `PATH`; `mise install` does not
+provide it.
 
 ## 2. Run the stack
 
@@ -17,8 +20,10 @@ deploy/local/init.sh  # fresh random development keys in deploy/local/.env (git 
 process-compose -f deploy/local/process-compose.yaml up
 ```
 
-Redis starts first; the router and ingester wait for it, and the ingester waits for the connector
-gateway. Ports are listed in [`deploy/local/ports.md`](../deploy/local/ports.md). The console is at
+Redis and PostgreSQL start first. Risk scoring and the router wait for Redis; the webhook ingester
+waits for Redis and the connector gateway; the payout gateway waits for PostgreSQL and the connector
+gateway; the payments core waits for PostgreSQL, the router, the connector gateway, risk scoring and
+the payout gateway. Ports are listed in [`deploy/local/ports.md`](../deploy/local/ports.md). The console is at
 <http://localhost:3000>; pick a persona to sign in.
 
 ## 3. Watch a charge move
@@ -42,11 +47,26 @@ deploy/local/smoke.sh
   ok  accepted
   ok  replay acknowledged and deduplicated
   ok  bad signature rejected
+5 · payments core, public API
+  ok  charge captured (pay_...)
+  ok  same requestId replays the same payment
+  ok  same requestId, different body: 422
+  ok  issuer outage cascaded inside the core (2 attempts)
+  ok  stale If-Match: 412
+  ok  manual capture
+  ok  partial refund
+  ok  void after capture: 409
+  ok  ledger balances
+6 · payouts
+  ok  a raw account number is refused
+  ok  payout batched for <date> as CCD+
+  ok  same requestId, same payout
+  ok  batched payout canceled
 ```
 
-The script calls the router and connector exactly as the payments core does, over the Connect JSON
-protocol, so every request is readable with `curl`. The amount's cents choose the simulator's
-scenario:
+Sections 1 to 4 call the router, connector and ingester the way the payments core does, over the
+Connect JSON protocol, so every request is readable with `curl`. Sections 5 and 6 call the payments
+core's public API with `CORE_API_KEY`. The amount's cents choose the simulator's scenario:
 
 | Cents | Result |
 |---|---|
@@ -77,14 +97,20 @@ account that was or was not eligible.
 | Part | Command |
 |---|---|
 | Contracts | `python contracts/openapi/build.py` then `git diff` (no change means in sync), `buf lint contracts/proto`, `python scripts/validate-events.py` |
-| Go services | `go test -race ./...` in each `services/*/go` |
+| Go bindings | `contracts/scripts/gen-go.sh` then `git diff contracts/gen/go` |
+| Go services | `go test -race ./...` in `contracts/gen/go` and each `services/*/go` |
+| Kotlin services | `./gradlew build` in `services/payments-core/kotlin` and in `services/payout-gateway/kotlin` |
 | Token vault | `cargo test` in `services/token-vault/rust` |
 | Risk scoring | `python -m pytest` in `services/risk-scoring/python` |
+| Assistant | `python -m pytest` in `services/assistant/python` |
+| Data jobs | `python -m pytest` in `services/data-jobs/pyspark` |
 | Console | `npm test` and `npm run e2e` in `apps/admin-dashboard` |
 | Terraform | `python -m pytest infra/terraform/tests` and `checkov -d infra/terraform/modules` |
+| Detections and log redaction | `python -m pytest infra/detections/tests deploy/logging/tests` |
 | Helm values | `python deploy/helm/check.py` |
+| Admission policies | `kyverno test deploy/policy/tests` |
 
-CI runs all of them on every pull request, plus `tofu validate`, Helm rendering with kubeconform and
+CI runs each of them on pull requests that change its paths, plus `tofu validate`, Helm rendering with kubeconform and
 Checkov, image builds, and a rebuild of every `go.sum` from the checksum database to prove it matches.
 
 ## 5. Deploy

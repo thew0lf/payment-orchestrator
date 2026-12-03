@@ -19,23 +19,23 @@ Sources are internal and are not named in this repository.
 
 ### How it maps onto this platform
 
-The platform already has three places that are rules in disguise. All three should share the rule shape above and one evaluator per core language, so a tenant learns one builder.
+The platform has three places that are rules in disguise. All three share the rule shape above, with one evaluator per language that evaluates rules, so a tenant learns one builder.
 
 | Surface | Scope levels | Fields (examples) | Effects |
 |---|---|---|---|
-| Routing config switching (PP-01 §07) | tenant, brand | attempt_kind, card_brand, bin_prefix, customer_country, amount, continuity_level | `use_config <name>` |
-| Risk policy (PP-01 §08) | tenant, brand | model_score, velocity_*, email_domain, bin_country vs billing_country, amount, payment_method_type | `approve`, `review`, `step_up`, `decline`, `notify <alert group>` |
+| Routing config switching (PP-01 §07) | tenant, brand | attempt_kind, amount_minor, currency, continuity_level, card_brand, bin, customer_country, brand_id | `use_config <name>` |
+| Risk policy (PP-01 §08) | one rule file per deployment (`RISK_RULES`) | velocity_*, distinct_cards_*, country_mismatch, amount_usd, attempt_kind, funding, email_blocklisted, avs_result, cvv_result, three_ds | `approve`, `review`, `step_up`, `decline` |
 | Operational alerts (PP-01 §13) | platform, tenant, merchant account | approval_rate, cap_utilization, circuit_state, latency_p95, chargeback_ratio, ach_return_rate | `notify <alert group>`, `open_circuit` (platform only, never a tenant effect) |
 
-**Adopt:** the rule shape, operators, one-level nesting cap, shadow stage, two-person promotion for money-affecting effects, simulator with fires history, audit on every mutation, generated preview sentence.
+**Adopt:** the rule shape, operators (the set in `contracts/rules/filter.schema.json`: `equals`, `not_equals`, `is_any_of`, `is_none_of`, `starts_with`, `is_over`, `is_under`, `is_at_least`, `is_at_most`, `between`, `is_true`; a group is `{op: all|any, children}` with no `type` key), one-level nesting cap, shadow stage, two-person promotion for money-affecting effects, simulator with fires history, audit on every mutation, generated preview sentence.
 
 **Adopt with change:** scope. The prototype's scope ladder was domain-specific. Ours is `platform -> tenant -> brand -> merchant account`. A rule at a higher scope applies to everything beneath it; a lower-scope rule of the same kind wins on conflict; platform-scope rules cannot be overridden by tenants.
 
 **Drop:** effects that reach outside payments (feature toggles, SSO requirements, document requirements, redirects). They belong to a product settings area, not the payments platform.
 
-**ADR:** one evaluator per core language versus a single Go evaluator exposed over gRPC. The polyglot principle argues for per-language implementations behind one contract test suite; latency on the routing path argues for in-process evaluation. The router (Go) and the risk rules (Python) each evaluate in process against the shared fixtures in `contracts/rules`.
+**ADR 5:** each language that evaluates rules does so in process: the router (Go), the risk rules (Python) and the console's rule builder (TypeScript), each against the shared fixtures in `contracts/rules`.
 
-**Contract:** the filter tree is `contracts/rules/filter.schema.json`, with fixtures in `contracts/rules/fixtures.yaml` that the router (Go) and the risk rules (Python) both pass. The OpenAPI schema `RuleFilter` is built from it and used by routing config rules and alert subscriptions. `rule.fired` in `contracts/events` records shadow and live fires with rule id, version, scope and effects.
+**Contract:** the filter tree is `contracts/rules/filter.schema.json`, with fixtures in `contracts/rules/fixtures.yaml` that the Go, Python and TypeScript evaluators all pass. The OpenAPI schema `RuleFilter` is built from it and used by routing config rules, alert subscriptions and the `rules` resource. `rule.fired` in `contracts/events` records shadow and live fires with rule id, version, scope and effects.
 
 ## 2. Integrations settings
 
@@ -62,7 +62,7 @@ The second source is a detailed read of a production NestJS platform's auth and 
 
 ### Adopt
 
-- **Permission codes, not role names, at the route.** `resource:action` strings (`payments:read`, `payments:refund`, `routing:manage`, `merchant_accounts:manage`, `rules:promote`), with `resource:*` and `*` wildcards. Guards declare required codes; roles are bundles of codes. Code never checks a role name.
+- **Permission codes, not role names, at the route.** `resource:action` strings (`payments:read`, `payments:refund`, `routing:write`, `merchant_accounts:write`, `rules:promote`); operator roles and API keys carry no wildcards. Guards declare required codes; roles are bundles of codes. Code never checks a role name.
 - **Scope tree with inheritance and explicit DENY.** Scopes are `platform -> tenant -> brand -> merchant account`. Effective permissions at a scope are role assignments at that scope, plus direct ALLOW grants, minus DENY grants, plus the parent's effective set recursively. A DENY wins over an inherited wildcard and is carried down.
 - **Ceiling rule.** No one can confer a permission they do not hold at that scope, and an assignment's expiry is capped to the assigner's own. Platform-only codes can be conferred only at platform scope by a platform-scope holder.
 - **System roles are immutable; custom roles are tenant-owned.** Seeded system roles (platform admin, tenant admin, brand admin, finance, risk ops, support, viewer) cannot be renamed or re-permissioned; tenants create custom roles under the ceiling rule.
@@ -100,19 +100,14 @@ Permission codes answer "may this principal perform this action at this scope"; 
 
 ### Relationship to the contracts
 
-The OpenAPI document declares a single bearer scheme today. It should gain:
+The OpenAPI document declares `bearerAuth` and `apiKey` (header `X-API-Key`, with the closed scope list as `x-scopes`), `:describe` on nine resources, and `x-required-permissions` on every operation, which the payments core's guard enforces.
 
-- Done: `securitySchemes.apiKey` (header `X-API-Key`) with the closed scope list as `x-scopes`; `:describe` on every searchable or filterable resource with field policy.
-- Per-operation `x-required-permissions` listing the permission codes, so the generated SDK docs and the permission guard are driven by the same file and a test can diff them.
+### ADRs
 
-### ADRs to write
-
-- ADR: permission model (codes, scope tree, DENY precedence, ceiling rule).
-- ADR: session model (cookie-held sessions via the BFF, 15-minute access tokens, rotation with family revocation, MFA required for staff).
-- ADR: rules engine evaluator placement (in-process per core versus shared service).
+Recorded in ADR 3 (permission model), ADR 4 (session model) and ADR 5 (in-process evaluators).
 
 ## 5. Where this lands in the document series
 
 - PP-02: dashboard screens for Rules, Integrations and Alerts, and the authorization scope diagram.
-- PP-03: the three ADRs above.
+- PP-03: ADRs 3, 4 and 5.
 - PP-04: the rule shape and the permission code conventions as engineering standards.

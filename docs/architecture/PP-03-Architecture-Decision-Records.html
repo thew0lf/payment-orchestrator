@@ -41,12 +41,12 @@
   <h2>Decisions on record</h2>
   <p class="lede">Every choice that would take more than a sprint to reverse, or that changes a contract, the PCI scope or the store of record, is written down with its context and consequences. This document is generated from <code>docs/adr</code>; the markdown files are the source.</p>
   <table><thead><tr><th class="c">#</th><th>Decision</th><th>Status</th><th>Source</th></tr></thead><tbody>
-  <tr><td class='c'>1</td><td>Polyglot by bounded context, with a swappable payments core</td><td>Accepted</td><td class='mono'>docs/adr/0001-polyglot-with-a-swappable-core.md</td></tr><tr><td class='c'>2</td><td>Contracts first: OpenAPI generated, Protobuf between services, schemas for events</td><td>Accepted</td><td class='mono'>docs/adr/0002-contracts-first.md</td></tr><tr><td class='c'>3</td><td>Permission model: codes, a scope tree, DENY precedence and a ceiling rule</td><td>Accepted</td><td class='mono'>docs/adr/0003-permission-model.md</td></tr><tr><td class='c'>4</td><td>Session model: the Next.js server holds the session; the browser holds no token</td><td>Accepted</td><td class='mono'>docs/adr/0004-session-model.md</td></tr><tr><td class='c'>5</td><td>Rules evaluation stays in process, one evaluator per language</td><td>Accepted</td><td class='mono'>docs/adr/0005-rules-evaluator-placement.md</td></tr><tr><td class='c'>6</td><td>AWS primary, GCP live for the edge and analytics, Azure mapped</td><td>Accepted</td><td class='mono'>docs/adr/0006-cloud.md</td></tr><tr><td class='c'>7</td><td>PostgreSQL holds every balance and state transition; other stores are rebuildable</td><td>Accepted</td><td class='mono'>docs/adr/0007-data-stores.md</td></tr><tr><td class='c'>8</td><td>UNKNOWN is a payment state, owned by the reconciler</td><td>Accepted</td><td class='mono'>docs/adr/0008-unknown-is-a-state.md</td></tr><tr><td class='c'>9</td><td>A Rust token vault with envelope encryption; Forward over Detokenize</td><td>Accepted</td><td class='mono'>docs/adr/0009-token-vault.md</td></tr><tr><td class='c'>10</td><td>Compliance as code: one control matrix, four frameworks</td><td>Accepted</td><td class='mono'>docs/adr/0010-compliance-as-code.md</td></tr><tr><td class='c'>11</td><td>Temporal for payment, payout and reconciliation workflows from day one</td><td>Accepted</td><td class='mono'>docs/adr/0011-temporal-from-day-one.md</td></tr><tr><td class='c'>12</td><td>No blockchain or stablecoin settlement in v1</td><td>Accepted</td><td class='mono'>docs/adr/0012-no-blockchain-settlement-in-v1.md</td></tr><tr><td class='c'>13</td><td>An AI assistant that investigates and proposes, and never decides</td><td>Accepted</td><td class='mono'>docs/adr/0013-ai-assistant-boundaries.md</td></tr><tr><td class='c'>14</td><td>Fraud monitoring in four layers: decide, watch, investigate, learn</td><td>Accepted</td><td class='mono'>docs/adr/0014-layered-fraud-monitoring.md</td></tr><tr><td class='c'>15</td><td>Istio sidecars for mTLS and workload identity</td><td>Accepted</td><td class='mono'>docs/adr/0015-sidecar-service-mesh.md</td></tr>
+  <tr><td class='c'>1</td><td>Polyglot by bounded context, with the payments core defined by its contract</td><td>Accepted</td><td class='mono'>docs/adr/0001-polyglot-with-a-swappable-core.md</td></tr><tr><td class='c'>2</td><td>Contracts first: OpenAPI generated, Protobuf between services, schemas for events</td><td>Accepted</td><td class='mono'>docs/adr/0002-contracts-first.md</td></tr><tr><td class='c'>3</td><td>Permission model: permission codes read from the contract, one tenant per principal</td><td>Accepted</td><td class='mono'>docs/adr/0003-permission-model.md</td></tr><tr><td class='c'>4</td><td>Session model: the Next.js server holds the session; the browser holds no token</td><td>Accepted</td><td class='mono'>docs/adr/0004-session-model.md</td></tr><tr><td class='c'>5</td><td>Rules evaluation stays in process, one evaluator per language</td><td>Accepted</td><td class='mono'>docs/adr/0005-rules-evaluator-placement.md</td></tr><tr><td class='c'>6</td><td>AWS primary, GCP live for the edge and analytics, Azure mapped</td><td>Accepted</td><td class='mono'>docs/adr/0006-cloud.md</td></tr><tr><td class='c'>7</td><td>PostgreSQL holds every balance and state transition; other stores are rebuildable</td><td>Accepted</td><td class='mono'>docs/adr/0007-data-stores.md</td></tr><tr><td class='c'>8</td><td>UNKNOWN is a payment state, owned by the reconciler</td><td>Accepted</td><td class='mono'>docs/adr/0008-unknown-is-a-state.md</td></tr><tr><td class='c'>9</td><td>A Rust token vault with envelope encryption; Forward over Detokenize</td><td>Accepted</td><td class='mono'>docs/adr/0009-token-vault.md</td></tr><tr><td class='c'>10</td><td>Compliance as code: one control matrix, four frameworks</td><td>Accepted</td><td class='mono'>docs/adr/0010-compliance-as-code.md</td></tr><tr><td class='c'>11</td><td>Temporal for payment, payout and reconciliation workflows from day one</td><td>Accepted</td><td class='mono'>docs/adr/0011-temporal-from-day-one.md</td></tr><tr><td class='c'>12</td><td>No blockchain or stablecoin settlement in v1</td><td>Accepted</td><td class='mono'>docs/adr/0012-no-blockchain-settlement-in-v1.md</td></tr><tr><td class='c'>13</td><td>An AI assistant that investigates and proposes, and never decides</td><td>Accepted</td><td class='mono'>docs/adr/0013-ai-assistant-boundaries.md</td></tr><tr><td class='c'>14</td><td>Fraud monitoring in four layers: decide, watch, investigate, learn</td><td>Accepted</td><td class='mono'>docs/adr/0014-layered-fraud-monitoring.md</td></tr><tr><td class='c'>15</td><td>Istio sidecars for mTLS and workload identity</td><td>Accepted</td><td class='mono'>docs/adr/0015-sidecar-service-mesh.md</td></tr>
   </tbody></table>
   <p class="small">A decision is superseded by a new ADR that links back to it; the old one stays. Disagreement is recorded in the consequences rather than lost in a thread.</p>
 </section><section class="pb">
   <div class="eyebrow">ADR 01</div>
-  <h2>Polyglot by bounded context, with a swappable payments core</h2>
+  <h2>Polyglot by bounded context, with the payments core defined by its contract</h2>
   <h3>Status</h3>
 <p>Accepted</p>
 <h3>Context</h3>
@@ -95,15 +95,14 @@ coupling between them:</p>
 </tr>
 </tbody>
 </table>
-<p>The core is swappable. Go and TypeScript implementations of the same core contract run the same
-test suite (OpenAPI conformance, state machine property tests, ledger invariants, simulator
-end-to-end, dashboard end-to-end). One deploy setting selects the core.</p>
+<p>The core is defined by its contract, not its implementation. The Kotlin core implements it; the
+operator console's demo backend answers the subset the console uses and is selected when
+<code>CORE_BASE_URL</code> is unset.</p>
 <h3>Consequences</h3>
 <p>The organisation needs reviewers fluent in five languages, so the engineering standard (PP-04)
 fixes conventions that hold across all of them: the same error model, idempotency rules, logging
 fields, metric names and health checks. Contract changes are the expensive part and are gated by
-<code>buf breaking</code> and the generated OpenAPI. The swappable core is the proof that the contracts, not
-the implementation, define the system: a core that drifts from the contract fails the build.</p>
+<code>buf breaking</code> and the generated OpenAPI, whose committed copy CI compares with a fresh build.</p>
 </section>
 <section class="pb">
   <div class="eyebrow">ADR 02</div>
@@ -132,7 +131,7 @@ follow.</p>
 </section>
 <section class="pb">
   <div class="eyebrow">ADR 03</div>
-  <h2>Permission model: codes, a scope tree, DENY precedence and a ceiling rule</h2>
+  <h2>Permission model: permission codes read from the contract, one tenant per principal</h2>
   <h3>Status</h3>
 <p>Accepted</p>
 <h3>Context</h3>
@@ -142,24 +141,20 @@ and grants that let an administrator confer more than they hold. The design note
 <code>docs/design/rules-engine-integrations-authz.md</code> records these as requirements.</p>
 <h3>Decision</h3>
 <ul>
-<li>Routes require <strong>permission codes</strong> (<code>payments:refund</code>, <code>routing:manage</code>), never role names.
-  Roles are bundles of codes. <code>resource:*</code> and <code>*</code> wildcards exist; API keys never get wildcards.</li>
-<li><strong>Scopes form a tree</strong>: platform, tenant, brand, merchant account. Effective permissions are
-  assignments at a scope, plus direct ALLOW grants, minus DENY grants, plus the parent's effective
-  set. A DENY wins over an inherited wildcard and is carried down.</li>
-<li><strong>Ceiling rule</strong>: no one confers a permission they do not hold at that scope, and an assignment's
-  expiry is capped at the assigner's own.</li>
-<li>A <strong>global guard</strong> enforces this on every route; public routes are an explicit, tested registry.</li>
-<li>Every <code>tenant_id</code>, <code>brand_id</code> or <code>merchant_account_id</code> in a request must be the caller's scope or
-  beneath it, checked before the handler runs.</li>
-<li><strong>Field policy</strong> shapes answers: per resource, which fields a caller may read, filter, sort and
-  write. Unknown and hidden fields fail identically.</li>
+<li>Routes require <strong>permission codes</strong> (<code>payments:refund</code>, <code>routing:manage</code>), never role names.</li>
+<li>A <strong>global guard</strong> reads each operation's codes from <code>x-required-permissions</code> in the generated
+  OpenAPI document, so the contract and the enforcement read one list. A request to the public API
+  that matches no documented operation is a 404.</li>
+<li>A <strong>principal</strong> is one tenant and a closed set of codes. API keys carry their codes; operator
+  tokens name a role, and the core's role table maps the role to codes. Wildcards are refused for
+  keys and for roles.</li>
+<li>Every query is bound to the principal's tenant.</li>
 </ul>
 <h3>Consequences</h3>
-<p>Every guard reads the same declarative permission file the seed migrations are generated from, so
-there is one source of truth. The operator console mirrors the codes to hide actions, but the core
-enforces them again on every call. The dashboard's BFF allow list and its unit tests show the
-pattern in this repository.</p>
+<p>The OpenAPI document is the one source of truth for what each operation requires, and a route
+without <code>x-required-permissions</code> fails at startup. The operator console mirrors the codes to hide
+actions, but the core enforces them again on every call. The dashboard's BFF allow list and its unit
+tests show the pattern in this repository.</p>
 </section>
 <section class="pb">
   <div class="eyebrow">ADR 04</div>
@@ -172,17 +167,14 @@ console for a payment platform is exactly the target for that. Long-lived access
 development tend to leak into production habits.</p>
 <h3>Decision</h3>
 <ul>
-<li>The Next.js server is the only BFF. The browser holds an <code>httpOnly</code>, <code>SameSite=Strict</code>, signed
-  session cookie with identity claims and no token; the server looks up the core's bearer token
-  server side and forwards a closed allow list of operations.</li>
-<li>Access tokens live 15 minutes in every environment. Refresh tokens rotate; a rotated token
-  presented again revokes the whole token family.</li>
-<li>Staff and tenant administrators use MFA (TOTP or WebAuthn) with lockout and a cooldown that does
-  not reveal whether an account exists.</li>
-<li>Server-sent events authenticate with a short, single-purpose ticket, never a token in the query.</li>
-<li>Single sign-on through OIDC (<code>OIDC_ISSUER</code>) refuses persona sign-in whenever an issuer is set.
-  Personas exist only in development or when <code>DEMO=true</code> is set, and production refuses them
-  otherwise.</li>
+<li>The Next.js server is the only BFF. The browser holds an <code>httpOnly</code>, <code>SameSite=Strict</code>,
+  HMAC-signed session cookie of 30 minutes with identity claims and no token.</li>
+<li>For each call the server mints a two-minute ES256 token naming the operator, tenant and role, and
+  forwards only operations on a closed allow list. The core accepts operator tokens of at most five
+  minutes and derives permissions from its own role table.</li>
+<li>Single sign-on through OIDC (<code>OIDC_ISSUER</code>) uses the authorization code flow with PKCE, and the
+  identity provider enforces MFA. Persona sign-in is refused whenever an issuer is set; personas
+  exist only in development or when <code>DEMO=true</code> is set.</li>
 </ul>
 <h3>Consequences</h3>
 <p>The BFF is a security boundary and is tested as one (<code>apps/admin-dashboard/tests/bff.test.ts</code>): a
@@ -200,12 +192,12 @@ filter tree nested at most one level, effects, lifecycle with a shadow stage). T
 evaluated in process by each service, or by one shared evaluator service over gRPC. The routing
 path has a latency budget of a few milliseconds; a network hop per rule set would spend most of it.</p>
 <h3>Decision</h3>
-<p>Evaluate in process. Each language that evaluates rules (Go in the router, Python in risk, Kotlin in
-the core for alerts) implements the same small evaluator: no code evaluation, typed operators,
-bounded depth. One shared fixture set in <code>contracts/</code> of rule, context and expected result will run
-against every implementation in CI (backlog A6).</p>
+<p>Evaluate in process. Each language that evaluates rules (Go in the router, Python in risk,
+TypeScript in the console's rule builder) implements the same small evaluator: no code evaluation,
+typed operators, bounded depth. Each test suite runs the shared fixtures of rule, context and
+expected result in <code>contracts/rules/fixtures.yaml</code>.</p>
 <h3>Consequences</h3>
-<p>Three small evaluators instead of one service, kept honest by shared fixtures. Rules stay data:
+<p>Three small evaluators instead of one service, held to the same results by shared fixtures. Rules stay data:
 operators read them back as sentences, shadow mode records what would have fired, and promotion
 of a money-affecting rule needs two people. The router's config rules (<code>services/router/go</code>) are
 the first implementation.</p>
@@ -221,12 +213,13 @@ for edge capacity, analytics and a credible exit plan. Writing the ledger in two
 payment into a distributed transaction.</p>
 <h3>Decision</h3>
 <ul>
-<li><strong>AWS is primary</strong>: EKS, Aurora PostgreSQL, MSK with Debezium, ElastiCache (Valkey), KMS, an
-  optional CloudHSM-backed key for the vault, PrivateLink, S3 with Object Lock.</li>
-<li><strong>GCP runs live</strong>: the Go edge (connector gateway, webhook ingester) behind Cloud Armor, risk
-  scoring, and BigQuery for reporting.</li>
+<li><strong>AWS is primary</strong>: EKS, Aurora PostgreSQL, MSK, ElastiCache (Valkey), KMS, an optional CloudHSM
+  cluster for the vault, S3 with Object Lock.</li>
+<li><strong>GCP runs live</strong>: the Go edge (connector gateway, router, webhook ingester) and risk scoring on
+  private GKE Autopilot behind Cloud Armor, and BigQuery for reporting. The connector gateway is a
+  CDE component; in GCP it runs the processor simulator, and the token vault runs only in AWS.</li>
 <li><strong>Azure is mapped</strong>: every service has a named equivalent in PP-02, without running code.</li>
-<li>Temporal Cloud and MongoDB Atlas span both clouds. The ledger is written in one cloud.</li>
+<li>Temporal Cloud spans both clouds. The ledger is written in one cloud.</li>
 <li>Terraform in <code>infra/terraform</code> encodes both, with the same control tags in each.</li>
 </ul>
 <h3>Consequences</h3>
@@ -259,19 +252,14 @@ tenant. Hot counters need atomic increments at very low latency. Reports need co
 <td>The only store with a balance or a state transition</td>
 </tr>
 <tr>
-<td>MongoDB Atlas</td>
-<td>Routing configs, rules, tenant settings, webhook payloads, evidence</td>
-<td>Documents, versioned, readable from both clouds</td>
-</tr>
-<tr>
 <td>Redis (Valkey)</td>
 <td>Idempotency fast path, caps, sticky sessions, circuits</td>
 <td>Rebuildable from events; losing it degrades routing, never money</td>
 </tr>
 <tr>
-<td>Kafka with Debezium</td>
+<td>Kafka</td>
 <td>Every domain event from the outbox</td>
-<td>An event exists if and only if its state change committed</td>
+<td>Published by the service's outbox publisher after commit, at least once; an event exists only if its state change committed</td>
 </tr>
 <tr>
 <td>BigQuery</td>
@@ -287,7 +275,8 @@ tenant. Hot counters need atomic increments at very low latency. Reports need co
 </table>
 <h3>Consequences</h3>
 <p>Correctness depends on one database and one outbox. Every other store can be dropped and rebuilt,
-which the router's design shows: its Redis state carries caps and stickiness but no money.</p>
+which the router's design shows: its Redis state carries caps and stickiness but no money. Routing
+configs and rules are files mounted into the services that read them.</p>
 </section>
 <section class="pb">
   <div class="eyebrow">ADR 08</div>
@@ -306,6 +295,9 @@ twice; marking the payment failed lets the customer pay twice. Both are common, 
   sent as the processor's merchant reference, so a replay is a replay at the processor too.</li>
 <li>No database transaction stays open across a processor call: write <code>authorizing</code>, commit, call,
   then write the outcome.</li>
+<li>If the processor has no record of the payment after the give-up window (30 minutes), the
+  reconciler marks it failed with no ledger movement. A payment interrupted before any processor
+  call is marked failed.</li>
 </ul>
 <h3>Consequences</h3>
 <p>The connector simulator models this path (<code>.99</code> amounts lose the answer; a replay returns the true
@@ -325,17 +317,21 @@ ask it to reach a processor.</p>
 <ul>
 <li>The vault is written in Rust: no garbage collector holding copies of secrets, and explicit
   zeroization of plaintext buffers.</li>
-<li>Envelope encryption: a fresh AES-256-GCM data key per card, wrapped by a versioned key-encryption
-  key. Rotation re-wraps data keys without touching card data. KMS holds the KEK; an HSM-backed key
-  is an option for tenants who require it.</li>
+<li>Envelope encryption: a fresh AES-256-GCM data key per card, wrapped by a key-encryption key. KMS
+  holds the KEK, and one KEK serves the deployment; with KMS, automatic key rotation needs no
+  re-wrap. <code>token-vault rewrap</code> re-wraps data keys from older local KEK versions, or onto the KMS
+  key, without touching card ciphertext. Terraform can provision an optional CloudHSM cluster in
+  the PCI subnets.</li>
 <li><strong>Forward</strong> is preferred to <strong>Detokenize</strong>: the vault itself sends the card to an allow-listed
   processor host on the connector's behalf, so plaintext never returns to the caller.</li>
 <li>Callers are allow-listed per operation; Detokenize is off by default.</li>
-<li>Only the connector gateway can reach the vault (enforced by NetworkPolicy), and both run on a tainted node pool.</li>
+<li>Only the connector gateway can reach the vault: NetworkPolicy, the mesh AuthorizationPolicy and
+  security groups for pods each admit only it, and both run on the tainted PCI node pool.</li>
+<li>Records are stored in the vault's own Aurora PostgreSQL in the PCI subnets.</li>
 </ul>
 <h3>Consequences</h3>
-<p>The cardholder data environment is two services and their nodes. Tenants get three scope options
-(hosted fields, their own vault, network tokens) described in PP-05. The platform never claims a
+<p>The cardholder data environment is two services and their nodes. Tenants get the scope options
+described in PP-05. The platform never claims a
 tenant's integration qualifies for SAQ A; that is the tenant's assessor's call.</p>
 </section>
 <section class="pb">
@@ -351,10 +347,11 @@ sets cost four times as much and drift apart.</p>
 <li><code>infra/terraform/controls/matrix.yaml</code> defines each control once (for example
   <code>encryption_at_rest</code>, <code>network_segmentation</code>) and maps it to the requirement ids in all four
   frameworks.</li>
-<li>Terraform tags every AWS resource <code>ctrl:&lt;id&gt;</code> and labels every GCP resource <code>ctrl-&lt;id&gt;</code>; the
-  Helm chart labels every workload <code>ctrl.payorch.io/&lt;id&gt;</code>. Evidence queries select by control.</li>
-<li>Policy tests fail when a control has no implementing resource, and Checkov runs on Terraform and
-  rendered Kubernetes manifests, with every skip carrying a written reason.</li>
+<li>Terraform tags every AWS resource <code>ctrl:&lt;id&gt;</code> and labels every GCP resource
+  <code>ctrl-&lt;id with hyphens&gt;</code> with the value <code>on</code>; the Helm chart labels every workload
+  <code>ctrl.payorch.io/&lt;id with hyphens&gt;</code>. Evidence queries select by control.</li>
+<li>Policy tests fail when a control implemented by Terraform has no tagged resource, and Checkov runs
+  on Terraform and rendered Kubernetes manifests, with every skip carrying a written reason.</li>
 <li>AWS Config conformance packs for PCI DSS and HIPAA run in the account.</li>
 <li>HIPAA is offered per tenant under a BAA and described as aligned, never certified.</li>
 </ul>
@@ -373,13 +370,14 @@ disagree with the code.</p>
 returned for weeks, payouts batch to a cutoff. Hand-rolled state machines on cron jobs and retry
 tables are where payment bugs live.</p>
 <h3>Decision</h3>
-<p>Temporal runs the durable parts: the payment workflow (authorize, cascade, capture, expiry), the
-reconciler for <code>unknown</code>, ACH settlement and returns, payout batches against the banking calendar,
-and webhook delivery retries. Activities are idempotent by construction (ADR 8). The banking
-calendar service owns every settlement date.</p>
+<p>Temporal runs the payment workflow (each hop as an activity, and an authorization-expiry timer) and
+the release of a payment approved from review, when <code>TEMPORAL_TARGET</code> is set; without it the charge
+runs in the request. The reconciler and payout batch release run as scheduled jobs in their
+services. Activities are idempotent by construction (ADR 8). The banking calendar owns every
+settlement date.</p>
 <h3>Consequences</h3>
-<p>Retries, timers and resumption after a crash come from the workflow engine, not from code each team
-writes again. The cost is one more platform dependency, run as Temporal Cloud across both clouds.</p>
+<p>Retries, timers and resumption after a crash of a charge come from the workflow engine, not from
+code each team writes again. The cost is one more platform dependency, run as Temporal Cloud across both clouds.</p>
 </section>
 <section class="pb">
   <div class="eyebrow">ADR 12</div>
@@ -416,10 +414,10 @@ most from an assistant; the platform's controls must not lose anything to it.</p
 <li>Read tools run freely. Anything that changes state (a rule, a weight, a block, a refund) returns a
   proposal that a person approves through the normal two-person change where one applies.</li>
 <li>It never approves or declines a payment and never moves money.</li>
-<li>No card number, CVV or bank account number reaches a prompt: the tool layer removes them and
-  Bedrock Guardrails check again.</li>
-<li>Retrieval is hybrid search with reranking over playbooks, network rule summaries, decline code
-  references, ADRs and resolved cases, filtered by tenant, with citations.</li>
+<li>No card number, CVV or bank account number reaches a prompt: the tool layer removes them and a
+  configured Bedrock guardrail checks again.</li>
+<li>Retrieval is hybrid (BM25 and vector search, fused by reciprocal rank) over playbooks, decline
+  code references and ADRs, filtered by tenant, with citations.</li>
 <li>Prompts are versioned data with golden cases; retrieval and answer evaluations run in CI.</li>
 </ul>
 <h3>Consequences</h3>
@@ -460,8 +458,9 @@ pipeline, both of which also serve reconciliation and reporting.</p>
   <h3>Status</h3>
 <p>Accepted</p>
 <h3>Context</h3>
-<p>PCI DSS 4.2.1 and the HIPAA transmission security rule ask for strong cryptography on every
-transmission of protected data, including calls inside the cluster. The token vault decides who may
+<p>PCI DSS 4.2.1 requires strong cryptography for PAN sent over open, public networks; the platform also
+encrypts every call inside the cluster, which supports 4.2.1, segmentation under 1.3 and the HIPAA
+transmission security standard (164.312(e)(1)). The token vault decides who may
 tokenize, forward and manage by the caller's identity, which must come from something the caller
 cannot forge. Services are written in five languages, so terminating mTLS in each of them means five
 certificate stacks and five rotation paths.</p>

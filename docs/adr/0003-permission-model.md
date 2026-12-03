@@ -1,4 +1,4 @@
-# 3. Permission model: codes, a scope tree, DENY precedence and a ceiling rule
+# 3. Permission model: permission codes read from the contract, one tenant per principal
 
 ## Status
 
@@ -14,21 +14,17 @@ and grants that let an administrator confer more than they hold. The design note
 ## Decision
 
 - Routes require **permission codes** (`payments:refund`, `routing:manage`), never role names.
-  Roles are bundles of codes. `resource:*` and `*` wildcards exist; API keys never get wildcards.
-- **Scopes form a tree**: platform, tenant, brand, merchant account. Effective permissions are
-  assignments at a scope, plus direct ALLOW grants, minus DENY grants, plus the parent's effective
-  set. A DENY wins over an inherited wildcard and is carried down.
-- **Ceiling rule**: no one confers a permission they do not hold at that scope, and an assignment's
-  expiry is capped at the assigner's own.
-- A **global guard** enforces this on every route; public routes are an explicit, tested registry.
-- Every `tenant_id`, `brand_id` or `merchant_account_id` in a request must be the caller's scope or
-  beneath it, checked before the handler runs.
-- **Field policy** shapes answers: per resource, which fields a caller may read, filter, sort and
-  write. Unknown and hidden fields fail identically.
+- A **global guard** reads each operation's codes from `x-required-permissions` in the generated
+  OpenAPI document, so the contract and the enforcement read one list. A request to the public API
+  that matches no documented operation is a 404.
+- A **principal** is one tenant and a closed set of codes. API keys carry their codes; operator
+  tokens name a role, and the core's role table maps the role to codes. Wildcards are refused for
+  keys and for roles.
+- Every query is bound to the principal's tenant.
 
 ## Consequences
 
-Every guard reads the same declarative permission file the seed migrations are generated from, so
-there is one source of truth. The operator console mirrors the codes to hide actions, but the core
-enforces them again on every call. The dashboard's BFF allow list and its unit tests show the
-pattern in this repository.
+The OpenAPI document is the one source of truth for what each operation requires, and a route
+without `x-required-permissions` fails at startup. The operator console mirrors the codes to hide
+actions, but the core enforces them again on every call. The dashboard's BFF allow list and its unit
+tests show the pattern in this repository.

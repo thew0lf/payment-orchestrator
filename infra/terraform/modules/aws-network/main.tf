@@ -288,8 +288,8 @@ resource "aws_network_acl" "pci" {
       action     = "allow"
       protocol   = "tcp"
       cidr_block = ingress.value
-      from_port  = 50051
-      to_port    = 50051
+      from_port  = 50063
+      to_port    = 50063
     }
   }
   # Traffic between PCI subnets (connector gateway to vault, kubelet, DNS).
@@ -310,6 +310,15 @@ resource "aws_network_acl" "pci" {
     action     = "allow"
     protocol   = "tcp"
     cidr_block = "0.0.0.0/0"
+    from_port  = 1024
+    to_port    = 65535
+  }
+  # DNS answers from CoreDNS in the app subnets come back over UDP.
+  ingress {
+    rule_no    = 310
+    action     = "allow"
+    protocol   = "udp"
+    cidr_block = var.cidr
     from_port  = 1024
     to_port    = 65535
   }

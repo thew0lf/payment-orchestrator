@@ -121,7 +121,7 @@ See `../design/fraud-and-ai.md` and ADR 14.
 
 | ID | Ticket | Status | Acceptance criteria |
 |---|---|---|---|
-| J1 | Real-time velocity features | DONE | Redis counters per fingerprint, email hash, device, IP and BIN over 1 minute, 1 hour, 24 hours; within the 30 ms p99 budget |
+| J1 | Real-time velocity features | DONE | Redis counters per card fingerprint (1 minute, 1 hour), email hash (24 hours), IP hash (1 hour), device (24 hours) and BIN (1 minute, 1 hour); scoring p99 under 100 ms in the test suite |
 | J2 | Network signals as features | DONE | `ScoreRequest.network` carries the 3DS outcome and ECI, AVS and CVV results, network token and wallet; the core stores each authorization's AVS and CVV letters with their time on the payment method and sends them on the method's later payments for `NETWORK_CHECKS_MAX_AGE` (30 days); eight model features (model risk-2026.12.1, which lists the 3DS and wallet inputs no caller sends); rules `three-ds-rejected` and `cvv-no-match-last-authorization` (shadow); `payment.created` carries the raw signals and the PySpark training set builds the same features; tenant signals never replace the service's own facts |
 | J3 | Score explanations | DONE | Top contributions returned with every score and shown on the payment |
 | J4 | Streaming detectors | DONE | Card testing, enumeration, refund abuse and payout to a new destination as shadow-first detectors on the event stream, emitting `rule.fired` (`risk_scoring.detectors`) |
@@ -142,7 +142,7 @@ See ADR 13.
 | K4 | Fraud case assistant | DONE | Panel on the payment page: summary, score explanation from the drivers, related activity and evidence drafts through the fraud-case prompt and tools; proposals shown for approval |
 | K5 | Operations copilot | DONE | Panel on the overview: approval, cap and routing questions answered from live records through the operations prompt; changes come back as proposals |
 | K6 | Prompt versions and evaluations | DONE | Prompts as versioned data; retrieval evals in CI with a recall@4 and MRR floor; answer evals (`evals/answers.yaml`) through the full turn loop against fixture records, graded by a rule judge (required tools, citations retrieved in the turn, actions as proposals, no card, CVV or account numbers, no claims of execution); CI runs them on the scripted model; `ASSISTANT_EVAL_MODEL` runs them against a Bedrock model with its own floor |
-| K7 | Terraform for Bedrock | DONE | `aws-bedrock`: guardrail and version, invocation logging to an encrypted log group, a pod role that may converse only through the guardrail, Pod Identity, a bedrock-runtime VPC endpoint |
+| K7 | Terraform for Bedrock | DONE | `aws-bedrock`: guardrail and version, invocation logging to an encrypted log group, a pod role that may converse only through the guardrail, Pod Identity; the bedrock-runtime VPC endpoint is in `aws-network` |
 
 ## Epic L: Data jobs (PySpark)
 

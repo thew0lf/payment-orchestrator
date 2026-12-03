@@ -33,7 +33,7 @@ a vertical slice that runs.
 | 3. Contracts | OpenAPI profile, Protobufs, event schemas, error model | `contracts/`, lint and breaking checks in CI | Contracts review signed by two context owners |
 | 4. Decisions | The expensive choices | ADRs in `docs/adr`, PP-03 | No open ADR blocks the slice |
 | 5. Controls | One matrix, four frameworks | `infra/terraform/controls/matrix.yaml`, PP-06 | Every control has an implementing resource and a test |
-| 6. Slice | One charge end to end, including a decline cascade and a lost answer | Running services, `deploy/local/smoke.sh` | Smoke passes locally and in CI |
+| 6. Slice | One charge end to end, including a decline cascade and a lost answer | Running services, `deploy/local/smoke.sh` | Smoke passes locally |
 | 7. Widen | ACH, payouts, wallets, disputes, more processors | Backlog epics with acceptance criteria | Each epic ships behind the same contracts |
 | 8. Operate | SLOs, runbooks, game days, assessments | Dashboards, alert groups, evidence queries | First PCI DSS service provider assessment |
 

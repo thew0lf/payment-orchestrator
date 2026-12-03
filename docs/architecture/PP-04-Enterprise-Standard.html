@@ -108,7 +108,7 @@
       <tr><td class="lab">Every processor attempt has its own idempotency key</td><td>Derived from payment id and attempt number, so a retry is a retry at the processor and a cascade hop never collides with the hop before it</td></tr>
       <tr><td class="lab">A lost answer is <code>unknown</code>, never failed</td><td>The reconciler asks the processor. Nothing re-charges an <code>unknown</code> payment</td></tr>
       <tr><td class="lab">Every money movement is a balanced journal entry</td><td>Lines sum to zero per currency; a test asserts it after every scenario</td></tr>
-      <tr><td class="lab">State changes and their events commit together</td><td>Outbox in the same transaction; Debezium publishes it</td></tr>
+      <tr><td class="lab">State changes and their events commit together</td><td>Outbox in the same transaction; each service's outbox publisher sends committed rows to Kafka at least once</td></tr>
       <tr><td class="lab">Repeated reports are harmless</td><td>Every consumer of an outcome deduplicates on a stable id, and the claim and the effect commit together, or the claim is released when the effect fails</td></tr>
     </tbody>
   </table>
@@ -121,7 +121,7 @@
   <h3>Logs</h3>
   <ul>
     <li>Structured JSON on stdout, one event per line. Required fields: <code>time</code>, <code>level</code>, <code>msg</code>, <code>service</code>, <code>trace_id</code>, and the ids the event is about (<code>tenant</code>, <code>payment</code>, <code>decision</code>).</li>
-    <li><b>Never logged:</b> card numbers, CVV, tokens, credentials, bearer tokens, full bank account numbers, email addresses, request or response bodies from processors. Brand, last four and fingerprint are the most a log may hold about a card.</li>
+    <li><b>Never logged:</b> card numbers, CVV, credentials, bearer tokens, full bank account numbers, email addresses, request or response bodies from processors. Vault tokens appear only in vault audit records. Brand, last four and fingerprint are the most a log may hold about a card.</li>
     <li>Levels mean something: <code>error</code> pages someone or will; <code>warn</code> is a degraded path that recovered; <code>info</code> is a business event; <code>debug</code> is off in production.</li>
   </ul>
   <h3>Metrics</h3>
@@ -182,7 +182,7 @@ lifecycle = draft -> shadow -> live -> archived   shadow records would-fire with
     <li>No code is evaluated. Regex operators belong to an advanced rule type with a length and complexity bound.</li>
     <li>A rule reads back as a sentence, generated from the tree, identical in the builder, the detail page and the list.</li>
     <li>Promotion of a money-affecting rule from shadow to live needs two people.</li>
-    <li>Each evaluating language will run shared fixtures from <code>contracts/</code> (ADR 5, backlog A6).</li>
+    <li>Each evaluating language runs the shared fixtures in <code>contracts/rules/fixtures.yaml</code> (ADR 5).</li>
   </ul>
 </section>
 
@@ -194,7 +194,7 @@ lifecycle = draft -> shadow -> live -> archived   shadow records would-fire with
     <tbody>
       <tr><td class="lab">Unit</td><td>Every decision function, every mapping table, every parser, including its rejections</td><td>Decline taxonomy coverage; SCIM filter bounds</td></tr>
       <tr><td class="lab">Component</td><td>The service over its real wire protocol with fakes only at its edges</td><td>Connector over gRPC and Connect; router on an in-memory Redis</td></tr>
-      <tr><td class="lab">Property</td><td>State machines and the ledger: random event sequences never reach an illegal state or unbalance a journal</td><td>Core suite (Epic C)</td></tr>
+      <tr><td class="lab">Database invariants</td><td>The ledger: a deferred constraint trigger refuses any journal entry whose lines do not balance at commit</td><td>Core migrations and suite</td></tr>
       <tr><td class="lab">Contract</td><td>Every implementation of a contract passes the same suite</td><td>Swappable core; connector conformance</td></tr>
       <tr><td class="lab">End to end</td><td>One charge through the real services, including a cascade and a lost answer</td><td><code>deploy/local/smoke.sh</code>; Playwright journeys</td></tr>
       <tr><td class="lab">Infrastructure</td><td>Policy tests on Terraform, Checkov on Terraform and rendered manifests</td><td><code>infra/terraform/tests</code>; deploy workflow</td></tr>
@@ -213,7 +213,7 @@ lifecycle = draft -> shadow -> live -> archived   shadow records would-fire with
   <table>
     <thead><tr><th style="width:14%">Language</th><th>Conventions</th></tr></thead>
     <tbody>
-      <tr><td class="lab">Kotlin</td><td>Spring Boot with constructor injection; sealed types for state and outcomes so <code>when</code> is exhaustive; no nullable money; ktlint and detekt; Testcontainers for PostgreSQL and Kafka in CI</td></tr>
+      <tr><td class="lab">Kotlin</td><td>Spring Boot with constructor injection; sealed types for state and outcomes so <code>when</code> is exhaustive; no nullable money; embedded PostgreSQL in tests</td></tr>
       <tr><td class="lab">Go</td><td>Standard library first; <code>log/slog</code> JSON; Connect handlers that also speak gRPC; <code>context</code> on every call path; errors wrapped with <code>%w</code>; <code>gofmt</code>, <code>go vet</code>, <code>-race</code></td></tr>
       <tr><td class="lab">Rust</td><td>No <code>unsafe</code>; secrets in <code>Zeroizing</code> buffers; <code>thiserror</code> for library errors; <code>clippy -D warnings</code> and <code>rustfmt</code>; protos compiled in the build with no system protoc</td></tr>
       <tr><td class="lab">Python</td><td>Typed (<code>from __future__ import annotations</code>), pytest, models versioned with metadata beside the artifact, a kill switch for every model</td></tr>
@@ -230,7 +230,7 @@ lifecycle = draft -> shadow -> live -> archived   shadow records would-fire with
     <li>The description says what changed, why, and how it was verified, including what could not be verified locally and is left to CI.</li>
     <li>CI must be green: contracts, every touched language, the console, Terraform policy tests and Checkov, Helm rendering, image builds.</li>
     <li>Two approvals for anything in or connected to the cardholder data environment, or that changes a contract, a control or a routing default.</li>
-    <li>Services release independently, by image digest, with a progressive rollout and an automatic rollback on error rate or latency.</li>
+    <li>Services release independently, by signed image digest.</li>
     <li>Documents get an independent review by someone who did not write them before they are shared.</li>
     <li>Prose in the repository avoids em dashes and double hyphens; say it with a full stop or a colon.</li>
   </ul>

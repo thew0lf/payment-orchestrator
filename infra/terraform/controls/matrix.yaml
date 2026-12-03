@@ -23,8 +23,8 @@ controls:
     soc2: ["CC6.1"]
     iso27001: ["A.8.24"]
     hipaa: ["164.312(a)(2)(iv)"]
-    implemented_by: [terraform]
-    evidence: Every data store (Aurora, ElastiCache, MSK, S3, EBS, EKS secrets, CloudWatch Logs, GCS, GKE) uses a KMS key from the kms module; EBS default encryption is on account wide.
+    implemented_by: [terraform, app]
+    evidence: Every AWS data store (Aurora, ElastiCache, MSK, S3, EBS, EKS secrets, CloudWatch Logs) uses a KMS key from the aws-kms module; the GCP audit log bucket and GKE secrets use Cloud KMS keys from gcp-edge; EBS default encryption is on account wide; card data encrypted under a per-card data key in the vault.
 
   key_management:
     title: Key lifecycle, rotation and separation by data class
@@ -32,8 +32,8 @@ controls:
     soc2: ["CC6.1"]
     iso27001: ["A.8.24"]
     hipaa: ["164.312(a)(2)(iv)"]
-    implemented_by: [terraform, process]
-    evidence: Separate KMS keys for ledger, PCI zone, logs and PHI with annual automatic rotation and key policies scoped to their consumers; CloudHSM option for the vault KEK.
+    implemented_by: [terraform, app, process]
+    evidence: Separate KMS keys for ledger, PCI zone, logs, PHI and general data with annual automatic rotation; a vault KEK whose policy allows Encrypt and Decrypt only to the vault's role with the vault_token encryption context; an optional CloudHSM cluster (enable_cloudhsm).
 
   encryption_in_transit:
     title: Strong cryptography for data in transit
@@ -42,7 +42,7 @@ controls:
     iso27001: ["A.8.24", "A.8.21"]
     hipaa: ["164.312(e)(1)", "164.312(e)(2)(ii)"]
     implemented_by: [terraform, app]
-    evidence: TLS-only bucket policies, Aurora force_ssl, ElastiCache and MSK in-transit encryption, TLS 1.2+ on the load balancer; Istio sidecars with mesh-wide STRICT mTLS on every call between workloads in the mesh (deploy/mesh), an admission policy that keeps every payorch pod in it, and per-service AuthorizationPolicies that admit callers by the service account in their certificate.
+    evidence: TLS-only bucket policies, Aurora force_ssl, ElastiCache and MSK in-transit encryption, TLS 1.2 or later on the OpenSearch domain; Istio sidecars with mesh-wide STRICT mTLS on every call between workloads in the mesh (deploy/mesh), an admission policy that keeps every payorch pod in it, and per-service AuthorizationPolicies that admit callers by the service account in their certificate.
 
   audit_logging:
     title: Audit logs of user and system activity
@@ -60,7 +60,7 @@ controls:
     iso27001: ["A.8.15"]
     hipaa: ["164.312(c)(1)"]
     implemented_by: [terraform]
-    evidence: CloudTrail log file validation; log archive bucket with S3 Object Lock in compliance mode; GCS log bucket with a locked retention policy.
+    evidence: CloudTrail log file validation; log archive bucket with S3 Object Lock in compliance mode; GCP audit log bucket with a locked 365-day retention.
 
   log_retention:
     title: Log and evidence retention
@@ -77,8 +77,8 @@ controls:
     soc2: ["CC7.3"]
     iso27001: ["A.8.16"]
     hipaa: ["164.308(a)(1)(ii)(D)"]
-    implemented_by: [terraform, process]
-    evidence: Security Hub aggregates findings; EventBridge routes high and critical findings to the security alert topic and on-call.
+    implemented_by: [terraform, app, ci, process]
+    evidence: Security Hub aggregates findings; EventBridge routes high and critical findings to the security alert topic and on-call; Sigma detections in OpenSearch Security Analytics, replay-tested in CI; daily review records at /v1/security/reviews.
   security_control_failure:
     title: Detect and respond to failures of security controls
     pci: ["10.7.1", "10.7.2", "10.7.3"]
@@ -113,7 +113,7 @@ controls:
     iso27001: ["A.8.20"]
     hipaa: []
     implemented_by: [terraform]
-    evidence: AWS WAF with managed rule groups, rate limiting and full logging on the public API and dashboard; Cloud Armor on the GCP edge.
+    evidence: AWS WAF web ACL with AWS managed rule groups, an IP reputation list, per-IP rate limiting and request logging with the authorization and X-API-Key headers redacted, for attachment to the public API and dashboard load balancers; Cloud Armor on the GCP edge.
 
   intrusion_detection:
     title: Intrusion and threat detection
@@ -131,7 +131,7 @@ controls:
     iso27001: ["A.8.7"]
     hipaa: ["164.308(a)(5)(ii)(B)"]
     implemented_by: [terraform]
-    evidence: GuardDuty malware protection for EBS and S3 uploads; signed, minimal container images.
+    evidence: GuardDuty malware protection for EBS; signed, minimal container images.
 
   vulnerability_management:
     title: Vulnerability identification and patching
@@ -140,7 +140,7 @@ controls:
     iso27001: ["A.8.8"]
     hipaa: ["164.308(a)(1)(ii)(A)"]
     implemented_by: [terraform, ci, process]
-    evidence: Amazon Inspector for EC2, ECR and Lambda; dependency and image scanning in CI; quarterly ASV scans run by the approved scanning vendor.
+    evidence: Amazon Inspector for EC2, ECR and Lambda; an SPDX SBOM for every image in CI, attached as a signed attestation; quarterly ASV scans run by the approved scanning vendor.
 
   configuration_monitoring:
     title: Secure configuration standards and change detection
@@ -158,7 +158,7 @@ controls:
     iso27001: ["A.5.15", "A.8.2"]
     hipaa: ["164.312(a)(1)"]
     implemented_by: [terraform, app]
-    evidence: EKS access entries and Pod Identity per service, scoped IAM roles, IAM Access Analyzer, permission codes and field policy in the API.
+    evidence: EKS access entries for administrator roles; Pod Identity for the vault, assistant and Fluent Bit; scoped IAM roles; IAM Access Analyzer; permission codes from x-required-permissions enforced on every public route by the payments core's guard.
 
   authentication:
     title: Strong authentication including MFA
@@ -166,8 +166,8 @@ controls:
     soc2: ["CC6.1"]
     iso27001: ["A.8.5"]
     hipaa: ["164.312(d)"]
-    implemented_by: [terraform, app]
-    evidence: IAM password policy (12 characters minimum, reuse prevention), federated SSO with MFA for people, IAM authentication to Aurora, OIDC with MFA in the dashboard.
+    implemented_by: [terraform, app, process]
+    evidence: IAM password policy (14 characters minimum, upper, lower, number and symbol, 24 previous passwords blocked, 90-day maximum age); IAM authentication on both Aurora clusters; EKS access entries for administrator roles; dashboard sign-in through OIDC (authorization code with PKCE); MFA is enforced by the identity provider.
 
   data_protection_discovery:
     title: Discovery of sensitive data outside approved stores
@@ -176,7 +176,7 @@ controls:
     iso27001: ["A.8.12"]
     hipaa: ["164.308(a)(1)(ii)(A)"]
     implemented_by: [terraform, process]
-    evidence: Amazon Macie scans buckets for card numbers and personal data, which supports confirming PCI scope every six months.
+    evidence: Amazon Macie scans the evidence bucket weekly for card numbers and personal data, which supports confirming PCI scope every six months.
 
   backup_recovery:
     title: Backups and tested recovery
@@ -194,7 +194,7 @@ controls:
     iso27001: ["A.8.14"]
     hipaa: ["164.308(a)(7)(ii)(B)"]
     implemented_by: [terraform]
-    evidence: Three availability zones, multi-AZ data stores, an active-passive second region, and a live edge on a second cloud.
+    evidence: Three availability zones; two Aurora instances, a three-node ElastiCache group with Multi-AZ and three MSK brokers; locked backup copies in a disaster recovery region; an edge on GCP.
 
   time_synchronization:
     title: Synchronized time sources
@@ -221,7 +221,7 @@ controls:
     iso27001: ["A.8.32"]
     hipaa: ["164.308(a)(8)"]
     implemented_by: [ci, process]
-    evidence: Protected main branch, required reviews, contract and policy checks in CI, Terraform plans attached to pull requests, Argo CD deploys from Git only.
+    evidence: Protected main branch and required reviews; contract checks, tofu fmt and validate, control matrix policy tests and Checkov on Terraform and rendered manifests in CI; images signed by the deploy workflow and admitted only when signed (Kyverno).
 
   incident_response:
     title: Security incident detection and response
@@ -229,5 +229,5 @@ controls:
     soc2: ["CC7.3", "CC7.4"]
     iso27001: ["A.5.24", "A.5.26"]
     hipaa: ["164.308(a)(6)(ii)"]
-    implemented_by: [terraform, process]
-    evidence: Security alert topic and on-call routing from Security Hub and GuardDuty; incident runbooks; tabletop exercises.
+    implemented_by: [terraform, app, process]
+    evidence: Security alert topic and on-call routing from Security Hub and GuardDuty; incident runbooks; tabletop exercises; incident records with evidence at /v1/security/incidents.

@@ -10,5 +10,4 @@ When approvals drop on one merchant account:
 2. Check the router's health for the account: circuit state, latency and recent outcomes.
 3. Check routing config versions changed in the window, and caps near their limit.
 4. Propose a temporary weight shift to another account on a different acquirer, with an end time.
-   The proposal becomes a config version a person approves; volume is never split to hide a
-   dispute or fraud ratio.
+   The proposal is listed for a person; volume is never split to hide a dispute or fraud ratio.

@@ -10,7 +10,8 @@ The chart's defaults are the strict ones and a values file loosens only what it 
   NetworkPolicy selectors can use it.
 - NetworkPolicy denies everything; the values file lists each allowed caller and destination.
   That list is the data-flow diagram PCI DSS 1.2.3 and 1.2.4 ask for, kept in code.
-  Internet egress is port 443 only and still passes the egress firewall's domain allow list.
+  Internet egress defaults to port 443 (`egressInternetPorts`; payments-core also opens 7233 to
+  Temporal Cloud) and still passes the egress firewall's domain allow list.
 - Images deploy by digest. Probes are native gRPC where the service speaks gRPC.
 - On main, the deploy workflow pushes each image to `ghcr.io/thew0lf/payorch-<service>`, signs it
   keylessly with Cosign under the workflow's GitHub identity, and attaches a signed SPDX SBOM.
@@ -32,7 +33,7 @@ The chart's defaults are the strict ones and a values file loosens only what it 
   istiod on 15012. A `zone: cde` workload with `mesh.enabled: false` does not render, and
   `deploy/policy/mesh.yaml` refuses pods in `payorch` without the sidecar or with inbound ports
   excluded from it.
-- Labels `ctrl.payorch.io/<control>` tie each workload to `infra/terraform/controls/matrix.yaml`,
+- Labels `ctrl.payorch.io/<control id with _ replaced by ->` tie each workload to `infra/terraform/controls/matrix.yaml`,
   the same control ids the Terraform tags use.
 - PodDisruptionBudget, CPU autoscaling, zone spread and a preStop delay for clean rollouts.
 

@@ -93,12 +93,6 @@ resource "aws_rds_cluster_parameter_group" "this" {
     name  = "log_disconnections"
     value = "1"
   }
-  # Debezium reads the outbox through logical replication.
-  parameter {
-    name         = "rds.logical_replication"
-    value        = "1"
-    apply_method = "pending-reboot"
-  }
 
   tags = merge(var.tags, var.ctrl.encryption_in_transit, var.ctrl.audit_logging)
 }

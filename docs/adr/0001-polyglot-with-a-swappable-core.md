@@ -1,4 +1,4 @@
-# 1. Polyglot by bounded context, with a swappable payments core
+# 1. Polyglot by bounded context, with the payments core defined by its contract
 
 ## Status
 
@@ -26,14 +26,13 @@ coupling between them:
 | Token vault | Rust | Memory safety and explicit zeroization for card data |
 | Operator console | TypeScript, Next.js | The server is the only BFF; the browser holds no tokens |
 
-The core is swappable. Go and TypeScript implementations of the same core contract run the same
-test suite (OpenAPI conformance, state machine property tests, ledger invariants, simulator
-end-to-end, dashboard end-to-end). One deploy setting selects the core.
+The core is defined by its contract, not its implementation. The Kotlin core implements it; the
+operator console's demo backend answers the subset the console uses and is selected when
+`CORE_BASE_URL` is unset.
 
 ## Consequences
 
 The organisation needs reviewers fluent in five languages, so the engineering standard (PP-04)
 fixes conventions that hold across all of them: the same error model, idempotency rules, logging
 fields, metric names and health checks. Contract changes are the expensive part and are gated by
-`buf breaking` and the generated OpenAPI. The swappable core is the proof that the contracts, not
-the implementation, define the system: a core that drifts from the contract fails the build.
+`buf breaking` and the generated OpenAPI, whose committed copy CI compares with a fresh build.

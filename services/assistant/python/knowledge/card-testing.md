@@ -7,7 +7,8 @@ Card testing is a run of small authorizations on many cards, made to find out wh
 numbers are live. Signs in this platform: the `card-testing` streaming detector firing for a
 merchant account or BIN, a high share of declines with codes `invalid_card`, `do_not_honor` or
 `fraud_suspected`, amounts at or below the detector's small-amount limit, and many distinct card
-fingerprints from one IP address or device (`card-testing-ip`, `card-testing-device` risk rules).
+fingerprints from one IP address or device (`card-testing-ip`, `card-testing-device` shadow risk
+rules, which match only when the caller sends the IP address and device).
 
 Response:
 1. Confirm the cohort: list payments for the merchant account or BIN in the detector window and

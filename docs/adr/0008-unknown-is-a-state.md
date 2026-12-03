@@ -18,6 +18,9 @@ twice; marking the payment failed lets the customer pay twice. Both are common, 
   sent as the processor's merchant reference, so a replay is a replay at the processor too.
 - No database transaction stays open across a processor call: write `authorizing`, commit, call,
   then write the outcome.
+- If the processor has no record of the payment after the give-up window (30 minutes), the
+  reconciler marks it failed with no ledger movement. A payment interrupted before any processor
+  call is marked failed.
 
 ## Consequences
 

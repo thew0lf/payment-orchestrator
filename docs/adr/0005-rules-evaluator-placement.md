@@ -13,14 +13,14 @@ path has a latency budget of a few milliseconds; a network hop per rule set woul
 
 ## Decision
 
-Evaluate in process. Each language that evaluates rules (Go in the router, Python in risk, Kotlin in
-the core for alerts) implements the same small evaluator: no code evaluation, typed operators,
-bounded depth. One shared fixture set in `contracts/` of rule, context and expected result will run
-against every implementation in CI (backlog A6).
+Evaluate in process. Each language that evaluates rules (Go in the router, Python in risk,
+TypeScript in the console's rule builder) implements the same small evaluator: no code evaluation,
+typed operators, bounded depth. Each test suite runs the shared fixtures of rule, context and
+expected result in `contracts/rules/fixtures.yaml`.
 
 ## Consequences
 
-Three small evaluators instead of one service, kept honest by shared fixtures. Rules stay data:
+Three small evaluators instead of one service, held to the same results by shared fixtures. Rules stay data:
 operators read them back as sentences, shadow mode records what would have fired, and promotion
 of a money-affecting rule needs two people. The router's config rules (`services/router/go`) are
 the first implementation.

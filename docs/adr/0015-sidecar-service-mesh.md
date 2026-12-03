@@ -6,8 +6,9 @@ Accepted
 
 ## Context
 
-PCI DSS 4.2.1 and the HIPAA transmission security rule ask for strong cryptography on every
-transmission of protected data, including calls inside the cluster. The token vault decides who may
+PCI DSS 4.2.1 requires strong cryptography for PAN sent over open, public networks; the platform also
+encrypts every call inside the cluster, which supports 4.2.1, segmentation under 1.3 and the HIPAA
+transmission security standard (164.312(e)(1)). The token vault decides who may
 tokenize, forward and manage by the caller's identity, which must come from something the caller
 cannot forge. Services are written in five languages, so terminating mTLS in each of them means five
 certificate stacks and five rotation paths.

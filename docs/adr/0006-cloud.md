@@ -12,12 +12,13 @@ payment into a distributed transaction.
 
 ## Decision
 
-- **AWS is primary**: EKS, Aurora PostgreSQL, MSK with Debezium, ElastiCache (Valkey), KMS, an
-  optional CloudHSM-backed key for the vault, PrivateLink, S3 with Object Lock.
-- **GCP runs live**: the Go edge (connector gateway, webhook ingester) behind Cloud Armor, risk
-  scoring, and BigQuery for reporting.
+- **AWS is primary**: EKS, Aurora PostgreSQL, MSK, ElastiCache (Valkey), KMS, an optional CloudHSM
+  cluster for the vault, S3 with Object Lock.
+- **GCP runs live**: the Go edge (connector gateway, router, webhook ingester) and risk scoring on
+  private GKE Autopilot behind Cloud Armor, and BigQuery for reporting. The connector gateway is a
+  CDE component; in GCP it runs the processor simulator, and the token vault runs only in AWS.
 - **Azure is mapped**: every service has a named equivalent in PP-02, without running code.
-- Temporal Cloud and MongoDB Atlas span both clouds. The ledger is written in one cloud.
+- Temporal Cloud spans both clouds. The ledger is written in one cloud.
 - Terraform in `infra/terraform` encodes both, with the same control tags in each.
 
 ## Consequences

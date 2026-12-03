@@ -17,8 +17,15 @@ modules/
                          IMDSv2, tainted PCI node group
   aws-data/              Aurora PostgreSQL (pgaudit, TLS only, IAM auth, PITR 35 days), Valkey (TLS, AUTH,
                          KMS), MSK (TLS, IAM, KMS), evidence bucket, weekly Macie scan
-  aws-pci-zone/          security groups that admit only the connector gateway, processor secrets under the
-                         PCI key, optional CloudHSM for the vault KEK
+  aws-pci-zone/          security groups for pods: the vault (gRPC from the connector gateway only) and the
+                         connector gateway (gRPC from the payments core and webhook ingester only); the
+                         vault's Aurora, KMS KEK and Pod Identity role; processor secrets under the PCI key;
+                         optional CloudHSM
+  aws-bedrock/           guardrail for the assistant, model invocation logging, and a pod role limited to the
+                         listed models
+  aws-data-jobs/         event lake bucket and the EMR Serverless application for services/data-jobs
+  aws-logging/           service and audit log groups for Fluent Bit, the risk drift alarm, and Security Lake
+                         for the SIEM
   aws-edge/              WAF with managed rule groups, rate limiting and redacted logging
   aws-backup/            vault locked in compliance mode, daily and weekly plans, cross-region copies
   gcp-edge/              private GKE Autopilot (CMEK, Binary Authorization, Google Groups RBAC), Cloud Armor,

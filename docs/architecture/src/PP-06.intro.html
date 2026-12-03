@@ -7,8 +7,8 @@
     <thead><tr><th style="width:30%">Where</th><th>What carries the control</th><th>What fails if it is missing</th></tr></thead>
     <tbody>
       <tr><td class="lab">AWS (Terraform)</td><td>Tag <code>ctrl:&lt;id&gt;</code> on every taggable resource</td><td>Policy tests: an untagged resource, or a control marked <code>terraform</code> with no resource</td></tr>
-      <tr><td class="lab">GCP (Terraform)</td><td>Label <code>ctrl-&lt;id&gt;</code></td><td>The same policy tests</td></tr>
-      <tr><td class="lab">Kubernetes (Helm)</td><td>Label <code>ctrl.payorch.io/&lt;id&gt;</code> on every workload</td><td><code>deploy/helm/check.py</code>: a label that is not in the matrix</td></tr>
+      <tr><td class="lab">GCP (Terraform)</td><td>Label <code>ctrl-&lt;id&gt;</code> (underscores as hyphens)</td><td>The same policy tests</td></tr>
+      <tr><td class="lab">Kubernetes (Helm)</td><td>Label <code>ctrl.payorch.io/&lt;id&gt;</code> (underscores as hyphens) on every workload</td><td><code>deploy/helm/check.py</code>: a label that is not in the matrix</td></tr>
       <tr><td class="lab">CI</td><td>Checkov on Terraform and rendered manifests, with a written reason for every skip</td><td>The pull request</td></tr>
       <tr><td class="lab">AWS account</td><td>Config conformance packs for PCI DSS and HIPAA</td><td>Continuous findings in Security Hub</td></tr>
     </tbody>

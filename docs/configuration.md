@@ -1,7 +1,7 @@
 # Configuration and security
 
 Every service is configured by environment variables. Secrets are never in the repository: locally
-they come from `deploy/local/.env` (generated, git ignored), and in Kubernetes from Secrets that
+they come from `deploy/local/.env` and `deploy/local/.env.vault` (generated, git ignored), and in Kubernetes from Secrets that
 External Secrets syncs from AWS Secrets Manager. Values files name those Secrets; they never hold
 secret values. In Kubernetes each Secret is mounted read-only at `/run/secrets/<secret>/<KEY>`.
 At startup each service reads those files under `SECRETS_DIR` (default `/run/secrets`) as the
@@ -52,7 +52,7 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | Variable | Meaning |
 |---|---|
 | `VAULT_ADDR` | Listen address, default `0.0.0.0:50061` |
-| `VAULT_KMS_KEY_ID` | KMS key ARN or alias of the KEK (Terraform output `vault_kek_alias`); when set, each data key is wrapped by KMS with the token as encryption context, using the pod's role. Empty: `VAULT_KEK` wraps |
+| `VAULT_KMS_KEY_ID` | KMS key ARN or alias of the KEK (`aws-pci-zone` module output `vault_kek_alias`); when set, each data key is wrapped by KMS with the token as encryption context, using the pod's role. Empty: `VAULT_KEK` wraps |
 | `VAULT_KEK` | `version:base64key` list, 32-byte keys, last is current. Locally a generated key. Required without `VAULT_KMS_KEY_ID`; with it, opens records wrapped by these keys before the move to KMS |
 | `VAULT_FINGERPRINT_KEY` | Base64 key for card fingerprints, so the same card matches across tokens without decryption |
 | `VAULT_TOKENIZE_CALLERS`, `VAULT_FORWARD_CALLERS`, `VAULT_DETOKENIZE_CALLERS`, `VAULT_MANAGE_CALLERS`, `VAULT_DESCRIBE_CALLERS` | Comma lists of caller ids (service account names) allowed per operation; Detokenize is empty by default; DescribeToken defaults to `connector-gateway` |
@@ -86,6 +86,7 @@ Models change through `python -m risk_scoring.registry` (in `services/risk-scori
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `SERVER_PORT` | `8080` | HTTP port of the public API and the actuator |
 | `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` | local PostgreSQL | The ledger, payments, receipts and outbox |
 | `API_KEYS` | empty | Comma-separated entries of `sha256hex:tenant:scope scope`, matched against the `X-API-Key` header |
 | `OPERATOR_TOKEN_PUBLIC_KEY` | empty | Base64 of the console's P-256 public key (PEM); operator tokens are refused when empty |
@@ -98,6 +99,8 @@ Models change through `python -m risk_scoring.registry` (in `services/risk-scori
 | `RISK_FAIL_OPEN_BELOW_MINOR` | `5000` | Below this amount a risk outage lets the payment continue; at or above it the payment fails closed |
 | `CASES_TOPIC`, `CASES_CONSUMER_GROUP`, `CASES_OFFSET_RESET` | `payorch.rule.v1`, `payments-core-cases`, `latest` | With `KAFKA_BROKERS` set, live `rule.fired` events on this topic open alert cases; the group commits after each batch, reads a failed batch again from its first offset, and passes over a record that failed five times |
 | `NETWORK_CHECKS_MAX_AGE` | `30d` | AVS and CVV results of a payment method's last authorization are sent to risk while younger than this |
+| `RECONCILE_EVERY` | `30s` | Interval of the reconciler and the case sweep |
+| `UNKNOWN_GIVE_UP_AFTER` | `30m` | An `UNKNOWN` payment the processor has no record of is marked `failed` after this long |
 | `AUTHORIZATION_EXPIRY` | `7d` | An authorization not captured within this time is voided at the processor |
 | `CHARGE_TIMEOUT` | `60s` | How long the API waits for the charge workflow before answering with the payment as it stands |
 
@@ -105,7 +108,7 @@ Models change through `python -m risk_scoring.registry` (in `services/risk-scori
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PORT` | `50064` | gRPC port; serves `calendar.v1` and the gRPC health service |
+| `PORT` | `50064` | gRPC port; serves `payouts.v1`, `calendar.v1` and the gRPC health service |
 | `CUTOFFS` | `classpath:cutoffs.yaml` | Cutoffs per rail and per provider; a provider entry applies only when it is earlier |
 | `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` | local PostgreSQL | Payouts, batches and the outbox |
 | `PAYOUT_PROVIDER_TARGET` | empty | A `payout.v1` provider over gRPC (the connector gateway's simulator locally); empty uses the built-in simulated provider |
@@ -145,23 +148,26 @@ Models change through `python -m risk_scoring.registry` (in `services/risk-scori
 - **Card data** exists in plaintext only inside the token vault, briefly, in zeroized buffers.
   Forward sends it to allow-listed processor hosts without returning it to the caller. The vault
   and the connector gateway are the cardholder data environment and run on a tainted node pool
-  behind default-deny NetworkPolicy (ADR 9). Terraform defines their security groups; attaching
-  them with security groups for pods is backlog G9.
+  behind default-deny NetworkPolicy (ADR 9). Terraform defines their security groups, and the chart
+  attaches them to the pods with a SecurityGroupPolicy.
 - **Sessions** live in the console's server. The browser holds an httpOnly, SameSite strict, Secure
   (in production) cookie that carries identity claims and never a token. The BFF forwards a closed
   allow list of operations (ADR 4). Persona sign-in and demo data are refused in production unless
   `DEMO=true`.
-- **Permissions** are codes on a scope tree with DENY precedence and a ceiling rule (ADR 3). The
-  console's BFF enforces them today; the core will enforce them again with a global guard (Epic C).
+- **Permissions** are codes (ADR 3). The console's BFF enforces them, and the payments core enforces
+  them again: its permission guard reads each operation's `x-required-permissions` from the OpenAPI
+  document, and operator tokens name a role whose permissions the core's own role table decides.
 - **Idempotency** is end to end: a `requestId` on every create and mutating call, an idempotency key
   on every processor attempt, deduplication of every inbound webhook and every routing outcome.
 - **Webhooks in** are verified by the adapter (signature, five-minute timestamp tolerance, event id)
   before anything trusts them, and acknowledged only after they are published. **Webhooks out** are
-  specified in the contract (signed, secret rotation with an overlap) and delivered by the core (Epic C).
-- **Service identity** in the cluster rests on NetworkPolicy today. A service mesh with mTLS and
-  workload identities (backlog G8) will also authenticate callers such as the vault's.
+  specified in the contract (signed, secret rotation with an overlap).
+- **Service identity**: every workload runs in an Istio mesh that accepts only mTLS. Each service's
+  AuthorizationPolicy admits callers by the service account in their certificate, in addition to
+  NetworkPolicy (ADR 15). The vault identifies its callers the same way.
 - **Network egress** from the cardholder data environment and every service that calls the internet
-  leaves through the egress firewall's domain allow list, on port 443 only.
+  leaves through the egress firewall's domain allow list. Internet egress defaults to port 443
+  (`egressInternetPorts`); payments-core also opens 7233 to Temporal Cloud.
 - **Controls** are tagged on every cloud resource and Kubernetes workload from one matrix that maps
   to PCI DSS v4.0.1, SOC 2, ISO 27001:2022 and HIPAA (ADR 10, PP-06).
 

@@ -57,7 +57,7 @@
   <table>
     <thead><tr><th style="width:20%">Zone</th><th>Components</th><th style="width:34%">Controls that bound it</th></tr></thead>
     <tbody>
-      <tr><td class="lab">Cardholder data environment</td><td>Token vault (Rust), connector gateway (Go), the hosted fields endpoint, the tainted PCI node pool, the PCI subnets, the vault's KMS key and optional HSM, the egress firewall</td><td>Default-deny NetworkPolicy; taint and node selector; egress only through the domain allow list on 443; separate KMS key. Security groups for pods are defined in Terraform and attached next (G9)</td></tr>
+      <tr><td class="lab">Cardholder data environment</td><td>Token vault (Rust), connector gateway (Go), the tainted PCI node pool, the PCI subnets, the vault's KMS key and optional HSM, the egress firewall</td><td>Default-deny NetworkPolicy and a mesh AuthorizationPolicy rendered from the same peer list; security groups for pods (connector and vault groups, the vault reachable only from the connector group); taint and node selector; egress only through the Network Firewall domain allow list on 443; a vault KMS key whose policy admits only the vault role</td></tr>
       <tr><td class="lab">Connected to the CDE</td><td>Payments core, router, risk scoring, webhook ingester, payout gateway, identity provider, logging and monitoring that receives CDE logs</td><td>Network policy lists every flow; no card data in requests, responses, logs or events</td></tr>
       <tr><td class="lab">Out of scope</td><td>Operator console, analytics warehouse, documentation and marketing sites</td><td>No network path to the CDE; nothing they receive contains card data</td></tr>
     </tbody>
@@ -74,7 +74,7 @@
       <rect x="300" y="14" width="400" height="200" rx="6" fill="#fbf3f3" stroke-dasharray="5 3"/>
       <text x="500" y="30" text-anchor="middle" font-weight="600" fill="#a23a3a">CARDHOLDER DATA ENVIRONMENT · PCI node pool</text>
       <rect x="20" y="44" width="130" height="44" rx="4" fill="#eef2f9"/><text x="85" y="62" text-anchor="middle" font-weight="600" fill="#1c2738">Customer browser</text><text x="85" y="77" text-anchor="middle" fill="#6b7789">tenant page + iframe</text>
-      <rect x="320" y="44" width="150" height="44" rx="4" fill="#fff" class="em"/><text x="395" y="62" text-anchor="middle" font-weight="600" fill="#1c2738">Hosted fields</text><text x="395" y="77" text-anchor="middle" fill="#6b7789">served from the CDE</text>
+      <rect x="320" y="44" width="150" height="44" rx="4" fill="#fff" class="em"/><text x="395" y="62" text-anchor="middle" font-weight="600" fill="#1c2738">Hosted fields</text><text x="395" y="77" text-anchor="middle" fill="#6b7789">a scope option (section 04)</text>
       <rect x="530" y="44" width="150" height="44" rx="4" fill="#fff" class="em"/><text x="605" y="62" text-anchor="middle" font-weight="600" fill="#1c2738">Token vault · Rust</text><text x="605" y="77" text-anchor="middle" fill="#6b7789">envelope encryption</text>
       <rect x="320" y="140" width="150" height="44" rx="4" fill="#fff" class="em"/><text x="395" y="158" text-anchor="middle" font-weight="600" fill="#1c2738">Connector gateway</text><text x="395" y="173" text-anchor="middle" fill="#6b7789">Go · the only vault caller</text>
       <rect x="530" y="140" width="150" height="44" rx="4" fill="#fff"/><text x="605" y="158" text-anchor="middle" font-weight="600" fill="#1c2738">Egress firewall</text><text x="605" y="173" text-anchor="middle" fill="#6b7789">domain allow list · 443</text>
@@ -90,9 +90,9 @@
       <line x1="620" y1="88" x2="620" y2="138" stroke="#1e3a6e" marker-end="url(#a5)"/>
       <line x1="605" y1="184" x2="605" y2="238" stroke="#1e3a6e" marker-end="url(#a5)"/><text x="612" y="214" fill="#1e3a6e">7 card inside TLS</text>
     </svg>
-    <figcaption>Figure 1 · The card number exists in plaintext only in the browser's iframe, briefly in the vault, and inside the TLS session to the processor. Blue paths carry tokens only.</figcaption>
+    <figcaption>Figure 1 · The card path the vault contract defines: the card number exists in plaintext only in the browser's iframe, briefly in the vault, and inside the TLS session to the processor. Blue paths carry tokens only. As deployed, only the connector gateway reaches the vault (NetworkPolicy, AuthorizationPolicy and security group). The vault implements Tokenize and Forward; the connector gateway in this repository is a processor simulator and calls the vault for DescribeToken.</figcaption>
   </figure>
-  <p>Wallets follow the same rule. Apple Pay, Google Pay and Amazon Pay payloads are decrypted only inside the CDE (<code>DecryptWalletToken</code> on the connector contract), and only a network token or vault token leaves it.</p>
+  <p>The connector contract defines <code>DecryptWalletToken</code> for Apple Pay, Google Pay and Amazon Pay payloads, so that they are decrypted only inside the CDE and only a network token or vault token leaves it. The simulator in this repository does not implement it.</p>
 </section>
 
 <section>
@@ -109,7 +109,7 @@
     </tbody>
   </table>
   <div class="callout warn keep">
-    <div class="t">What the platform will not say</div>
+    <div class="t">What the platform does not say</div>
     <p>"Integrate with hosted fields and you qualify for SAQ A" is not the platform's call to make, and saying it creates liability for the platform and false confidence for the tenant. The platform publishes its AOC, a responsibility matrix per option (PCI DSS 12.8 and 12.9), and the technical facts above. The tenant's acquirer and assessor decide the rest.</p>
   </div>
 </section>
@@ -117,7 +117,7 @@
 <section class="pb">
   <div class="eyebrow">SECTION 05</div>
   <h2>The vault</h2>
-  <p>Implemented in <code>services/token-vault/rust</code>, with the contract in <code>contracts/proto/payorch/vault/v1</code>. Storage and key wrapping sit behind traits. Key wrapping uses AWS KMS when <code>VAULT_KMS_KEY_ID</code> is set: each data key is encrypted by the vault KEK with the token as encryption context, through the vault's Pod Identity role; the key policy allows Encrypt and Decrypt to that role only, and grants to no one. Laptops and tests use a key from the environment. Records are stored in the vault's own Aurora PostgreSQL in the PCI subnets, encrypted at rest under the PCI zone key and reachable only from those subnets; laptops and tests keep them in process memory.</p>
+  <p>Implemented in <code>services/token-vault/rust</code>, with the contract in <code>contracts/proto/payorch/vault/v1</code>. Storage and key wrapping sit behind traits. Key wrapping uses AWS KMS when <code>VAULT_KMS_KEY_ID</code> is set: each data key is encrypted by the vault KEK with the token as encryption context, through the vault's Pod Identity role; the key policy allows Encrypt and Decrypt to that role only, and grants to no one. Laptops and tests use a key from the environment. Records are stored in the vault's own Aurora PostgreSQL in the PCI subnets, encrypted at rest under the PCI zone key and reachable only from the vault pods' security group; laptops and tests keep them in process memory.</p>
   <table>
     <thead><tr><th style="width:26%">Mechanism</th><th>How</th></tr></thead>
     <tbody>
@@ -126,8 +126,8 @@
       <tr><td class="lab">Fingerprints</td><td>HMAC-SHA256 of the card number under a separate key. The same card matches across tokens and tenants' duplicate checks work, but the fingerprint reveals nothing without the key</td></tr>
       <tr><td class="lab">Validation</td><td>Luhn and length checks at Tokenize; brand from the number's prefix; last four and BIN kept as facts beside the token</td></tr>
       <tr><td class="lab">Forward</td><td>The connector sends a request template with <code>{{pan}}</code>, <code>{{exp_month}}</code> and <code>{{exp_year}}</code> placeholders and a processor id. The vault checks the destination host against that processor's allow list, fills the template in a zeroized buffer, sends it over TLS and returns the processor's response. A template with a CVV placeholder is rejected</td></tr>
-      <tr><td class="lab">Caller allow lists</td><td>Each operation (tokenize, forward, detokenize, manage, describe) has its own list of caller identities; Detokenize's list is empty by default. The identity is a request header, trusted because NetworkPolicy admits only the connector gateway</td></tr>
-      <tr><td class="lab">Account updater</td><td><code>UpdateCard</code> replaces the number and expiry behind a token, so stored credentials survive reissue without the tenant touching card data</td></tr>
+      <tr><td class="lab">Caller allow lists</td><td>Each operation (tokenize, forward, detokenize, manage, describe) has its own list of caller identities; Detokenize's list is empty by default. The identity is the service account in the caller's mesh certificate, read from <code>x-forwarded-client-cert</code>: the vault accepts only a single element whose <code>By</code> is its own SPIFFE ID, and treats anything else as anonymous. A caller header is accepted only on a laptop and is refused when a KMS key or database is configured</td></tr>
+      <tr><td class="lab">Account updater</td><td><code>UpdateCard</code> re-seals a new number or expiry under the same token with a new data key, so stored credentials survive reissue without the tenant touching card data. <code>ACCOUNT_CLOSED</code> and <code>CONTACT_CARDHOLDER</code> disable the token, and Forward refuses a disabled token. <code>UpdateCard</code> and <code>Delete</code> are allowed to the <code>vault-admin</code> identity, which the vault's NetworkPolicy and AuthorizationPolicy do not admit</td></tr>
       <tr><td class="lab">Card facts</td><td><code>DescribeToken</code> returns brand, BIN, last four, issuing country and funding (from a BIN table), expiry and fingerprint, never the card number. Only the connector gateway may call it; the payments core reads the facts through the gateway's <code>DescribePaymentMethod</code> to route and score</td></tr>
       <tr><td class="lab">Deletion</td><td><code>Delete</code> removes the record and its wrapped data key. Copies in backups age out under the backup retention policy</td></tr>
       <tr><td class="lab">Audit</td><td>Every operation records the caller, token, action and outcome, never the card</td></tr>
@@ -141,9 +141,9 @@
   <table>
     <thead><tr><th style="width:24%">Key</th><th>Held by</th><th>Purpose</th><th style="width:22%">Rotation</th></tr></thead>
     <tbody>
-      <tr><td class="lab">Vault KEK</td><td>AWS KMS, key policy for the vault role only; CloudHSM-backed custom key store as a per-deployment option</td><td>Wraps per-card data keys</td><td>Annual automatic, plus on demand</td></tr>
+      <tr><td class="lab">Vault KEK</td><td>AWS KMS customer-managed key; the key policy allows Encrypt and Decrypt only to the vault role, with the <code>vault_token</code> encryption context. An optional CloudHSM cluster in the PCI subnets is provisioned by <code>enable_cloudhsm</code></td><td>Wraps per-card data keys</td><td>Annual automatic, plus on demand</td></tr>
       <tr><td class="lab">Data keys</td><td>Wrapped beside each card record; plaintext only in zeroized memory</td><td>Encrypt one card each</td><td>Replaced when the card is updated</td></tr>
-      <tr><td class="lab">Fingerprint key</td><td>Secrets Manager under the PCI zone KMS key</td><td>Keyed card fingerprints</td><td>Versioned; fingerprints recomputed lazily</td></tr>
+      <tr><td class="lab">Fingerprint key</td><td>Secrets Manager under the PCI zone KMS key</td><td>Keyed card fingerprints</td><td>Single key; changing it changes every fingerprint, so it is not rotated in place</td></tr>
       <tr><td class="lab">Webhook secrets</td><td>Secrets Manager, per credential</td><td>Verify processor webhooks</td><td>With the processor credential</td></tr>
       <tr><td class="lab">Ledger, logs, PHI keys</td><td>Separate KMS keys</td><td>Data at rest by data class</td><td>Annual automatic</td></tr>
     </tbody>
@@ -157,7 +157,7 @@
   <table>
     <thead><tr><th style="width:34%">Threat</th><th>Answer</th></tr></thead>
     <tbody>
-      <tr><td>A compromised service outside the CDE asks the vault for cards</td><td>No network path (NetworkPolicy); Detokenize disabled; mesh identities add a second check (G8)</td></tr>
+      <tr><td>A compromised service outside the CDE asks the vault for cards</td><td>No network path (NetworkPolicy and security groups); the mesh AuthorizationPolicy and the vault's caller lists check identity again; Detokenize disabled</td></tr>
       <tr><td>A compromised connector uses Forward to send cards to an attacker</td><td>Destination must be on the processor's host allow list in the vault and on the egress firewall's domain list; two independent lists</td></tr>
       <tr><td>Database snapshot leaks</td><td>Ciphertext and wrapped keys only; the KEK never leaves KMS</td></tr>
       <tr><td>Ciphertext swapped between records</td><td>Token bound as AAD; authentication fails</td></tr>
@@ -196,7 +196,7 @@
       <tr><td class="lab">3.4.1</td><td>Card numbers masked when displayed</td><td>The console shows brand and last four only</td></tr>
       <tr><td class="lab">3.5.1</td><td>Card numbers unreadable wherever stored</td><td>Envelope encryption with per-card keys</td></tr>
       <tr><td class="lab">3.6, 3.7</td><td>Key management</td><td>KMS or HSM, rotation, custodians, separation by data class</td></tr>
-      <tr><td class="lab">4.2.1</td><td>Strong cryptography in transit</td><td>TLS 1.2 or later to processors and data stores; mTLS inside the cluster with the service mesh (G8)</td></tr>
+      <tr><td class="lab">4.2.1</td><td>Strong cryptography in transit</td><td>TLS 1.2 or later to processors and data stores; STRICT mTLS between workloads through the Istio mesh (ADR 15)</td></tr>
       <tr><td class="lab">6.4.3, 11.6.1</td><td>Payment page scripts and change detection</td><td>Apply to the hosted fields and hosted payment pages the platform serves</td></tr>
       <tr><td class="lab">8.4.2</td><td>MFA for all access into the CDE</td><td>Every console and cluster path into the PCI zone</td></tr>
       <tr><td class="lab">10.4.1.1</td><td>Automated audit log review</td><td>Security Hub and detections on CloudTrail and cluster logs</td></tr>

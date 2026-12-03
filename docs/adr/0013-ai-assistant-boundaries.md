@@ -20,10 +20,10 @@ most from an assistant; the platform's controls must not lose anything to it.
 - Read tools run freely. Anything that changes state (a rule, a weight, a block, a refund) returns a
   proposal that a person approves through the normal two-person change where one applies.
 - It never approves or declines a payment and never moves money.
-- No card number, CVV or bank account number reaches a prompt: the tool layer removes them and
-  Bedrock Guardrails check again.
-- Retrieval is hybrid search with reranking over playbooks, network rule summaries, decline code
-  references, ADRs and resolved cases, filtered by tenant, with citations.
+- No card number, CVV or bank account number reaches a prompt: the tool layer removes them and a
+  configured Bedrock guardrail checks again.
+- Retrieval is hybrid (BM25 and vector search, fused by reciprocal rank) over playbooks, decline
+  code references and ADRs, filtered by tenant, with citations.
 - Prompts are versioned data with golden cases; retrieval and answer evaluations run in CI.
 
 ## Consequences

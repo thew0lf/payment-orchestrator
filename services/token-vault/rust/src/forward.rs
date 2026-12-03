@@ -116,6 +116,10 @@ pub fn check_destination(
             "credentials in url".into(),
         ));
     }
+    // Url drops the scheme's default port, so any port left is a non-default one.
+    if parsed.port().is_some() {
+        return Err(VaultError::DestinationNotAllowed("non-default port".into()));
+    }
     let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
     let hosts = allow
         .get(processor_id)
@@ -187,6 +191,15 @@ mod tests {
             check_destination(&allow(), "proc_sim", "http://api.processor.example/v1").is_err()
         );
         assert!(check_destination(&allow(), "proc_sim", "https://evil.example/v1").is_err());
+        assert!(check_destination(
+            &allow(),
+            "proc_sim",
+            "https://api.processor.example:8443/v1"
+        )
+        .is_err());
+        assert!(
+            check_destination(&allow(), "proc_sim", "https://api.processor.example:443/v1").is_ok()
+        );
         assert!(check_destination(
             &allow(),
             "proc_sim",

@@ -12,17 +12,14 @@ development tend to leak into production habits.
 
 ## Decision
 
-- The Next.js server is the only BFF. The browser holds an `httpOnly`, `SameSite=Strict`, signed
-  session cookie with identity claims and no token; the server looks up the core's bearer token
-  server side and forwards a closed allow list of operations.
-- Access tokens live 15 minutes in every environment. Refresh tokens rotate; a rotated token
-  presented again revokes the whole token family.
-- Staff and tenant administrators use MFA (TOTP or WebAuthn) with lockout and a cooldown that does
-  not reveal whether an account exists.
-- Server-sent events authenticate with a short, single-purpose ticket, never a token in the query.
-- Single sign-on through OIDC (`OIDC_ISSUER`) refuses persona sign-in whenever an issuer is set.
-  Personas exist only in development or when `DEMO=true` is set, and production refuses them
-  otherwise.
+- The Next.js server is the only BFF. The browser holds an `httpOnly`, `SameSite=Strict`,
+  HMAC-signed session cookie of 30 minutes with identity claims and no token.
+- For each call the server mints a two-minute ES256 token naming the operator, tenant and role, and
+  forwards only operations on a closed allow list. The core accepts operator tokens of at most five
+  minutes and derives permissions from its own role table.
+- Single sign-on through OIDC (`OIDC_ISSUER`) uses the authorization code flow with PKCE, and the
+  identity provider enforces MFA. Persona sign-in is refused whenever an issuer is set; personas
+  exist only in development or when `DEMO=true` is set.
 
 ## Consequences
 

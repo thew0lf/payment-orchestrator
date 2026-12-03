@@ -1,6 +1,6 @@
 # Mesh-wide policy. Applied once per cluster after istiod is up.
 #
-# Every workload in the mesh accepts only mTLS (PCI DSS 4.2.1 inside the cluster).
+# Every workload in the mesh accepts only mTLS, so every call inside the cluster is encrypted.
 apiVersion: security.istio.io/v1
 kind: PeerAuthentication
 metadata:

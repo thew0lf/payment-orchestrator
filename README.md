@@ -19,6 +19,8 @@ Multi-merchant routing · soft-decline cascades · idempotency end to end · a R
 [![python](https://github.com/thew0lf/payment-orchestrator/actions/workflows/python.yml/badge.svg)](https://github.com/thew0lf/payment-orchestrator/actions/workflows/python.yml)
 [![dashboard](https://github.com/thew0lf/payment-orchestrator/actions/workflows/dashboard.yml/badge.svg)](https://github.com/thew0lf/payment-orchestrator/actions/workflows/dashboard.yml)
 [![infra](https://github.com/thew0lf/payment-orchestrator/actions/workflows/infra.yml/badge.svg)](https://github.com/thew0lf/payment-orchestrator/actions/workflows/infra.yml)
+[![kotlin](https://github.com/thew0lf/payment-orchestrator/actions/workflows/kotlin.yml/badge.svg)](https://github.com/thew0lf/payment-orchestrator/actions/workflows/kotlin.yml)
+[![data-jobs](https://github.com/thew0lf/payment-orchestrator/actions/workflows/data-jobs.yml/badge.svg)](https://github.com/thew0lf/payment-orchestrator/actions/workflows/data-jobs.yml)
 [![deploy](https://github.com/thew0lf/payment-orchestrator/actions/workflows/deploy.yml/badge.svg)](https://github.com/thew0lf/payment-orchestrator/actions/workflows/deploy.yml)
 
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
@@ -34,7 +36,7 @@ Multi-merchant routing · soft-decline cascades · idempotency end to end · a R
 ![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?logo=kubernetes&logoColor=white)
 ![Terraform](https://img.shields.io/badge/OpenTofu-FFDA18?logo=opentofu&logoColor=black)
 
-[Quick start](#quick-start) · [Architecture](#architecture) · [What runs today](#what-runs-today) · [Technologies](#technologies) · [Documentation](#documentation)
+[Quick start](#quick-start) · [Architecture](#architecture) · [Components](#components) · [Technologies](#technologies) · [Documentation](#documentation)
 
 </div>
 
@@ -48,8 +50,8 @@ not a retry, finds out what happened. Card data lives in one small Rust service;
 handles tokens.
 
 Each part is written in the language whose ecosystem fits it, and the contracts in
-[`contracts/`](contracts) are the only thing the parts share. The payments core is designed to be
-swappable: Kotlin first, then Go and TypeScript implementations that will run the same test suite.
+[`contracts/`](contracts) are the only thing the parts share. The payments core is defined by its
+contracts; the implementation in this repository is Kotlin.
 
 ## Architecture
 
@@ -60,9 +62,11 @@ flowchart LR
     UI[Operator console: Next.js BFF]
   end
 
-  subgraph core[Payments core: Kotlin, Temporal]
+  subgraph core[Payments core: Kotlin]
     SM[State machine and requestId receipts] --> L[(PostgreSQL: ledger and outbox)]
   end
+
+  PG[Payout gateway: Kotlin]
 
   subgraph edge[Edge: Go]
     R[Router: rules, caps, cascade]
@@ -82,13 +86,14 @@ flowchart LR
   SM --> RS
   SM --> R
   SM --> C
+  SM --> PG
   R --> RD[(Redis: caps, sticky, circuits)]
   C -->|Forward| V
   V -->|allow-listed hosts| P1
   P1 -->|signed webhooks| W
   W -->|verify| C
   W --> K[[Kafka]]
-  L -->|Debezium| K
+  L -->|outbox publisher| K
 ```
 
 One charge, in order:
@@ -107,8 +112,11 @@ The full design is in [PP-01 Technical Architecture](docs/pdf/PP-01-Technical-Ar
 
 Native toolchains, no Docker:
 
+PostgreSQL (`initdb`, `postgres`, `pg_isready`, `createdb`) must be on `PATH`; `mise install` does not
+provide it.
+
 ```bash
-mise install                                        # every toolchain, Redis, process-compose
+mise install                                        # every language toolchain, Redis, process-compose
 deploy/local/init.sh                                # random development keys, git ignored
 process-compose -f deploy/local/process-compose.yaml up
 deploy/local/smoke.sh                               # in another terminal
@@ -129,7 +137,7 @@ covers the simulator's scenarios, calling services by hand, and every test suite
 
 <p align="center"><img src="docs/assets/console-payment.png" alt="Payment detail: every cascade hop with the routing config that chose it" width="860"></p>
 
-## What runs today
+## Components
 
 | Part | Language | State |
 |---|---|---|
@@ -158,8 +166,8 @@ The [backlog](docs/planning/backlog.md) has every ticket with its acceptance cri
 | Card data | Rust, AES-256-GCM, KMS | Memory safety and zeroization where card numbers exist |
 | Risk | Python, LightGBM | The model ecosystem, with rules evaluated beside the model |
 | Console | Next.js 16, React 19, shadcn/ui, TanStack | The server is the only BFF; the browser never holds a token |
-| Data | PostgreSQL, Redis (Valkey), Kafka with Debezium, MongoDB Atlas, BigQuery | One store of record for money; everything else rebuildable |
-| Platform | AWS (EKS, Aurora, MSK, KMS), GCP (edge, BigQuery), OpenTofu, Helm | Primary plus a live second cloud |
+| Data | PostgreSQL, Redis (Valkey), Kafka (MSK) | One store of record for money; everything else rebuildable |
+| Platform | AWS (EKS, Aurora, MSK, KMS), GCP (edge), OpenTofu, Helm | Primary plus a live second cloud |
 | Compliance | One control matrix to PCI DSS v4.0.1, SOC 2, ISO 27001:2022, HIPAA | Tags on every resource, labels on every workload, Checkov in CI |
 
 ## Documentation
@@ -168,19 +176,19 @@ The [backlog](docs/planning/backlog.md) has every ticket with its acceptance cri
 |---|---|
 | [PP-01 Technical Architecture](docs/pdf/PP-01-Technical-Architecture.pdf) | The whole design, section by section |
 | [PP-02 Reference Architecture and Diagrams](docs/pdf/PP-02-Reference-Architecture.pdf) | Context, sequences, deployment across two clouds, authorization scope |
-| [PP-03 Architecture Decision Records](docs/pdf/PP-03-Architecture-Decision-Records.pdf) | The fourteen ADRs in [`docs/adr`](docs/adr) |
+| [PP-03 Architecture Decision Records](docs/pdf/PP-03-Architecture-Decision-Records.pdf) | The fifteen ADRs in [`docs/adr`](docs/adr) |
 | [PP-04 Enterprise Standard](docs/pdf/PP-04-Enterprise-Standard.pdf) | Conventions every language follows |
 | [PP-05 PCI and Vault Research](docs/pdf/PP-05-PCI-and-Vault-Research.pdf) | Scope, the vault, tenant scope options |
 | [PP-06 Compliance Controls Matrix](docs/pdf/PP-06-Compliance-Controls-Matrix.pdf) | Generated from `infra/terraform/controls/matrix.yaml` |
 | [Architecture decisions](docs/DECISIONS.md) | Every decision and the reason behind it |
 | [Architecture portfolio](docs/pdf/Payment-Orchestrator-Architecture-Portfolio.pdf) | PP-01 to PP-06 in one PDF |
 | [Getting started](docs/getting-started.md) · [Configuration and security](docs/configuration.md) | Running, testing, every setting |
-| [Fraud monitoring and AI](docs/design/fraud-and-ai.md) · [Logging and SIEM](docs/design/logging-and-siem.md) · [Process](docs/architecture/process.md) · [Wireframes](docs/design/wireframes.md) · [Backlog](docs/planning/backlog.md) | How the work is done and what is next |
+| [Fraud monitoring and AI](docs/design/fraud-and-ai.md) · [Logging and SIEM](docs/design/logging-and-siem.md) · [Process](docs/architecture/process.md) · [Wireframes](docs/design/wireframes.md) · [Backlog](docs/planning/backlog.md) | How the work is done, and the backlog |
 
 ## Repository layout
 
 ```
-contracts/            OpenAPI (generated), Protobuf, event schemas, Go bindings
+contracts/            OpenAPI (generated), Protobuf, event schemas, RuleFilter schema and fixtures, Go bindings
 services/
   connector-gateway/go   processor and payout connectors and their simulators
   router/go              routing, caps, cascade
@@ -193,7 +201,12 @@ services/
   assistant/python       Bedrock assistant: tools, retrieval, guardrails
 apps/admin-dashboard  operator console
 infra/terraform       AWS and GCP, control matrix, policy tests
+infra/detections      SIEM detections and their tests
 deploy/               Helm chart, images, native local stack
+  mesh/                 Istio install values and mesh-wide policy
+  policy/               Kyverno admission policies and their tests
+  logging/              Fluent Bit configuration and redaction tests
+scripts/              repository checks, such as the event schema validator
 docs/                 PP series, ADRs, process, wireframes, backlog
 ```
 
