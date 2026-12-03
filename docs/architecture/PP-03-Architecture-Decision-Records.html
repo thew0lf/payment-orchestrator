@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PP-03 · Architecture Decision Records · Payment Orchestrator</title>
+<link rel="stylesheet" href="../tooling/style.css">
+<style>
+  :root { --doc-code: "PP-03 · Architecture Decision Records"; }
+  @page { @top-left { content: "PP-03 · Architecture Decision Records"; } }
+  @page :first { @top-left { content: none; border: none; } @top-right { content: none; border: none; } @bottom-center { content: none; } }
+  .mono { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; }
+  .small { font-size: 8.6pt; color: var(--muted); }
+  td.ids { font-family: "DejaVu Sans Mono", monospace; font-size: 7.4pt; line-height: 1.45; }
+  table.matrix td, table.matrix th { vertical-align: top; }
+</style>
+</head>
+<body>
+<div class="cover">
+  <div></div>
+  <div class="cv-mid">
+    <svg class="badge" viewBox="0 0 64 72" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" fill="none">
+  <path d="M32 3 L58 12 V34 C58 52 46 63.5 32 69 C18 63.5 6 52 6 34 V12 Z" stroke="#1e3a6e" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M16 24 C24 24 26 35 32 35 M16 35 H32 M16 46 C24 46 26 35 32 35 M32 35 H46 M41 30 L46 35 L41 40" stroke="#2f5ea8" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="16" cy="24" r="2.4" fill="#2f5ea8"/><circle cx="16" cy="35" r="2.4" fill="#2f5ea8"/><circle cx="16" cy="46" r="2.4" fill="#2f5ea8"/>
+</svg>
+    <div class="series">P A Y M E N T &nbsp; O R C H E S T R A T O R</div>
+    <div class="rule"></div>
+    <h1>Architecture Decision Records</h1>
+    <div class="code">PP-03 · Why the platform is shaped the way it is</div>
+    <div class="tag">CONTEXT &nbsp;·&nbsp; DECISION &nbsp;·&nbsp; CONSEQUENCES</div>
+    <div class="by">Payment Orchestrator · Reference implementation<br>Prepared by Guillermo (Bill) Cuevas · 2026-11-12</div>
+  </div>
+  <div class="cv-foot">Documentation series PP-01 through PP-06 · Vendor neutral · Apache-2.0</div>
+</div>
+<div class="pagetitle">
+  <h1>Payment Orchestrator: Architecture Decision Records</h1>
+  <div class="meta">14 decisions · generated from docs/adr</div>
+</div>
+<section class="first">
+  <div class="eyebrow">INDEX</div>
+  <h2>Decisions on record</h2>
+  <p class="lede">Every choice that would take more than a sprint to reverse, or that changes a contract, the PCI scope or the store of record, is written down with its context and consequences. This document is generated from <code>docs/adr</code>; the markdown files are the source.</p>
+  <table><thead><tr><th class="c">#</th><th>Decision</th><th>Status</th><th>Source</th></tr></thead><tbody>
+  <tr><td class='c'>1</td><td>Polyglot by bounded context, with a swappable payments core</td><td>Accepted</td><td class='mono'>docs/adr/0001-polyglot-with-a-swappable-core.md</td></tr><tr><td class='c'>2</td><td>Contracts first: OpenAPI generated, Protobuf between services, schemas for events</td><td>Accepted</td><td class='mono'>docs/adr/0002-contracts-first.md</td></tr><tr><td class='c'>3</td><td>Permission model: codes, a scope tree, DENY precedence and a ceiling rule</td><td>Accepted</td><td class='mono'>docs/adr/0003-permission-model.md</td></tr><tr><td class='c'>4</td><td>Session model: the Next.js server holds the session; the browser holds no token</td><td>Accepted</td><td class='mono'>docs/adr/0004-session-model.md</td></tr><tr><td class='c'>5</td><td>Rules evaluation stays in process, one evaluator per language</td><td>Accepted</td><td class='mono'>docs/adr/0005-rules-evaluator-placement.md</td></tr><tr><td class='c'>6</td><td>AWS primary, GCP live for the edge and analytics, Azure mapped</td><td>Accepted</td><td class='mono'>docs/adr/0006-cloud.md</td></tr><tr><td class='c'>7</td><td>PostgreSQL holds every balance and state transition; other stores are rebuildable</td><td>Accepted</td><td class='mono'>docs/adr/0007-data-stores.md</td></tr><tr><td class='c'>8</td><td>UNKNOWN is a payment state, owned by the reconciler</td><td>Accepted</td><td class='mono'>docs/adr/0008-unknown-is-a-state.md</td></tr><tr><td class='c'>9</td><td>A Rust token vault with envelope encryption; Forward over Detokenize</td><td>Accepted</td><td class='mono'>docs/adr/0009-token-vault.md</td></tr><tr><td class='c'>10</td><td>Compliance as code: one control matrix, four frameworks</td><td>Accepted</td><td class='mono'>docs/adr/0010-compliance-as-code.md</td></tr><tr><td class='c'>11</td><td>Temporal for payment, payout and reconciliation workflows from day one</td><td>Accepted</td><td class='mono'>docs/adr/0011-temporal-from-day-one.md</td></tr><tr><td class='c'>12</td><td>No blockchain or stablecoin settlement in v1</td><td>Accepted</td><td class='mono'>docs/adr/0012-no-blockchain-settlement-in-v1.md</td></tr><tr><td class='c'>13</td><td>An AI assistant that investigates and proposes, and never decides</td><td>Accepted</td><td class='mono'>docs/adr/0013-ai-assistant-boundaries.md</td></tr><tr><td class='c'>14</td><td>Fraud monitoring in four layers: decide, watch, investigate, learn</td><td>Accepted</td><td class='mono'>docs/adr/0014-layered-fraud-monitoring.md</td></tr>
+  </tbody></table>
+  <p class="small">A decision is superseded by a new ADR that links back to it; the old one stays. Disagreement is recorded in the consequences rather than lost in a thread.</p>
+</section><section class="pb">
+  <div class="eyebrow">ADR 01</div>
+  <h2>Polyglot by bounded context, with a swappable payments core</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>The platform is a showcase of what a modern payments team builds, and it must also be a system
+someone could run. Every part of a payment platform has a language its ecosystem favours: the JVM
+for transactional cores with mature tooling for ledgers and workflows, Go for network edges that
+hold thousands of connections, Python for models and feature work, Rust for the one component that
+handles card numbers in memory. A single-language platform hides those trade-offs; a language per
+whim makes the platform unmaintainable.</p>
+<h3>Decision</h3>
+<p>Each bounded context gets the language that fits it, and the contracts in <code>contracts/</code> are the only
+coupling between them:</p>
+<table>
+<thead>
+<tr>
+<th>Context</th>
+<th>Language</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Payments core, payout gateway</td>
+<td>Kotlin 2.4 on Spring Boot 4, Java 25</td>
+<td>Transactions, ledger, Temporal workflows, the deepest tooling for correctness</td>
+</tr>
+<tr>
+<td>Connector gateway, router, webhook ingester</td>
+<td>Go</td>
+<td>High-concurrency network edges, small static binaries, fast cold start</td>
+</tr>
+<tr>
+<td>Risk scoring</td>
+<td>Python</td>
+<td>The model and feature ecosystem; rules evaluated next to the model</td>
+</tr>
+<tr>
+<td>Token vault</td>
+<td>Rust</td>
+<td>Memory safety and explicit zeroization for card data</td>
+</tr>
+<tr>
+<td>Operator console</td>
+<td>TypeScript, Next.js</td>
+<td>The server is the only BFF; the browser holds no tokens</td>
+</tr>
+</tbody>
+</table>
+<p>The core is swappable. Go and TypeScript implementations of the same core contract run the same
+test suite (OpenAPI conformance, state machine property tests, ledger invariants, simulator
+end-to-end, dashboard end-to-end). One deploy setting selects the core.</p>
+<h3>Consequences</h3>
+<p>The organisation needs reviewers fluent in five languages, so the engineering standard (PP-04)
+fixes conventions that hold across all of them: the same error model, idempotency rules, logging
+fields, metric names and health checks. Contract changes are the expensive part and are gated by
+<code>buf breaking</code> and the generated OpenAPI. The swappable core is the proof that the contracts, not
+the implementation, define the system: a core that drifts from the contract fails the build.</p>
+</section>
+<section class="pb">
+  <div class="eyebrow">ADR 02</div>
+  <h2>Contracts first: OpenAPI generated, Protobuf between services, schemas for events</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>Five languages cannot share code, so they must share contracts. A hand-written OpenAPI document
+drifts from its conventions within weeks; Protobuf without breaking-change checks drifts between
+services; events without schemas become the contract nobody owns.</p>
+<h3>Decision</h3>
+<ul>
+<li>The public API is generated by <code>contracts/openapi/build.py</code> from a resource model, so every
+  collection gets the same list, search, filter, field policy, idempotency and error shapes. Redocly
+  lints the output in CI.</li>
+<li>Services talk gRPC (Connect where a service is Go) with Protobuf in <code>contracts/proto</code>. <code>buf lint</code>
+  and <code>buf breaking</code> against main run on every change.</li>
+<li>Events carry a typed envelope and a JSON body validated against <code>contracts/events</code>.</li>
+<li>Generated code is per language. Go bindings are committed under <code>contracts/gen/go</code> and CI fails
+  if regeneration produces a diff; the dashboard's API types are regenerated and diffed the same way.</li>
+</ul>
+<h3>Consequences</h3>
+<p>Adding a field is cheap and removing one is deliberate. The cost is a generation step in every
+build and a review habit: contract changes land first, in their own commit, and implementations
+follow.</p>
+</section>
+<section class="pb">
+  <div class="eyebrow">ADR 03</div>
+  <h2>Permission model: codes, a scope tree, DENY precedence and a ceiling rule</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>Payment platforms fail authorization in predictable ways: controllers that authenticate but do not
+check permissions, role names hard-coded in handlers, platform staff who bypass checks by scope,
+and grants that let an administrator confer more than they hold. The design note
+<code>docs/design/rules-engine-integrations-authz.md</code> records these as requirements.</p>
+<h3>Decision</h3>
+<ul>
+<li>Routes require <strong>permission codes</strong> (<code>payments:refund</code>, <code>routing:manage</code>), never role names.
+  Roles are bundles of codes. <code>resource:*</code> and <code>*</code> wildcards exist; API keys never get wildcards.</li>
+<li><strong>Scopes form a tree</strong>: platform, tenant, brand, merchant account. Effective permissions are
+  assignments at a scope, plus direct ALLOW grants, minus DENY grants, plus the parent's effective
+  set. A DENY wins over an inherited wildcard and is carried down.</li>
+<li><strong>Ceiling rule</strong>: no one confers a permission they do not hold at that scope, and an assignment's
+  expiry is capped at the assigner's own.</li>
+<li>A <strong>global guard</strong> enforces this on every route; public routes are an explicit, tested registry.</li>
+<li>Every <code>tenant_id</code>, <code>brand_id</code> or <code>merchant_account_id</code> in a request must be the caller's scope or
+  beneath it, checked before the handler runs.</li>
+<li><strong>Field policy</strong> shapes answers: per resource, which fields a caller may read, filter, sort and
+  write. Unknown and hidden fields fail identically.</li>
+</ul>
+<h3>Consequences</h3>
+<p>Every guard reads the same declarative permission file the seed migrations are generated from, so
+there is one source of truth. The operator console mirrors the codes to hide actions, but the core
+enforces them again on every call. The dashboard's BFF allow list and its unit tests show the
+pattern in this repository.</p>
+</section>
+<section class="pb">
+  <div class="eyebrow">ADR 04</div>
+  <h2>Session model: the Next.js server holds the session; the browser holds no token</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>A bearer token in <code>localStorage</code> is readable by any script that runs on the page, and an operator
+console for a payment platform is exactly the target for that. Long-lived access tokens in
+development tend to leak into production habits.</p>
+<h3>Decision</h3>
+<ul>
+<li>The Next.js server is the only BFF. The browser holds an <code>httpOnly</code>, <code>SameSite=Strict</code>, signed
+  session cookie with identity claims and no token; the server looks up the core's bearer token
+  server side and forwards a closed allow list of operations.</li>
+<li>Access tokens live 15 minutes in every environment. Refresh tokens rotate; a rotated token
+  presented again revokes the whole token family.</li>
+<li>Staff and tenant administrators use MFA (TOTP or WebAuthn) with lockout and a cooldown that does
+  not reveal whether an account exists.</li>
+<li>Server-sent events authenticate with a short, single-purpose ticket, never a token in the query.</li>
+<li>Single sign-on through OIDC will replace the demo personas (backlog F4). Until then personas exist
+  only in development or when <code>DEMO=true</code> is set, and production refuses them otherwise.</li>
+</ul>
+<h3>Consequences</h3>
+<p>The BFF is a security boundary and is tested as one (<code>apps/admin-dashboard/tests/bff.test.ts</code>): a
+route not on the allow list is a 404 whether or not the caller is signed in. The core still checks
+every permission; the BFF only narrows what the console can reach.</p>
+</section>
+<section class="pb">
+  <div class="eyebrow">ADR 05</div>
+  <h2>Rules evaluation stays in process, one evaluator per language</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>Routing config switching, risk policy and operational alerts all use one rule shape (scope, a
+filter tree nested at most one level, effects, lifecycle with a shadow stage). The rule can be
+evaluated in process by each service, or by one shared evaluator service over gRPC. The routing
+path has a latency budget of a few milliseconds; a network hop per rule set would spend most of it.</p>
+<h3>Decision</h3>
+<p>Evaluate in process. Each language that evaluates rules (Go in the router, Python in risk, Kotlin in
+the core for alerts) implements the same small evaluator: no code evaluation, typed operators,
+bounded depth. One shared fixture set in <code>contracts/</code> of rule, context and expected result will run
+against every implementation in CI (backlog A6).</p>
+<h3>Consequences</h3>
+<p>Three small evaluators instead of one service, kept honest by shared fixtures. Rules stay data:
+operators read them back as sentences, shadow mode records what would have fired, and promotion
+of a money-affecting rule needs two people. The router's config rules (<code>services/router/go</code>) are
+the first implementation.</p>
+</section>
+<section class="pb">
+  <div class="eyebrow">ADR 06</div>
+  <h2>AWS primary, GCP live for the edge and analytics, Azure mapped</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>A payments platform needs one place where money state is written, and benefits from a second cloud
+for edge capacity, analytics and a credible exit plan. Writing the ledger in two clouds turns every
+payment into a distributed transaction.</p>
+<h3>Decision</h3>
+<ul>
+<li><strong>AWS is primary</strong>: EKS, Aurora PostgreSQL, MSK with Debezium, ElastiCache (Valkey), KMS, an
+  optional CloudHSM-backed key for the vault, PrivateLink, S3 with Object Lock.</li>
+<li><strong>GCP runs live</strong>: the Go edge (connector gateway, webhook ingester) behind Cloud Armor, risk
+  scoring, and BigQuery for reporting.</li>
+<li><strong>Azure is mapped</strong>: every service has a named equivalent in PP-02, without running code.</li>
+<li>Temporal Cloud and MongoDB Atlas span both clouds. The ledger is written in one cloud.</li>
+<li>Terraform in <code>infra/terraform</code> encodes both, with the same control tags in each.</li>
+</ul>
+<h3>Consequences</h3>
+<p>Cross-cloud traffic is limited to events and reads, never ledger writes. The second cloud is
+proven by running, not by a slide. The cost is two IAM models and two network stacks, both
+expressed in the same Terraform with the same control matrix.</p>
+</section>
+<section class="pb">
+  <div class="eyebrow">ADR 07</div>
+  <h2>PostgreSQL holds every balance and state transition; other stores are rebuildable</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>Polyglot persistence is easy to over-apply. Payment state needs serializable transactions, a
+double-entry ledger and an outbox in the same commit. Configuration and documents change shape per
+tenant. Hot counters need atomic increments at very low latency. Reports need columnar scans.</p>
+<h3>Decision</h3>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Holds</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL (Aurora)</td>
+<td>Payments, attempts, ledger, outbox, payouts</td>
+<td>The only store with a balance or a state transition</td>
+</tr>
+<tr>
+<td>MongoDB Atlas</td>
+<td>Routing configs, rules, tenant settings, webhook payloads, evidence</td>
+<td>Documents, versioned, readable from both clouds</td>
+</tr>
+<tr>
+<td>Redis (Valkey)</td>
+<td>Idempotency fast path, caps, sticky sessions, circuits</td>
+<td>Rebuildable from events; losing it degrades routing, never money</td>
+</tr>
+<tr>
+<td>Kafka with Debezium</td>
+<td>Every domain event from the outbox</td>
+<td>An event exists if and only if its state change committed</td>
+</tr>
+<tr>
+<td>BigQuery</td>
+<td>Reports, routing history, ratios</td>
+<td>Built from events, never from transactional tables</td>
+</tr>
+<tr>
+<td>Object storage with retention lock</td>
+<td>Settlement files, evidence, model artifacts, audit archive</td>
+<td>Immutable and versioned</td>
+</tr>
+</tbody>
+</table>
+<h3>Consequences</h3>
+<p>Correctness depends on one database and one outbox. Every other store can be dropped and rebuilt,
+which the router's design shows: its Redis state carries caps and stickiness but no money.</p>
+</section>
+<section class="pb">
+  <div class="eyebrow">ADR 08</div>
+  <h2>UNKNOWN is a payment state, owned by the reconciler</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>A processor call can time out after the processor has charged the card. Retrying blindly charges
+twice; marking the payment failed lets the customer pay twice. Both are common, expensive bugs.</p>
+<h3>Decision</h3>
+<ul>
+<li>A payment whose processor answer is lost enters <code>unknown</code>. Nothing retries or re-charges it.</li>
+<li>The reconciler resolves it by asking the processor (<code>GetStatus</code> by transaction or payment id),
+  then moves it to the true state with a ledger entry.</li>
+<li>Every processor attempt carries an idempotency key derived from the payment id and attempt number,
+  sent as the processor's merchant reference, so a replay is a replay at the processor too.</li>
+<li>No database transaction stays open across a processor call: write <code>authorizing</code>, commit, call,
+  then write the outcome.</li>
+</ul>
+<h3>Consequences</h3>
+<p>The connector simulator models this path (<code>.99</code> amounts lose the answer; a replay returns the true
+result; <code>GetStatus</code> finds the charge), and the local smoke test exercises it. The dashboard shows
+the reconciler queue and explains that nothing re-charges those payments.</p>
+</section>
+<section class="pb">
+  <div class="eyebrow">ADR 09</div>
+  <h2>A Rust token vault with envelope encryption; Forward over Detokenize</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>Holding card numbers puts the platform in PCI DSS scope as a service provider. The smallest
+defensible scope is one service that stores card data encrypted and one service that is allowed to
+ask it to reach a processor.</p>
+<h3>Decision</h3>
+<ul>
+<li>The vault is written in Rust: no garbage collector holding copies of secrets, and explicit
+  zeroization of plaintext buffers.</li>
+<li>Envelope encryption: a fresh AES-256-GCM data key per card, wrapped by a versioned key-encryption
+  key. Rotation re-wraps data keys without touching card data. KMS holds the KEK; an HSM-backed key
+  is an option for tenants who require it.</li>
+<li><strong>Forward</strong> is preferred to <strong>Detokenize</strong>: the vault itself sends the card to an allow-listed
+  processor host on the connector's behalf, so plaintext never returns to the caller.</li>
+<li>Callers are allow-listed per operation; Detokenize is off by default.</li>
+<li>Only the connector gateway can reach the vault (NetworkPolicy now; security groups for pods and
+  mesh identities next, backlog G8 and G9), and both run on a tainted node pool.</li>
+</ul>
+<h3>Consequences</h3>
+<p>The cardholder data environment is two services and their nodes. Tenants get three scope options
+(hosted fields, their own vault, network tokens) described in PP-05. The platform never claims a
+tenant's integration qualifies for SAQ A; that is the tenant's assessor's call.</p>
+</section>
+<section class="pb">
+  <div class="eyebrow">ADR 10</div>
+  <h2>Compliance as code: one control matrix, four frameworks</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>PCI DSS v4.0.1, SOC 2, ISO 27001:2022 and HIPAA overlap heavily. Four programs with four evidence
+sets cost four times as much and drift apart.</p>
+<h3>Decision</h3>
+<ul>
+<li><code>infra/terraform/controls/matrix.yaml</code> defines each control once (for example
+  <code>encryption_at_rest</code>, <code>network_segmentation</code>) and maps it to the requirement ids in all four
+  frameworks.</li>
+<li>Terraform tags every AWS resource <code>ctrl:&lt;id&gt;</code> and labels every GCP resource <code>ctrl-&lt;id&gt;</code>; the
+  Helm chart labels every workload <code>ctrl.payorch.io/&lt;id&gt;</code>. Evidence queries select by control.</li>
+<li>Policy tests fail when a control has no implementing resource, and Checkov runs on Terraform and
+  rendered Kubernetes manifests, with every skip carrying a written reason.</li>
+<li>AWS Config conformance packs for PCI DSS and HIPAA run in the account.</li>
+<li>HIPAA is offered per tenant under a BAA and described as aligned, never certified.</li>
+</ul>
+<h3>Consequences</h3>
+<p>An auditor's question ("show me encryption at rest") becomes a tag query. Adding a resource without
+its control tag fails the build. PP-06 is generated from the same matrix, so the document cannot
+disagree with the code.</p>
+</section>
+<section class="pb">
+  <div class="eyebrow">ADR 11</div>
+  <h2>Temporal for payment, payout and reconciliation workflows from day one</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>Payments are long-running: authorizations expire, captures wait, ACH settles over days and can be
+returned for weeks, payouts batch to a cutoff. Hand-rolled state machines on cron jobs and retry
+tables are where payment bugs live.</p>
+<h3>Decision</h3>
+<p>Temporal runs the durable parts: the payment workflow (authorize, cascade, capture, expiry), the
+reconciler for <code>unknown</code>, ACH settlement and returns, payout batches against the banking calendar,
+and webhook delivery retries. Activities are idempotent by construction (ADR 8). The banking
+calendar service owns every settlement date.</p>
+<h3>Consequences</h3>
+<p>Retries, timers and resumption after a crash come from the workflow engine, not from code each team
+writes again. The cost is one more platform dependency, run as Temporal Cloud across both clouds.</p>
+</section>
+<section class="pb">
+  <div class="eyebrow">ADR 12</div>
+  <h2>No blockchain or stablecoin settlement in v1</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>Stablecoin settlement is real and growing, and a showcase could include it. It also brings money
+transmission licensing, travel-rule obligations, wallet custody and chain-specific reconciliation,
+none of which make the card, ACH and payout paths better.</p>
+<h3>Decision</h3>
+<p>Out of v1. The <code>Rail</code> enum reserves <code>RAIL_CRYPTO_RESERVED</code> so a later version adds a rail without a
+breaking change, and the payout gateway's provider contract is general enough to carry it.</p>
+<h3>Consequences</h3>
+<p>The v1 surface stays focused on cards, wallets (Apple Pay, Google Pay, Amazon Pay, PayPal), ACH and
+instant payouts. Revisiting this is a product and licensing decision first, an engineering one second.</p>
+</section>
+<section class="pb">
+  <div class="eyebrow">ADR 13</div>
+  <h2>An AI assistant that investigates and proposes, and never decides</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>Language models are good at reading many records, explaining them in plain words, retrieving the
+right playbook and drafting documents. In payments they are also a new path for data to leave the
+platform and for an action to happen without a person. Operators and fraud analysts would gain the
+most from an assistant; the platform's controls must not lose anything to it.</p>
+<h3>Decision</h3>
+<ul>
+<li>A Python <code>assistant</code> service on Amazon Bedrock, in the platform's AWS account and region, with
+  model invocation logging into the audit archive.</li>
+<li>Its tools are the platform's public API, called with the signed-in user's permission codes and
+  scope. It never sees more than the user.</li>
+<li>Read tools run freely. Anything that changes state (a rule, a weight, a block, a refund) returns a
+  proposal that a person approves through the normal two-person change where one applies.</li>
+<li>It never approves or declines a payment and never moves money.</li>
+<li>No card number, CVV or bank account number reaches a prompt: the tool layer removes them and
+  Bedrock Guardrails check again.</li>
+<li>Retrieval is hybrid search with reranking over playbooks, network rule summaries, decline code
+  references, ADRs and resolved cases, filtered by tenant, with citations.</li>
+<li>Prompts are versioned data with golden cases; retrieval and answer evaluations run in CI.</li>
+</ul>
+<h3>Consequences</h3>
+<p>The assistant inherits the platform's authorization, audit and change control instead of needing
+its own. Its value is speed of understanding, not autonomy. The cost is an evaluation suite to
+maintain and a model dependency in the operator path, which degrades to the console's normal
+screens when Bedrock is unavailable.</p>
+</section>
+<section class="pb">
+  <div class="eyebrow">ADR 14</div>
+  <h2>Fraud monitoring in four layers: decide, watch, investigate, learn</h2>
+  <h3>Status</h3>
+<p>Accepted</p>
+<h3>Context</h3>
+<p>A per-payment score catches some fraud and misses patterns that only show across many payments:
+card testing, enumeration, refund abuse, payout fraud and merchant accounts drifting toward card
+network monitoring thresholds. Tenants also need to see why a payment was declined.</p>
+<h3>Decision</h3>
+<ul>
+<li><strong>Decide</strong>: the risk service scores every payment before routing with rules, real-time velocity
+  features and a versioned model, and returns a decision with reasons.</li>
+<li><strong>Watch</strong>: streaming detectors on the event stream, written in the shared rule shape, emit
+  <code>rule.fired</code> to alert groups and effects. They start in shadow.</li>
+<li><strong>Investigate</strong>: reviews and alerts become cases in the console, worked with the assistant
+  (ADR 13). Analysts decide; their decisions become labels.</li>
+<li><strong>Learn</strong>: PySpark builds point-in-time training sets from the event archive; new models run as
+  challengers in shadow and are promoted by two people.</li>
+<li>Card data never enters any of these layers; features use fingerprints and card facts.</li>
+</ul>
+<h3>Consequences</h3>
+<p>Each layer works at its own speed and fails on its own: the payment path depends only on the risk
+service, which degrades to rules. The cost is a stream processing component and a labelled data
+pipeline, both of which also serve reconciliation and reporting.</p>
+</section>
+</body>
+</html>

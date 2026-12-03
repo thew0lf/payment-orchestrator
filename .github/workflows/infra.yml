@@ -1,0 +1,39 @@
+name: infra
+
+on:
+  pull_request:
+    paths: ["infra/**", ".github/workflows/infra.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/**", ".github/workflows/infra.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: opentofu/setup-opentofu@v1
+        with: { tofu_version: 1.10.7 }
+      - run: tofu fmt -check -recursive infra/terraform
+      - name: validate aws-prod
+        run: tofu -chdir=infra/terraform/envs/aws-prod init -backend=false -input=false && tofu -chdir=infra/terraform/envs/aws-prod validate
+      - name: validate gcp-edge
+        run: tofu -chdir=infra/terraform/envs/gcp-edge init -backend=false -input=false && tofu -chdir=infra/terraform/envs/gcp-edge validate
+
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13" }
+      - name: Control matrix and tagging tests
+        run: |
+          python -m venv /tmp/pol && /tmp/pol/bin/pip install -q python-hcl2 pytest pyyaml
+          /tmp/pol/bin/python -m pytest infra/terraform/tests -q
+      - name: Checkov
+        run: |
+          python -m venv /tmp/ck && /tmp/ck/bin/pip install -q checkov
+          /tmp/ck/bin/checkov -d infra/terraform/modules --framework terraform --compact --quiet

@@ -1,0 +1,59 @@
+# Defaults are the strict ones. A service values file loosens only what it needs, in the open.
+
+image:
+  repository: ""            # required, e.g. 123456789012.dkr.ecr.us-east-1.amazonaws.com/payorch/router
+  digest: ""                # deploys pin a digest; tags are for humans (PCI DSS 6.4, change control)
+  tag: ""
+  pullPolicy: IfNotPresent
+
+replicas: 3
+# Control ids from infra/terraform/controls/matrix.yaml, rendered as labels for evidence queries.
+controls: [access_control, configuration_monitoring, audit_logging, availability_redundancy]
+
+# cde: in the card data environment (PCI node pool, tainted). connected: talks to the CDE.
+# out: out of PCI scope. The zone label drives NetworkPolicy selectors and evidence reports.
+zone: out
+
+ports:
+  - { name: grpc, port: 50051, protocol: TCP, appProtocol: grpc }
+probe:
+  kind: grpc               # grpc | http
+  port: 50051
+  path: /healthz           # http: liveness path
+  readyPath: ""            # http: readiness path, defaults to path
+  readinessService: ""     # grpc: health service name for readiness; liveness always asks for ""
+
+env: {}
+# Secrets come from the platform secret store (External Secrets syncs AWS Secrets Manager into
+# a Kubernetes Secret); the chart never contains secret values.
+secretEnvFrom: []          # names of Kubernetes Secrets to mount as environment
+configFiles: {}            # file name -> content, mounted read only at /etc/payorch
+
+resources:
+  requests: { cpu: 250m, memory: 256Mi }
+  limits: { cpu: "1", memory: 512Mi }
+
+autoscaling:
+  enabled: true
+  min: 3
+  max: 12
+  cpuPercent: 65
+
+serviceAccount:
+  annotations: {}          # eks.amazonaws.com/role-arn for IRSA, per environment
+
+# Security groups for pods (aws-pci-zone module); empty for workloads outside the CDE.
+securityGroupIds: []
+
+networkPolicy:
+  enabled: true
+  # Who may call this service: { app } in this namespace, or { app, namespace, labels } elsewhere.
+  ingressFrom: []          # e.g. [{ app: payments-core }]
+  # Where this service may go besides DNS: pod selectors, plus CIDRs for managed data stores.
+  egressTo: []             # e.g. [{ app: router, port: 50062 }]
+  egressCidrs: []          # e.g. [{ cidr: 10.20.32.0/20, ports: [6379] }]
+  # Egress to the internet leaves through the egress firewall's allow list (aws-pci-zone), never directly.
+  egressInternet: false
+  egressInternetPorts: [443]
+
+terminationGracePeriodSeconds: 30

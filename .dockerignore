@@ -1,0 +1,8 @@
+**/node_modules
+**/target
+**/.venv
+**/.next
+**/__pycache__
+.git
+deploy/local/.env
+deploy/local/.logs

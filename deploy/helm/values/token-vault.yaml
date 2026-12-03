@@ -1,0 +1,27 @@
+name: token-vault
+zone: cde
+controls: [encryption_at_rest, key_management, access_control, network_segmentation, configuration_monitoring, audit_logging, availability_redundancy]
+ports:
+  - { name: grpc, port: 50061, appProtocol: grpc }
+probe: { kind: grpc, port: 50061 }
+env:
+  VAULT_ADDR: 0.0.0.0:50061
+  VAULT_FORWARD_CALLERS: connector-gateway
+  VAULT_TOKENIZE_CALLERS: connector-gateway
+  VAULT_DETOKENIZE_CALLERS: ""
+  VAULT_MANAGE_CALLERS: vault-admin
+# VAULT_KEK and VAULT_FINGERPRINT_KEY, synced from Secrets Manager under a KMS key only the
+# vault's role can decrypt (aws-pci-zone). The vault process never sees the KMS key itself.
+secretEnvFrom: [token-vault-keys]
+resources:
+  requests: { cpu: 500m, memory: 256Mi }
+  limits: { cpu: "1", memory: 512Mi }
+# One replica until the vault's store is shared (PostgreSQL, backlog D5): the in-memory store is
+# per process, so a second replica would not know the first one's tokens.
+replicas: 1
+autoscaling: { enabled: false }
+networkPolicy:
+  ingressFrom: [{ app: connector-gateway }]
+  egressTo: []
+  # Forward reaches processors only through the egress firewall's domain allow list.
+  egressInternet: true

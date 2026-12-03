@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars and fill in. Processor domains are the only internet destinations the
+# PCI zone can reach; anything else is dropped and logged by Network Firewall.
+pci_egress_domains    = [".processor-a.example", ".processor-b.example", ".payouts.example"]
+processor_ids         = ["proc_a", "proc_b"]
+admin_role_arns       = ["arn:aws:iam::123456789012:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_PlatformAdmin_0123456789abcdef"]
+security_alert_emails = ["security@example.com"]

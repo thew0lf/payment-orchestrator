@@ -1,0 +1,7 @@
+<svg width="120" height="135" viewBox="0 0 64 72" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Payment Orchestrator">
+  <path d="M32 3 L58 12 V34 C58 52 46 63.5 32 69 C18 63.5 6 52 6 34 V12 Z" stroke="#9db8e8" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M16 24 C24 24 26 35 32 35 M16 35 H32 M16 46 C24 46 26 35 32 35 M32 35 H46 M41 30 L46 35 L41 40" stroke="#c9d9f5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="16" cy="24" r="2.6" fill="#c9d9f5"/>
+  <circle cx="16" cy="35" r="2.6" fill="#c9d9f5"/>
+  <circle cx="16" cy="46" r="2.6" fill="#c9d9f5"/>
+</svg>

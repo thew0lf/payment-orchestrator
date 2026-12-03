@@ -1,0 +1,11 @@
+name: payout-gateway
+zone: connected
+controls: [configuration_monitoring, audit_logging, availability_redundancy, egress_control]
+ports:
+  - { name: grpc, port: 50064, appProtocol: grpc }
+probe: { kind: grpc, port: 50064 }
+secretEnvFrom: [payout-gateway-config]
+networkPolicy:
+  ingressFrom: [{ app: payments-core }]
+  # Payout providers' APIs, through the egress allow list.
+  egressInternet: true

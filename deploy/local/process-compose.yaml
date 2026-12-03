@@ -1,0 +1,70 @@
+# The whole platform on a laptop, natively, without Docker.
+#   mise install                  # toolchains, Redis and process-compose
+#   deploy/local/init.sh          # development keys into deploy/local/.env
+#   process-compose -f deploy/local/process-compose.yaml up
+# Each process restarts on failure and waits for what it depends on.
+version: "0.5"
+
+env_cmds:
+  ROOT: git rev-parse --show-toplevel
+
+log_location: ${ROOT}/deploy/local/.logs/stack.log
+
+processes:
+  redis:
+    command: redis-server --port 6379 --save "" --appendonly no
+    readiness_probe:
+      exec: { command: redis-cli -p 6379 ping }
+      period_seconds: 2
+
+  token-vault:
+    working_dir: ${ROOT}/services/token-vault/rust
+    command: cargo run --release --quiet
+    env_file: ${ROOT}/deploy/local/.env.vault
+    environment: ["VAULT_ADDR=127.0.0.1:50061"]
+    availability: { restart: on_failure }
+
+  risk-scoring:
+    working_dir: ${ROOT}/services/risk-scoring/python
+    command: sh -c 'test -d .venv || (python -m venv .venv && .venv/bin/pip install -q -e ".[dev]" && .venv/bin/python scripts/gen_proto.py); exec .venv/bin/python -m risk_scoring.server'
+    environment: ["RISK_ADDR=127.0.0.1:50071", "PYTHONPATH=src"]
+    availability: { restart: on_failure }
+
+  connector-gateway:
+    working_dir: ${ROOT}/services/connector-gateway/go
+    command: go run ./cmd/connector-gateway
+    env_file: ${ROOT}/deploy/local/.env
+    environment: ["PORT=50063", "SIM_LATENCY_SCALE=1"]
+    readiness_probe:
+      exec: { command: "curl -sf -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:50063/grpc.health.v1.Health/Check" }
+      initial_delay_seconds: 3
+      period_seconds: 2
+    availability: { restart: on_failure }
+
+  router:
+    working_dir: ${ROOT}/services/router/go
+    command: go run ./cmd/router
+    environment: ["PORT=50062", "REDIS_URL=redis://127.0.0.1:6379/0", "ROUTING_CONFIG=config/routing.yaml"]
+    depends_on: { redis: { condition: process_healthy } }
+    readiness_probe:
+      exec: { command: "curl -sf -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:50062/grpc.health.v1.Health/Check" }
+      initial_delay_seconds: 3
+      period_seconds: 2
+    availability: { restart: on_failure }
+
+  webhook-ingester:
+    working_dir: ${ROOT}/services/webhook-ingester/go
+    command: go run ./cmd/webhook-ingester
+    env_file: ${ROOT}/deploy/local/.env
+    environment: ["PORT=8081", "REDIS_URL=redis://127.0.0.1:6379/1", "CONNECTOR_URL=http://127.0.0.1:50063", "EVENTS_FILE=${ROOT}/deploy/local/.logs/webhook-events.jsonl"]
+    depends_on:
+      redis: { condition: process_healthy }
+      connector-gateway: { condition: process_healthy }
+    availability: { restart: on_failure }
+
+  admin-dashboard:
+    working_dir: ${ROOT}/apps/admin-dashboard
+    command: sh -c 'test -d node_modules || npm ci; exec npm run dev'
+    env_file: ${ROOT}/deploy/local/.env
+    # Demo data until the payments core is running; then set CORE_BASE_URL=http://127.0.0.1:8080/v1.
+    availability: { restart: on_failure }

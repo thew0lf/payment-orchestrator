@@ -1,3 +1,8 @@
 contracts/proto/gen/
 node_modules/
 .DS_Store
+target/
+__pycache__/
+.venv/
+*.pyc
+.next/

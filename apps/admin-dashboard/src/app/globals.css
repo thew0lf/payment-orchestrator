@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+/* House palette: navy plus one muted blue, matching the PP document series. */
+@theme {
+  --color-navy: #1e3a6e;
+  --color-blue: #2f5ea8;
+  --color-ink: #1c2738;
+  --color-muted: #6b7789;
+  --color-line: #dfe5ee;
+  --color-wash: #eef2f9;
+  --color-paper: #fbfaf7;
+  --color-ok: #2f7d4f;
+  --color-warn: #a86b12;
+  --color-bad: #a23a3a;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+
+html { background: var(--color-paper); color: var(--color-ink); }
+body { font-family: var(--font-sans); font-size: 14px; }
+.tabular { font-variant-numeric: tabular-nums; }

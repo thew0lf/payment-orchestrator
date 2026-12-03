@@ -1,0 +1,92 @@
+# Logging, SIEM and evidence for PCI DSS, SOC 2, ISO 27001 and HIPAA
+
+Status: collection, integrity, retention and alerting are built in Terraform; the SIEM layer and
+application log shipping are designed here and scheduled in backlog Epic M.
+Related: `infra/terraform/controls/matrix.yaml`, PP-06, ADR 10, PP-04 Section 05
+
+One logging pipeline serves all four frameworks. Every control below is defined once in the
+control matrix and tagged on the resources that implement it, so evidence is a query.
+
+```
+ sources                     collect                 store and correlate             act
++------------------+      +---------------+      +---------------------------+   +----------------+
+| CloudTrail       |      |               |      | S3 archive, Object Lock   |   | Security topic |
+| Config, GuardDuty| ---> | CloudWatch    | ---> | (immutable, multi-year)   |   | on-call, cases |
+| Security Hub     |      | Logs          |      |                           |   |                |
+| VPC flow, WAF,   |      |               |      | Security Lake (OCSF)      |-->| Detections as  |
+| egress firewall  |      | Fluent Bit    |      |  + SIEM search and        |   | code, tested   |
+| EKS audit, RDS   |      | on every node |      |    correlation            |   |                |
+| GCP audit logs   |      |               |      |                           |   | Evidence       |
+| Service logs and |      |               |      |                           |   | queries        |
+| audit records    |      |               |      |                           |   |                |
++------------------+      +---------------+      +---------------------------+   +----------------+
+```
+
+## What is logged
+
+| Source | Built | Notes |
+|---|---|---|
+| CloudTrail, all regions, management and data events | Yes | Log file validation on; delivered to the locked archive |
+| AWS Config with PCI DSS and HIPAA conformance packs | Yes | Continuous configuration history |
+| GuardDuty, Inspector, Macie, Security Hub | Yes | Findings aggregated in Security Hub |
+| VPC flow logs, WAF logs, egress firewall alert and flow logs | Yes | |
+| EKS control plane audit logs, Aurora pgaudit, MSK broker logs | Yes | |
+| GCP audit logs (admin, data access) with a 365-day bucket | Yes | |
+| Service logs (JSON) from every pod | M1 | Fluent Bit DaemonSet to CloudWatch Logs |
+| One audit record per API request and per vault operation | Vault yes; core with Epic C | Who, what, when, where, outcome, never card data |
+
+PCI DSS 10.2.1.1 to 10.2.1.7 require specific events: access to cardholder data (vault audit
+records), administrative actions (CloudTrail, EKS audit, console audit records), access to audit
+logs (CloudTrail data events on the archive), invalid access attempts (authentication failures),
+identification and authentication changes (IAM and the platform's user and role APIs), audit log
+initialization and stopping (the control-failure rule below) and system object changes (Config,
+CloudTrail).
+
+## Protecting the logs
+
+| Requirement | How | Built |
+|---|---|---|
+| Integrity (PCI 10.3.2, 10.3.3; ISO A.8.15) | CloudTrail digest files; S3 Object Lock in compliance mode; separate KMS key for logs | Yes |
+| Retention (PCI 10.5.1: 12 months, 3 immediately available; HIPAA six years for documentation) | CloudWatch 365 days; archive locked for multi-year retention; Glacier Instant Retrieval at 90 days, Deep Archive at 400 | Yes |
+| No sensitive data | Logging standard (PP-04): no card data, tokens, credentials or bodies; vault and connector log ids only | Yes |
+| Redaction at the edge | Fluent Bit filter drops anything card-like before shipping, as a second line | M2 |
+| Time synchronization (PCI 10.6) | Amazon Time Sync on every node; UTC timestamps | Yes |
+
+## Watching the controls themselves
+
+PCI DSS 10.7.2 requires service providers to detect failures of critical security controls and
+10.7.3 to respond promptly. An EventBridge rule (`security-control-failure` in `aws-baseline`)
+alerts the security topic when any of these are stopped, deleted or weakened: CloudTrail, AWS
+Config, GuardDuty, Security Hub, VPC flow logs and the firewall's logging. Built. The runbook
+restores the control, records the gap and its cause, and assesses what went unrecorded.
+
+## Review: automated, then human
+
+| Layer | How | Built |
+|---|---|---|
+| Automated review (PCI 10.4.1.1; SOC 2 CC7.2, CC7.3; ISO A.8.16) | Security Hub with AWS foundational and PCI DSS standards; high and critical findings routed to on-call | Yes |
+| Detections as code | Correlation rules in the SIEM, versioned in the repository, each with a test that replays sample events and asserts it fires | M3 |
+| Platform detections | Card testing, enumeration and payout fraud from the fraud design feed the same alert groups | J4 |
+| Daily human review | On-call reviews open findings and alerts each day; reviews recorded | Process |
+
+## The SIEM layer
+
+| Option | For | Against |
+|---|---|---|
+| Amazon Security Lake with OpenSearch Security Analytics | Stays in the account; OCSF normalized; open detection format | Run and tune it ourselves |
+| A commercial SIEM fed from Security Lake | Mature correlation and case tools | Cost per gigabyte; another processor of log data to assess |
+
+Decision: Security Lake as the normalized store in every case, because it decouples collection
+from the tool; OpenSearch Security Analytics as the default SIEM; a commercial SIEM can subscribe
+to Security Lake without changing collection.
+
+## Evidence for each framework
+
+| Framework | What the auditor asks | Where the answer comes from |
+|---|---|---|
+| PCI DSS v4.0.1 (service provider) | Requirement 10 end to end, 10.7.2 control failures, 11.5 intrusion detection | Resources tagged `ctrl:audit_logging`, `ctrl:log_integrity`, `ctrl:log_retention`, `ctrl:log_review`, `ctrl:security_control_failure`, `ctrl:intrusion_detection`; alert history |
+| SOC 2 Type II | CC7.2 monitoring, CC7.3 evaluation of events, CC7.4 incident response, over the whole period | Same tags; alert and review records across the audit window |
+| ISO 27001:2022 | A.8.15 logging, A.8.16 monitoring activities, A.8.17 clock synchronization, A.5.25 to A.5.28 incidents and evidence | Same tags; incident records and evidence handling |
+| HIPAA Security Rule | 164.312(b) audit controls, 164.308(a)(1)(ii)(D) information system activity review | Same tags; review records; six-year retention of documentation |
+
+PP-06, generated from the matrix, has the full requirement by requirement mapping.

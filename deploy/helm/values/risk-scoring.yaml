@@ -1,0 +1,14 @@
+name: risk-scoring
+zone: connected
+controls: [configuration_monitoring, audit_logging, availability_redundancy, change_management]
+ports:
+  - { name: grpc, port: 50071, appProtocol: grpc }
+probe: { kind: grpc, port: 50071 }
+env:
+  RISK_ADDR: 0.0.0.0:50071
+  RISK_MODEL_ENABLED: "true"
+resources:
+  requests: { cpu: 500m, memory: 512Mi }
+  limits: { cpu: "2", memory: 1Gi }
+networkPolicy:
+  ingressFrom: [{ app: payments-core }]

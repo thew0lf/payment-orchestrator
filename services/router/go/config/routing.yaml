@@ -1,0 +1,39 @@
+# Routing configuration for local runs and tests. In production this lives in the
+# configuration store, is edited through the dashboard and is versioned per change.
+health:
+  circuitFailures: 5
+  circuitCooldown: 30s
+  alertThresholds: [50, 70, 80, 90]
+
+tenants:
+  ten_demo:
+    default: default
+    merchantAccounts:
+      - { id: ma_atlas_1, processorId: proc_atlas, acquirerGroup: acq_north, country: US, enabled: true, brands: [visa, mastercard, amex, discover], currencies: [USD, CAD], minCharge: 100, maxCharge: 500000, caps: { daily: 25000000, monthly: 625000000, trialDaily: 2000000, rebillDaily: 10000000, rebillMonthly: 250000000, reattemptDaily: 1000000, internationalPercent: 20 } }
+      - { id: ma_atlas_2, processorId: proc_atlas, acquirerGroup: acq_north, country: US, enabled: true, brands: [visa, mastercard, amex, discover], currencies: [USD], minCharge: 100, maxCharge: 500000, caps: { daily: 25000000, monthly: 625000000 } }
+      - { id: ma_beacon_1, processorId: proc_beacon, acquirerGroup: acq_west, country: US, enabled: true, brands: [visa, mastercard, amex, discover], currencies: [USD, EUR, GBP, CAD], minCharge: 50, maxCharge: 1000000, caps: { daily: 40000000, monthly: 1000000000, internationalPercent: 40 } }
+      - { id: ma_beacon_intl, processorId: proc_beacon, acquirerGroup: acq_west, country: GB, enabled: true, brands: [visa, mastercard], currencies: [EUR, GBP, USD], caps: { daily: 15000000, monthly: 375000000 } }
+      - { id: ma_cobalt_rebill, processorId: proc_cobalt, acquirerGroup: acq_east, country: US, enabled: true, brands: [visa, mastercard], currencies: [USD], caps: { daily: 30000000, monthly: 750000000, rebillDaily: 20000000, rebillMonthly: 500000000 } }
+      - { id: ma_cobalt_failover, processorId: proc_cobalt, acquirerGroup: acq_east, country: US, enabled: true, brands: [visa, mastercard], currencies: [USD], caps: { daily: 10000000, monthly: 250000000 } }
+    configs:
+      - name: default
+        version: 4
+        maxCascade: 2
+        stickyWindow: 24h
+        weights: { ma_atlas_1: 400, ma_atlas_2: 200, ma_beacon_1: 300, ma_cobalt_rebill: 100 }
+        failoverPool: [ma_cobalt_failover]
+      - name: rebill-pool
+        version: 2
+        maxCascade: 1
+        stickyWindow: 720h
+        weights: { ma_cobalt_rebill: 700, ma_atlas_2: 300 }
+        failoverPool: [ma_beacon_1]
+      - name: international
+        version: 1
+        maxCascade: 1
+        stickyWindow: 24h
+        weights: { ma_beacon_intl: 600, ma_beacon_1: 400 }
+        failoverPool: [ma_atlas_1]
+    rules:
+      - { name: rebill-continuity, when: { attemptKinds: [rebill] }, use: rebill-pool }
+      - { name: non-us-customers, when: { customerCountries: [GB, IE, FR, DE, NL, ES, IT] }, use: international }

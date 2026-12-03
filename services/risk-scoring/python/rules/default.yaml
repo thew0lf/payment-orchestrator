@@ -1,0 +1,42 @@
+# Default platform risk rules. Tenants layer their own on top (tenant scope wins on conflict,
+# platform scope cannot be overridden). Every hit is returned with its id and version and audited.
+rules:
+  - id: blocklisted-email
+    version: 1
+    action: decline
+    reason: Email is on the tenant blocklist
+    when: { op: all, children: [ { field: email_blocklisted, op: is_true } ] }
+
+  - id: card-velocity-1h
+    version: 1
+    action: decline
+    reason: More than 5 attempts on this card in one hour
+    when: { op: all, children: [ { field: velocity_card_1h, op: is_over, value: 5 } ] }
+
+  - id: large-first-charge-cross-border
+    version: 2
+    action: step_up
+    reason: First charge over $500 with card country different from billing country
+    when:
+      op: all
+      children:
+        - { field: attempt_kind, op: is_any_of, values: [initial, trial] }
+        - { field: amount_usd, op: is_over, value: 500 }
+        - { field: country_mismatch, op: is_true }
+
+  - id: prepaid-trial
+    version: 1
+    action: review
+    reason: Prepaid card on a trial signup
+    when:
+      op: all
+      children:
+        - { field: attempt_kind, op: equals, value: trial }
+        - { field: funding, op: equals, value: prepaid }
+
+  - id: email-velocity-24h
+    version: 1
+    action: review
+    reason: More than 3 distinct cards for this email in 24 hours
+    mode: shadow
+    when: { op: all, children: [ { field: distinct_cards_email_24h, op: is_over, value: 3 } ] }

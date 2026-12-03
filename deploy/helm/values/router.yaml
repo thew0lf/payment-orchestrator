@@ -1,0 +1,19 @@
+name: router
+zone: connected
+ports:
+  - { name: grpc, port: 50062, appProtocol: grpc }
+probe: { kind: grpc, port: 50062, readinessService: payorch.router.v1.RouterService }
+env:
+  PORT: "50062"
+  ROUTING_CONFIG: /etc/payorch/routing.yaml
+# rediss:// URL with the ElastiCache auth token.
+secretEnvFrom: [router-redis]
+# The routing file for the environment, passed at deploy time:
+#   --set-file configFiles.routing\.yaml=path/to/routing.yaml
+# The router refuses to start without at least one tenant. A configuration store (MongoDB, with
+# versioned configs edited in the console) replaces the file later (backlog B6).
+configFiles:
+  routing.yaml: ""
+networkPolicy:
+  ingressFrom: [{ app: payments-core }]
+  egressCidrs: [{ cidr: 10.40.96.0/20, ports: [6379] }, { cidr: 10.40.112.0/20, ports: [6379] }, { cidr: 10.40.128.0/20, ports: [6379] }]

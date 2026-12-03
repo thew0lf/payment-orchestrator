@@ -1,0 +1,57 @@
+name: go
+
+on:
+  pull_request:
+    paths: ["services/*/go/**", "contracts/gen/go/**", "contracts/proto/**", "contracts/scripts/gen-go.sh", ".github/workflows/go.yml"]
+  push:
+    branches: [main]
+    paths: ["services/*/go/**", "contracts/gen/go/**", "contracts/proto/**", "contracts/scripts/gen-go.sh", ".github/workflows/go.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  generated:
+    name: generated code matches the protos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: { go-version: stable, cache-dependency-path: contracts/gen/go/go.sum }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13" }
+      # protoc's version is written into every generated file, so it is pinned.
+      - run: pip install grpcio-tools==1.85.1
+      - run: |
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.9
+          go install connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.19.1
+      - run: contracts/scripts/gen-go.sh
+      - run: git diff --exit-code contracts/gen/go
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [contracts/gen/go, services/connector-gateway/go, services/router/go, services/webhook-ingester/go]
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: { go-version: stable, cache-dependency-path: "${{ matrix.module }}/go.sum" }
+      # Rebuild go.sum from scratch: every module missing from go.sum is checked against the
+      # checksum database (sum.golang.org), so a diff means a committed hash does not match it.
+      - name: go.sum matches the checksum database
+        run: |
+          cp go.sum /tmp/go.sum.committed
+          rm go.sum
+          go mod download all
+          go mod tidy
+          diff -u /tmp/go.sum.committed go.sum
+      - run: go mod verify
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - run: go build ./...

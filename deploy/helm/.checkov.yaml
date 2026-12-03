@@ -1,0 +1,9 @@
+# Checkov settings for the rendered service manifests (see ../../.github/workflows/deploy.yml).
+# Every skip carries its reason.
+framework: [kubernetes]
+skip-check:
+  # Secrets as environment variables: the services take 12-factor environment configuration. The
+  # Secrets are synced by External Secrets from AWS Secrets Manager under KMS, and the containers run
+  # read-only and non-root on minimal images, distroless where the runtime allows. Moving to mounted files is tracked
+  # in the backlog (G7).
+  - CKV_K8S_35
