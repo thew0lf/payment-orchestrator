@@ -1,17 +1,17 @@
 # Design note: rules engine, integrations settings, alerts and the authorization model
 
-Status: reviewed ideas from two earlier internal prototypes, adapted for this platform. Where a decision is taken it is marked **Adopt**; where it is deliberately not carried over it is marked **Drop**; where it needs an ADR it is marked **ADR**.
+Status: reviewed ideas from two earlier internal prototypes, adapted for this platform. Decisions taken are marked **Adopt**, ideas deliberately not carried over are marked **Drop**, and decisions that need an ADR are marked **ADR**.
 
 Sources are internal and are not named in this repository.
 
 ## 1. Rules engine
 
-### What the prototype got right
+### Prototype design
 
-- **One rule shape for every tenant-configurable decision.** A rule is `scope + filter tree + effects + schedule + lifecycle`. The filter tree is `{type: group, op: all|any, children: [cond | group]}` with nesting capped at one level. One level is enough for operators to read a rule back as a sentence, and it keeps the evaluator trivially bounded.
+- **One rule shape for every tenant-configurable decision.** A rule is `scope + filter tree + effects + schedule + lifecycle`. The filter tree is `{type: group, op: all|any, children: [cond | group]}` with nesting capped at one level. One level lets operators read a rule back as a sentence and keeps the evaluator bounded.
 - **Operators typed by field.** `equals, not_equals, is_any_of, is_none_of, contains, starts_with, ends_with, is_over, is_under, between, matches, not_matches`, filtered by field type (picker, text, number, money, date). Regex operators are gated behind an "advanced" rule type.
 - **Lifecycle with a shadow stage.** `draft -> shadow -> live -> archived`. Shadow evaluates against live traffic and records what would have fired without applying effects. Promotion from shadow to live on any rule with a money-affecting effect requires two-person approval.
-- **Simulator and fires history.** A page where an operator pastes or picks a context, runs every rule in scope, and sees which fired and why, backed by a ring buffer of recent fires. This is the single best operator-trust feature in the prototype.
+- **Simulator and fires history.** A page where an operator pastes or picks a context, runs every rule in scope, and sees which fired and why, backed by a ring buffer of recent fires.
 - **Data-driven rule switching, no code evaluation.** Matches the routing decision already made for this platform (see PP-01 Section 07).
 - **Audit entry on every mutation** (created, updated, toggled, archived, duplicated, created from template), with before and after.
 - **Templates** that seed a rule and record the template id in the audit trail.
@@ -19,21 +19,21 @@ Sources are internal and are not named in this repository.
 
 ### How it maps onto this platform
 
-The platform has three places that are rules in disguise. All three share the rule shape above, with one evaluator per language that evaluates rules, so a tenant learns one builder.
+Three parts of the platform are rules under another name. All three share the rule shape above, with one evaluator in each language that evaluates rules, so a tenant learns one builder.
 
 | Surface | Scope levels | Fields (examples) | Effects |
 |---|---|---|---|
-| Routing config switching (PP-01 §07) | tenant, brand | attempt_kind, amount_minor, currency, continuity_level, card_brand, bin, customer_country, brand_id | `use_config <name>` |
-| Risk policy (PP-01 §08) | one rule file per deployment (`RISK_RULES`) | velocity_*, distinct_cards_*, country_mismatch, amount_usd, attempt_kind, funding, email_blocklisted, avs_result, cvv_result, three_ds | `approve`, `review`, `step_up`, `decline` |
-| Operational alerts (PP-01 §13) | platform, tenant, merchant account | approval_rate, cap_utilization, circuit_state, latency_p95, chargeback_ratio, ach_return_rate | `notify <alert group>`, `open_circuit` (platform only, never a tenant effect) |
+| Routing config switching (PP-01 Section 07) | tenant, brand | attempt_kind, amount_minor, currency, continuity_level, card_brand, bin, customer_country, brand_id | `use_config <name>` |
+| Risk policy (PP-01 Section 08) | one rule file per deployment (`RISK_RULES`) | velocity_*, distinct_cards_*, country_mismatch, amount_usd, attempt_kind, funding, email_blocklisted, avs_result, cvv_result, three_ds | `approve`, `review`, `step_up`, `decline` |
+| Operational alerts (PP-01 Section 11) | platform, tenant, merchant account | approval_rate, cap_utilization, circuit_state, latency_p95, chargeback_ratio, ach_return_rate | `notify <alert group>`, `open_circuit` (platform only, never a tenant effect) |
 
 **Adopt:** the rule shape, operators (the set in `contracts/rules/filter.schema.json`: `equals`, `not_equals`, `is_any_of`, `is_none_of`, `starts_with`, `is_over`, `is_under`, `is_at_least`, `is_at_most`, `between`, `is_true`; a group is `{op: all|any, children}` with no `type` key), one-level nesting cap, shadow stage, two-person promotion for money-affecting effects, simulator with fires history, audit on every mutation, generated preview sentence.
 
-**Adopt with change:** scope. The prototype's scope ladder was domain-specific. Ours is `platform -> tenant -> brand -> merchant account`. A rule at a higher scope applies to everything beneath it; a lower-scope rule of the same kind wins on conflict; platform-scope rules cannot be overridden by tenants.
+**Adopt with change:** scope. The prototype's scope ladder was domain-specific. This platform's ladder is `platform -> tenant -> brand -> merchant account`. A rule at a higher scope applies to everything beneath it; a lower-scope rule of the same kind wins on conflict; platform-scope rules cannot be overridden by tenants.
 
 **Drop:** effects that reach outside payments (feature toggles, SSO requirements, document requirements, redirects). They belong to a product settings area, not the payments platform.
 
-**ADR 5:** each language that evaluates rules does so in process: the router (Go), the risk rules (Python) and the console's rule builder (TypeScript), each against the shared fixtures in `contracts/rules`.
+**ADR 5:** each language that evaluates rules does so in process: the router (Go), the risk rules (Python) and the operator console's rule builder (TypeScript), each against the shared fixtures in `contracts/rules`.
 
 **Contract:** the filter tree is `contracts/rules/filter.schema.json`, with fixtures in `contracts/rules/fixtures.yaml` that the Go, Python and TypeScript evaluators all pass. The OpenAPI schema `RuleFilter` is built from it and used by routing config rules, alert subscriptions and the `rules` resource. `rule.fired` in `contracts/events` records shadow and live fires with rule id, version, scope and effects.
 
@@ -58,7 +58,7 @@ The prototype separated **alert groups** (named sets of channels: email, chat we
 
 ## 4. Authorization model
 
-The second source is a detailed read of a production NestJS platform's auth and RBAC. The design below takes what was sound and designs out the gaps that read found.
+The second source is a detailed review of a production NestJS platform's authentication and RBAC. The design below keeps what held up and designs out the gaps the review found. [ADR 3](../adr/0003-permission-model.md) and [ADR 4](../adr/0004-session-model.md) record the permission and session models as built; where this section differs, the ADRs apply.
 
 ### Adopt
 
@@ -72,12 +72,12 @@ The second source is a detailed read of a production NestJS platform's auth and 
 - **Public route registry with a test.** Every route reachable without credentials is listed with a reason and its throttle, and a test fails when the list and the code disagree.
 - **Generic, constant-time failure responses** for sign-in, reset and verification flows.
 
-### Design out (gaps the source read found, stated as requirements here)
+### Design out (gaps the review found, stated as requirements)
 
 1. **A global guard, always.** Authentication and permission enforcement are registered at the application level with an explicit `@Public()` opt-out that lands in the registry above. A controller cannot be unguarded by omission. (The source had 53 of 180 controller files authenticating without permission checks and no global guard.)
 2. **No token in query parameters.** Server-sent events authenticate with a short-lived, single-purpose ticket minted from the session, not the access token.
-3. **Short access tokens in every environment**, not only production. 15 minutes everywhere; the development convenience is a longer refresh token, never a longer access token.
-4. **MFA and account lockout are in scope for v1** for every staff and tenant-admin principal. TOTP or WebAuthn, with lockout after a small number of failures and a per-account cooldown that does not leak account existence.
+3. **Short access tokens in every environment**, not only production: 15 minutes everywhere. For development convenience the refresh token is longer, never the access token.
+4. **MFA and account lockout are in scope for v1** for every staff and tenant-admin principal: TOTP or WebAuthn, with lockout after a small number of failures and a per-account cooldown that does not leak account existence.
 5. **Tokens in `httpOnly`, `SameSite` cookies**, never `localStorage`. The Next.js server (the only BFF) owns the session; the browser never holds a bearer token.
 6. **Role checks never bypassed by scope.** The source let any platform-scope user pass any role check. Here, platform scope changes which codes are held, not whether checks run.
 7. **Revocation list consulted by every guard**, including end-customer and portal tokens, not only staff tokens.
@@ -87,7 +87,7 @@ The second source is a detailed read of a production NestJS platform's auth and 
 
 ### Field policy: shape, not just actions
 
-A second source, an API authorization design for a resource API, adds the layer permission codes do not cover: which fields a caller may read, filter, sort, search, request values for and write. Adopted as follows.
+A second source, an API authorization design for a resource API, adds the layer that permission codes do not cover: which fields a caller may read, filter, sort, search, request values for and write. It is adopted as follows.
 
 - Each resource ships a declarative schema (field, type, tags such as `financial` or `pii`, allowed ops). Named field sets bind roles to subsets per op. Policy is YAML validated by a JSON Schema and compiled in CI; the runtime never evaluates code.
 - `GET /{collection}:describe` reports the caller's effective sets. Clients request the intersection of what the screen wants and what the caller may have.

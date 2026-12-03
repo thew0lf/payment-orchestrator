@@ -1,6 +1,6 @@
 # Payment Orchestrator: Architecture Decisions
 
-Author: Bill Cuevas. A running log of the architecture decisions behind this platform and the reasons for them; the formal records are the ADRs in `docs/adr`.
+Author: Bill Cuevas. This is a running log of the architecture decisions behind the platform and the reasons for them; the formal records are the ADRs in `docs/adr`.
 
 ## What this is
 
@@ -28,7 +28,7 @@ It is a public portfolio project in the style of github.com/thew0lf/clinical-ai-
 - Alternate cores are Go and TypeScript (three distinct runtimes), replacing Python and Node.
 - Connector gateway moved from Kotlin to Go so the whole edge (gateway, router, webhook ingester) is one language. Kotlin keeps the payout gateway.
 - Temporal is in from day one, in the Launch tier and in weeks 3 to 6, because it is the strongest correct-by-construction signal. SDKs: Java (used from Kotlin), Go, Python, TypeScript, Rust (GA September 2026).
-- Frontend: Next.js 16, React 19, shadcn/ui, TanStack Query and Table, TypeScript strict, client generated from OpenAPI. The dashboard calls the core's public OpenAPI directly. The Next.js server is the only BFF (OIDC session, aggregation, no business logic). No separate Node or Python API tier. Node appears via Next.js server, the NestJS alternate core and the TypeScript SDK.
+- Frontend: Next.js 16, React 19, shadcn/ui, TanStack Query and Table, TypeScript strict, client generated from OpenAPI. The dashboard calls the core's public OpenAPI directly. The Next.js server is the only BFF (OIDC session, aggregation, no business logic). No separate Node or Python API tier. Node appears through the Next.js server, the NestJS alternate core and the TypeScript SDK.
 - Doc framing: PP-01 opens with the thesis that fundamentals and contracts are the constant and AI makes polyglot practical, and closes with how AI is used in the platform and in how it is built.
 
 ## Scope for v1: everything
@@ -36,13 +36,13 @@ It is a public portfolio project in the style of github.com/thew0lf/clinical-ai-
 | Service | Primary | Alternate implementations |
 |---|---|---|
 | Payments core (API, orchestrator, state machine, ledger, outbox) | Kotlin 2.4, Spring Boot 4, Java 25 | Any implementation serving the same contracts |
-| Processor connector gateway | Go (connect-go) | Kotlin |
+| Connector gateway | Go (connect-go) | Kotlin |
 | Router (per-tenant routing) | Go | Kotlin |
 | Webhook ingester | Go | |
 | Risk scoring (the service is `services/risk-scoring`, proto package `payorch.risk.v1`) | Python 3.14, gRPC, LightGBM | |
 | Token vault (optional custom vault) | Rust, tonic, RustCrypto | |
 | Payout gateway | Kotlin | |
-| Admin dashboard | TypeScript strict, Next.js 16, React 19, TanStack Query and Table, Tailwind, shadcn; calls the core OpenAPI directly | |
+| Operator console (`apps/admin-dashboard`) | TypeScript strict, Next.js 16, React 19, TanStack Query and Table, Tailwind, shadcn; calls the core's public OpenAPI directly | |
 | SDK | TypeScript | |
 | Processor and payout simulators (inside the connector gateway) | Go | |
 | Assistant | Python, FastAPI, Amazon Bedrock | |
@@ -63,7 +63,7 @@ Shared: OpenAPI 3.1 (public), Protobuf with Buf (gRPC and events), JSON Schema e
   - Recurring (continuity) billing: rebills tagged with continuity level, stay on the original MID unless it fails; decline salvage ladder (step-down discounts, reschedule rules) configurable per tenant; optional decline-recovery provider connector.
   - Risk checks before routing: duplicate detection, email/card/BIN/address blacklists, max attempts per card, daily max, trial limits over rolling windows, velocity.
   - Load balancer history per decision, MID management reports, approval and decline reports by config, MID and decline attempt level.
-  - Payment methods beyond card behind the same connectors: ACH/eCheck, PayPal, Google Pay and Apple Pay tokens, and international local methods (boleto, iDEAL and bank redirects).
+  - Payment methods beyond cards behind the same connectors: ACH/eCheck, PayPal, Google Pay and Apple Pay tokens, and international local methods (boleto, iDEAL and bank redirects).
 - **PCI scope is a tenant/business decision with three options:** processor tokens with hosted fields (smallest scope), neutral third-party vault (portability, vendor fee), custom in-house vault (Rust, isolated zone, HSM/KMS, full assessment of the vault zone and connected systems). As a service provider the platform runs quarterly ASV scans, annual penetration tests and segmentation testing under every option. Never claim SAQ A for the platform.
 - **Correct by construction:** idempotency keys end to end (Redis fast path plus PostgreSQL unique key), explicit payment state machine including UNKNOWN (never auto-recharged), processor calls outside DB transactions with timeouts and idempotent retries, double-entry ledger with transactional outbox, verified and deduplicated webhooks, automated reconciler (status APIs plus settlement files, exceptions queue).
 - **ACH collections are their own lifecycle:** batch, T+1/T+2, PENDING, SUBMITTED, SETTLED, CLEARED, RETURNED; invoices show "processing" until cleared; returns within 2 banking days, unauthorized up to 60 days; reinitiation only for R01/R09, max two; 0.5% unauthorized return threshold; NOCs; bank verification before first debit; CCD/PPD/WEB.
@@ -81,7 +81,7 @@ Shared: OpenAPI 3.1 (public), Protobuf with Buf (gRPC and events), JSON Schema e
 Match the clinical-ai-gateway PDFs: off-white page, navy plus one muted blue accent, Charter/Source Serif body, Avenir Next/Inter headings, shield icon cover, "SECTION NN" labels, hand-drawn inline SVG diagrams (no Mermaid), "Figure N ·" captions. Styling and the Playwright PDF renderer are in `docs/tooling/`.
 
 - PP-01 Technical Architecture (approach, decisions above). Source `docs/architecture/PP-01-Technical-Architecture.html`, PDF `docs/pdf/`. Each doc sets its running header with `--doc-code` and an `@page` override in its own style block.
-- PP-02 Reference Architecture and Diagrams (system context, service map with language badges, charge sequence, payouts, ACH, events and data, deployment, PCI zones, AI layer)
+- PP-02 Reference Architecture and Diagrams (system context, charge sequence, the UNKNOWN path, ACH timeline, deployment and network zones, Azure mapping, permission scopes, events)
 - PP-03 Architecture Decision Records
 - PP-04 Enterprise Standard (polyglot engineering standards, contract-first, golden paths)
 - PP-05 PCI and Vault Research
@@ -107,16 +107,16 @@ A design note for the rules engine, integrations settings, alert groups and the 
 - No Docker on the laptop path: native runtimes (mise) or a cloud dev environment.
 - No names of prospective clients, employers or their customers. The platform is never a payment facilitator. Stripe appears only as a payouts provider.
 - Every doc gets an independent review (technical accuracy, tone, copy) before publication. PP-01 had its first review on Nov 11, 2026; all should-fix items were applied.
-- Delivery plan: core program in about 90 days; processor onboarding, ACH return cycles and PCI assessments run on external timelines.
+- Delivery: core program in about 90 days; processor onboarding, ACH return cycles and PCI assessments run on external timelines.
 
 ## State of the build (Dec 3, 2026, `main`)
 
 PR #1 (PP-01 and contracts), PR #2 (`platform-slice`, merge 36e1c4e) and PR #3 (`payments-core`, merge 783f44d) are merged to `main`. Built and green in CI:
 
-- **Go edge**: `services/connector-gateway/go` (processor simulator behind the real contract: three processors, three raw code dialects normalized into one taxonomy, idempotency, GetStatus ledger, a lost-answer scenario, signed webhooks), `services/router/go` (PP-01 Section 07 on Redis), `services/webhook-ingester/go`. Go bindings are committed in `contracts/gen/go` by `contracts/scripts/gen-go.sh` and diffed in CI. Connect handlers, so every RPC is also plain JSON over HTTP.
-- **Rust vault** and **Python risk** (risk speaks gRPC, not FastAPI, so it shares the service contract).
-- **Operator console** `apps/admin-dashboard`: Next.js BFF with an allow list and a signed session, a demo backend that honours the API profile, Vitest and Playwright.
-- **Terraform** with the control matrix as tags; **Helm** one hardened chart plus values per service, checked by `deploy/helm/check.py`, rendered and scanned in CI; **images** per service, non-root.
+- **Go edge**: `services/connector-gateway/go` (processor simulator behind the real contract: three processors, three raw code dialects normalized into one taxonomy, idempotency, GetStatus ledger, a lost-answer scenario, signed webhooks), `services/router/go` (PP-01 Section 07, on Redis), `services/webhook-ingester/go`. Go bindings are committed in `contracts/gen/go` by `contracts/scripts/gen-go.sh` and diffed in CI. The services use Connect handlers, so every RPC is also plain JSON over HTTP.
+- **Rust token vault** and **Python risk service** (the risk service speaks gRPC, not FastAPI, so it shares the service contract).
+- **Operator console** `apps/admin-dashboard`: Next.js BFF with an allow list and a signed session, a demo backend that honors the API profile, Vitest and Playwright.
+- **Terraform** with the control matrix as tags; **Helm** with one hardened chart plus values per service, checked by `deploy/helm/check.py`, rendered and scanned in CI; **images** per service, running as non-root.
 - **Local stack** without Docker: `deploy/local/process-compose.yaml`, `init.sh` for keys, `smoke.sh` drives the edge end to end (approval, cascade across acquirers, UNKNOWN resolved by GetStatus, signed webhook and replay).
 - **Mesh and admission**: Istio STRICT mTLS with allow-nothing (`deploy/mesh/policy.yaml`), Kyverno policies for the sidecar and for signed images by digest with an SPDX SBOM (`deploy/policy`).
 - **Assistant** `services/assistant/python` on Amazon Bedrock behind a guardrail, and **data jobs** `services/data-jobs/pyspark` on EMR Serverless over the S3 event archive.

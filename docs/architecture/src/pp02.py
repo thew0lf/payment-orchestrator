@@ -1,7 +1,7 @@
 """Writes PP-02.body.html: the figures for PP-01, drawn as SVG from small descriptions.
 
-Run by docs/tooling/build.py. Sequence diagrams come from a list of messages so they stay easy to
-change; the other figures are boxes and arrows placed on a grid.
+docs/tooling/build.py runs this script. Sequence diagrams are built from a list of messages so they
+stay easy to change; the other figures are boxes and arrows placed on a grid.
 """
 from __future__ import annotations
 
@@ -123,7 +123,7 @@ def context():
     b.append(arrow(500, 158, 558, 136, mid="c1"))
     b.append(arrow(500, 236, 558, 210, mid="c1"))
     b.append(box(200, 284, 320, 30, "Ledger + outbox → Kafka → detectors · cases · archive", fill=TINT))
-    return figure(svg(730, 324, "".join(b), "c1"), "System context. Tenants and their customers on the left, the institutions that move money on the right. Only the two services in the red zone ever see a card.")
+    return figure(svg(730, 324, "".join(b), "c1"), "System context. Tenants, their customers and tenant operators are on the left; the institutions that move money are on the right. Only the connector gateway and the token vault, inside the cardholder data environment, ever see a card.")
 
 
 def charge():
@@ -151,7 +151,7 @@ def charge():
         ("Core", "Core", "ledger entry + outbox, one commit", "self"),
         ("Core", "Tenant", "201 payment captured", "reply"),
     ]
-    return figure(sequence(parts, m, "s1", width=740), "A charge with a soft-decline cascade. Each hop has its own idempotency key, every outcome is reported to the router, and the ledger entry and its event commit together.")
+    return figure(sequence(parts, m, "s1", width=740), "A charge with a soft-decline cascade from Processor A to Processor B. Each hop has its own idempotency key, the core reports every outcome to the router, and the ledger entry and its event commit together.")
 
 
 def unknown():
@@ -172,7 +172,7 @@ def unknown():
         ("Core", "Core", "state captured + ledger + event", "self"),
         ("", "", "not found after 30 min: failed, with nothing charged", "gap"),
     ]
-    return figure(sequence(parts, m, "s2", width=720), "A lost answer. The payment waits in UNKNOWN and the reconciler asks the processor; nothing re-charges it. A replay of the same key returns the processor's true answer as well.")
+    return figure(sequence(parts, m, "s2", width=720), "A lost answer. The processor records the charge but its answer never arrives; the payment waits in UNKNOWN until the reconciler asks the processor, and nothing charges it again. A replay of the same key also returns the processor's true answer.")
 
 
 def ach_timeline():
@@ -214,7 +214,7 @@ def ach_timeline():
     b.append(bar(4.0, 5.0, 228, "", NAVY))
     b.append(f'<text x="10" y="232" font-weight="600" fill="{INK}">Friday ACH</text><text x="{x0 + 5 * w + 6}" y="232" fill="{INK}" font-size="8.5">submitted Friday, settles Monday</text>')
     b.append(bar(7.0, 7.6, 228, "", BLUE))
-    return figure(svg(720, 244, "".join(b), "t1"), "Settlement against the banking calendar. Cutoffs, settlement days, weekends, holidays and return windows come from one service; payments and payouts never compute a date themselves. Windows are illustrative.")
+    return figure(svg(720, 244, "".join(b), "t1"), "Settlement against the banking calendar for ACH debits, same-day ACH, RTP and FedNow, and payout batches. Cutoffs, settlement days, weekends, holidays and return windows come from one service; payments and payouts never compute a date themselves. Windows are illustrative.")
 
 
 def deployment():
@@ -240,7 +240,7 @@ def deployment():
     b.append(box(592, 134, 100, 40, "Router"))
     b.append(arrow(434, 200, 482, 154, "events", mid="d1", lx=452, ly=170))
     b.append(arrow(468, 104, 436, 104, "verified webhooks", mid="d1", lx=452, ly=96))
-    return figure(svg(720, 324, "".join(b), "d1"), "Two clouds. The ledger is written only in AWS; the GCP edge module runs the connector gateway, router, webhook ingester and risk service on GKE Autopilot. Azure equivalents are mapped in Section 06.")
+    return figure(svg(720, 324, "".join(b), "d1"), "Deployment across two clouds. The ledger is written only in AWS; the GCP edge module runs the connector gateway, router, webhook ingester and risk service on GKE Autopilot. Section 06 maps the Azure equivalents.")
 
 
 def network():
@@ -269,7 +269,7 @@ def network():
         y = 50 + i * 30
         col = GREEN if k == "ok" else RED
         b.append(f'<circle cx="406" cy="{y - 3}" r="4" fill="{col}"/><text x="418" y="{y}" font-weight="600" fill="{INK}">{e(a)}</text><text x="418" y="{y + 12}" fill="{MUTED}" font-size="8.5">{e(d)}</text>')
-    return figure(svg(720, 290, "".join(b), "n1"), "Network zones in the primary VPC (aws-network module, default 10.40.0.0/16). Network ACLs, security groups, security groups for the connector gateway and vault pods, Kubernetes NetworkPolicy, and Istio AuthorizationPolicy over STRICT mTLS enforce the list; AWS Network Firewall enforces the domain allow list.")
+    return figure(svg(720, 290, "".join(b), "n1"), "Network zones in the primary VPC (<code>aws-network</code> module, default 10.40.0.0/16) and the flows allowed between them. Network ACLs, security groups, security groups for the connector gateway and token vault pods, Kubernetes NetworkPolicy, and Istio AuthorizationPolicy over STRICT mTLS enforce the list; AWS Network Firewall enforces the domain allow list.")
 
 
 def scopes():
@@ -295,7 +295,7 @@ def scopes():
     for i, n in enumerate(notes):
         b.append(f'<text x="20" y="{270 + i * 15}" fill="{INK}" font-size="8.8">· {e(n)}</text>')
     b.append(f'<rect x="306" y="140" width="0" height="0"/><text x="306" y="138" fill="{RED}" font-size="8.5">DENY payments:refund</text>')
-    return figure(svg(720, 350, "".join(b), "p1"), "The authorization model of ADR 3. The core enforces permission codes per role and per API key from x-required-permissions.")
+    return figure(svg(720, 350, "".join(b), "p1"), "The authorization model of ADR 3: the scope hierarchy from platform to tenant, brand and merchant account, with the rules for effective permissions. The core enforces permission codes per role and per API key from <code>x-required-permissions</code>.")
 
 
 def events():
@@ -315,7 +315,7 @@ def events():
     b.append(f'<text x="20" y="232" fill="{INK}" font-size="8.8">· An event exists if and only if its state change committed: the outbox row is in the same transaction.</text>')
     b.append(f'<text x="20" y="247" fill="{INK}" font-size="8.8">· Events are keyed by aggregate id, so events of one aggregate share a partition.</text>')
     b.append(f'<text x="20" y="262" fill="{INK}" font-size="8.8">· Every event body is validated against its schema in contracts/events by the catalog consistency check.</text>')
-    return figure(svg(720, 272, "".join(b), "e1"), "Events. One outbox, one stream, several consumers; batch jobs read the archive and never the transactional tables.")
+    return figure(svg(720, 272, "".join(b), "e1"), "Event flow from the payments core through the outbox relay and Kafka to its consumers. One outbox, one stream, several consumers; batch jobs read the archive, never the transactional tables.")
 
 
 AZURE = [
@@ -337,14 +337,14 @@ def body() -> str:
     return f"""<section class="first">
   <div class="eyebrow">SECTION 01</div>
   <h2>System context</h2>
-  <p class="lede">These are the pictures behind PP-01. Each one answers a question a reviewer asks first: who talks to the platform, what happens on a charge, what happens when a processor goes quiet, when money actually moves, where the services run, which network paths exist, who may do what, and where events go.</p>
+  <p class="lede">This document holds the figures behind PP-01. Each figure answers one question a reviewer asks first: who talks to the platform, what happens on a charge, what happens when a processor goes quiet, when money moves, where the services run, which network paths exist, who may do what, and where events go.</p>
   {context()}
 </section>
 <section class="pb">
   <div class="eyebrow">SECTION 02</div>
   <h2>A charge, end to end</h2>
   {charge()}
-  <p><code>deploy/local/smoke.sh</code> drives the router and the connector simulator the way the core does; the simulator answers in place of the vault and the processors, including the issuer outage that cascades from <code>acq_north</code> to <code>acq_west</code>.</p>
+  <p><code>deploy/local/smoke.sh</code> drives the router and the connector gateway's processor simulator the way the core does. The simulator answers in place of the token vault and the processors, including the issuer outage that cascades from <code>acq_north</code> to <code>acq_west</code>.</p>
 </section>
 <section class="pb">
   <div class="eyebrow">SECTION 03</div>
@@ -365,7 +365,7 @@ def body() -> str:
 <section class="pb">
   <div class="eyebrow">SECTION 06</div>
   <h2>The Azure mapping</h2>
-  <p>Azure is mapped, not run. Each primary service has a named equivalent so a move or a third cloud starts from a plan rather than a blank page. Terraform modules are written per cloud with the same control tags, so a new provider adds modules rather than changing the existing ones.</p>
+  <p>Azure is mapped, not deployed. Each primary service has a named Azure equivalent, so a move or a third cloud starts from a plan rather than a blank page. Terraform modules are written per cloud with the same control tags, so a new provider adds modules without changing the existing ones.</p>
   <table><thead><tr><th style="width:22%">Capability</th><th>AWS (primary)</th><th>GCP (live)</th><th>Azure (mapped)</th></tr></thead><tbody>{az}</tbody></table>
 </section>
 <section class="pb">

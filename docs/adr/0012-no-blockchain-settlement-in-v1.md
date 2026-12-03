@@ -6,16 +6,18 @@ Accepted
 
 ## Context
 
-Stablecoin settlement is real and growing, and a showcase could include it. It also brings money
-transmission licensing, travel-rule obligations, wallet custody and chain-specific reconciliation,
-none of which make the card, ACH and payout paths better.
+Stablecoin settlement is in real use and growing, and the platform could include it. It also brings
+money transmission licensing, travel-rule obligations, wallet custody and chain-specific
+reconciliation, none of which improve the card, ACH and payout paths.
 
 ## Decision
 
-Out of v1. The `Rail` enum reserves `RAIL_CRYPTO_RESERVED` so a later version adds a rail without a
-breaking change, and the payout gateway's provider contract is general enough to carry it.
+Blockchain and stablecoin settlement are out of scope for v1. The `Rail` enum reserves
+`RAIL_CRYPTO_RESERVED` so a later version can add the rail without a breaking change, and the
+payout gateway's provider contract is general enough to carry it.
 
 ## Consequences
 
-The v1 surface stays focused on cards, wallets (Apple Pay, Google Pay, Amazon Pay, PayPal), ACH and
-instant payouts. Revisiting this is a product and licensing decision first, an engineering one second.
+The v1 surface covers cards, wallets (Apple Pay, Google Pay, Amazon Pay, PayPal), ACH and instant
+payouts. Revisiting this decision is a product and licensing question first and an engineering
+question second.

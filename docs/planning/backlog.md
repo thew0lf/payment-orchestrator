@@ -44,7 +44,7 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 
 | ID | Ticket | Status | Acceptance criteria |
 |---|---|---|---|
-| C1 | Payment state machine and API | DONE | Every transition in PP-01 Section 05; states, actions, API, If-Match; integration tests; a property test over 30 seeded random sequences of capture, void, refund and request replays, checking state, ledger balance, receivable, refund events and replay status after every step |
+| C1 | Payment state machine and API | DONE | Every transition in PP-01 Section 05; states, actions, API, `If-Match`; integration tests; a property test over 30 seeded random sequences of capture, void, refund and request replays, checking state, ledger balance, receivable, refund events and replay status after every step |
 | C2 | `requestId` receipts | DONE | Replay returns the stored response with `Idempotency-Replayed`; 422 on a different body; 409 while in flight |
 | C3 | Double-entry ledger with outbox | DONE | Lines balance per currency in every transaction; event exists if and only if the commit did |
 | C4 | Temporal payment workflow | DONE | `PaymentWorkflow`: assess, then one activity per hop, cascading on advice; a timer in the workflow voids an authorization not captured in time; activities are the same steps as the in-request charge and safe to repeat, so a worker killed mid-hop never authorizes twice (the payment becomes unknown for the reconciler); tests on the Temporal test server with time skipping |
@@ -72,7 +72,7 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | E2 | Payees and remittance | DONE | Individuals paid as PPD without addenda; businesses as CCD, CCD+ (one RMR segment in one 80-character record) or CTX (X12 820 in up to 9,999 records); lines must net to the payout and carry no delimiters; checked before a payout joins a batch |
 | E3 | Payout batches | DONE | Batched per tenant, provider, rail and cutoff from the calendar; release submits each payout with the key batch/payout so a second release pays nothing twice; a late batch rolls to the next window and payees are told; settlement and per-payout returns |
 | E4 | ACH debits and returns | DONE | Return codes normalized; R01 and R09 presented again at most twice within 180 days of settlement; unauthorized, stop and account returns block the method; notifications of change record the fields the next entry must use |
-| E5 | Payout persistence and API | DONE | PostgreSQL store for payees, destinations, payouts and batches with an outbox and publisher; internal `payouts.v1` API; public payee and payout endpoints in the core with requestId receipts; scheduled release at each cutoff that finishes interrupted releases; `payout.v1` adapter over gRPC with a Go provider simulator, where a definite refusal fails only its payout |
+| E5 | Payout persistence and API | DONE | PostgreSQL store for payees, destinations, payouts and batches with an outbox and publisher; internal `payouts.v1` API; public payee and payout endpoints in the core with `requestId` receipts; scheduled release at each cutoff that finishes interrupted releases; `payout.v1` adapter over gRPC with a Go provider simulator, where a definite refusal fails only its payout |
 
 ## Epic F: Operator console
 
@@ -90,20 +90,20 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 |---|---|---|---|
 | G1 | Control matrix and tags | DONE | Every control maps to PCI DSS, SOC 2, ISO 27001 and HIPAA; policy tests fail on an unimplemented control |
 | G2 | AWS primary and GCP edge in Terraform | DONE | Checkov clean with reasoned skips; validate in CI |
-| G3 | Hardened Helm chart per service | DONE | Non-root, read-only, default-deny NetworkPolicy; check.py verifies flows; Checkov on rendered manifests |
+| G3 | Hardened Helm chart per service | DONE | Non-root, read-only, default-deny NetworkPolicy; `check.py` verifies flows; Checkov on rendered manifests |
 | G4 | Native local stack | DONE | `process-compose up` with no containers; smoke test passes |
-| G5 | Observability | IN PROGRESS | RPC metrics on every Go service; OpenTelemetry traces across languages next |
+| G5 | Observability | IN PROGRESS | RPC metrics on every Go service; OpenTelemetry traces across languages |
 | G6 | Image signing and SBOM | DONE | Pull requests touching deploy, services, apps or contracts build each image and upload an SPDX SBOM; on main each image is pushed to GHCR by digest, checked to run as non-root, signed keylessly with Cosign under the deploy workflow's identity, its SBOM attached as a signed attestation, and the signature verified in the job; a Kyverno policy admits pods in `payorch`, and ephemeral containers added to them, only with images from that registry, by digest, signed by that workflow and carrying the SBOM attestation, tested offline in CI for the registry and digest rule |
-| G7 | Secrets as mounted files | DONE | The chart mounts each `secretFiles` Secret read-only at /run/secrets/<secret>/<KEY>; Go, Kotlin (configtree), Python, Rust and the console read those files under SECRETS_DIR, with the environment taking precedence; the Checkov skip for CKV_K8S_35 is removed |
+| G7 | Secrets as mounted files | DONE | The chart mounts each `secretFiles` Secret read-only at `/run/secrets/<secret>/<KEY>`; Go, Kotlin (configtree), Python, Rust and the console read those files under `SECRETS_DIR`, with the environment taking precedence; the Checkov skip for CKV_K8S_35 is removed |
 | G8 | Service mesh with mTLS | DONE | Istio sidecars with the CNI plugin and mesh-wide STRICT mTLS (`deploy/mesh`, ADR 15); the chart renders an AuthorizationPolicy per service from `ingressFrom`; the vault takes the caller from the SPIFFE ID in `x-forwarded-client-cert`, accepting only one element issued to it; an admission policy keeps every pod in `payorch` in the mesh; the deploy workflow copies the sidecar image by a pinned digest and signs it; every workload carries the `encryption_in_transit` label |
-| G9 | Security groups for pods in the CDE | DONE | The VPC CNI add-on enables pod ENIs in standard mode and NetworkPolicy enforcement; the cluster role has AmazonEKSVPCResourceController; the chart requires `securityGroupIds` in the CDE and renders a SecurityGroupPolicy; the aws-pci-zone groups admit the connector on 50063 from the app tier and the vault on 50061 from the connector only, with probes, metrics, DNS and istiod flows and the vault's Aurora |
+| G9 | Security groups for pods in the CDE | DONE | The VPC CNI add-on enables pod ENIs in standard mode and NetworkPolicy enforcement; the cluster role has AmazonEKSVPCResourceController; the chart requires `securityGroupIds` in the CDE and renders a SecurityGroupPolicy; the `aws-pci-zone` groups admit the connector on 50063 from the app tier and the vault on 50061 from the connector only, with probes, metrics, DNS and istiod flows and the vault's Aurora |
 
 ## Epic H: Documentation
 
 | ID | Ticket | Status | Acceptance criteria |
 |---|---|---|---|
 | H1 | PP-01 Technical Architecture | DONE | Reviewed independently |
-| H2 | ADRs | DONE | Fourteen decisions with context and consequences |
+| H2 | ADRs | DONE | Fifteen decisions with context and consequences |
 | H3 | PP-02 to PP-06 and the portfolio PDF | IN PROGRESS | Rendered from the house style; PP-06 generated from the matrix |
 | H4 | README, getting started, configuration | IN PROGRESS | A new engineer runs the stack from the README alone |
 
@@ -112,7 +112,7 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | ID | Ticket | Status | Acceptance criteria |
 |---|---|---|---|
 | I1 | Go core | TODO | Passes the core suite; selected by one deploy setting |
-| I2 | TypeScript core | TODO | Same |
+| I2 | TypeScript core | TODO | Passes the core suite; selected by one deploy setting |
 | I3 | Matrix on the README | TODO | Suite results per core on every commit |
 
 ## Epic J: Fraud monitoring

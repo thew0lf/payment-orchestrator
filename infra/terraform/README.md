@@ -1,6 +1,8 @@
 # Infrastructure as code
 
-Terraform (OpenTofu compatible) for the reference deployment: AWS as the money-movement home and GCP as a live second edge. Compliance is encoded in the code, not described beside it.
+Terraform (OpenTofu compatible) for the reference deployment. AWS hosts money movement; GCP is a live second edge. Compliance is encoded in the code, not described beside it.
+
+## Layout
 
 ```
 controls/matrix.yaml     one control set mapped to PCI DSS v4.0.1, SOC 2, ISO 27001:2022, HIPAA
@@ -51,11 +53,17 @@ ctrl:audit_logging = pci 10.2.1 10.2.2 / soc2 CC7.2 / iso A.8.15 / hipaa 164.312
 ctrl:log_integrity = pci 10.3.2 10.3.3 / soc2 CC7.2 / iso A.8.15 / hipaa 164.312.c.1
 ```
 
-So an assessor can answer "show me everything that implements PCI 10.3.2" with one tag query, and the answer is generated from the same file that PP-06 is.
+An assessor can answer "show me everything that implements PCI 10.3.2" with one tag query, and the answer comes from the same file that generates PP-06.
 
-The policy tests fail the build when a taggable resource declares no control, names a control that is not in the matrix, or when a control marked `terraform` has no implementing resource. Checkov runs on every change; each skipped check carries its reason inside the resource (`#checkov:skip=ID:reason`), so exceptions are reviewed like code.
+The policy tests fail the build when:
 
-A mapping says a control supports a requirement. It is not a claim of compliance; that is for a QSA, a SOC 2 auditor, an ISO certification body or a HIPAA risk analysis to decide. The AWS conformance packs are AWS's samples, vendored unchanged under CC0.
+- a taggable resource declares no control,
+- a resource names a control that is not in the matrix, or
+- a control marked `terraform` has no implementing resource.
+
+Checkov runs on every change. Each skipped check carries its reason inside the resource (`#checkov:skip=ID:reason`), so exceptions are reviewed like code.
+
+A mapping says a control supports a requirement. It is not a claim of compliance; that decision belongs to a QSA, a SOC 2 auditor, an ISO certification body or a HIPAA risk analysis. The AWS conformance packs are AWS's samples, vendored unchanged under CC0 (see [`conformance-packs`](modules/aws-baseline/conformance-packs/README.md)).
 
 ## Running
 
@@ -66,7 +74,9 @@ tofu init -backend-config="bucket=<state-bucket>" -backend-config="region=us-eas
 tofu plan
 ```
 
-Checks that run in CI (`.github/workflows/infra.yml`):
+### CI checks
+
+These run in CI (`.github/workflows/infra.yml`):
 
 ```sh
 tofu fmt -check -recursive infra/terraform

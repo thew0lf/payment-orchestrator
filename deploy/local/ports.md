@@ -2,9 +2,9 @@
 
 | Service | Port | Protocol |
 |---|---|---|
-| Admin dashboard | 3000 | HTTP |
+| Operator console (Next.js) | 3000 | HTTP |
 | Payments core (Kotlin) | 8080 | HTTP |
-| Webhook ingester | 8081 | HTTP |
+| Webhook ingester (Go) | 8081 | HTTP |
 | Token vault (Rust) | 50061 | gRPC |
 | Router (Go) | 50062 | gRPC and Connect |
 | Connector gateway (Go) | 50063 | gRPC and Connect |

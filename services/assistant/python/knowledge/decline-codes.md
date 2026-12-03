@@ -31,4 +31,4 @@ payments core cascades to another account only on `cascade` advice.
 | other | soft | do_not_retry |
 
 `customer_action` means the customer must act (another card, 3-D Secure) before a retry.
-The core neither cascades nor retries a `do_not_retry` decline.
+The payments core neither cascades nor retries a `do_not_retry` decline.

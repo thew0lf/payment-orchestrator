@@ -1,14 +1,26 @@
 # Configuration and security
 
-Every service is configured by environment variables. Secrets are never in the repository: locally
-they come from `deploy/local/.env` and `deploy/local/.env.vault` (generated, git ignored), and in Kubernetes from Secrets that
-External Secrets syncs from AWS Secrets Manager. Values files name those Secrets; they never hold
-secret values. In Kubernetes each Secret is mounted read-only at `/run/secrets/<secret>/<KEY>`.
-At startup each service reads those files under `SECRETS_DIR` (default `/run/secrets`) as the
-setting named by the file; a variable already set in the environment takes precedence, and a file
-that exists but cannot be read stops startup. The Go, Python and console services load every file
-whose name matches `[A-Z][A-Z0-9_]*`; payments-core and payout-gateway import the files through
-Spring's configtree as properties named by the key; token-vault reads only the settings it uses.
+Every service is configured by environment variables.
+
+## Secrets
+
+Secrets are never in the repository.
+
+- **Locally** they come from `deploy/local/.env` and `deploy/local/.env.vault` (generated, git ignored).
+- **In Kubernetes** they come from Secrets that External Secrets syncs from AWS Secrets Manager.
+  Values files name those Secrets and never hold secret values. Each Secret is mounted read-only at
+  `/run/secrets/<secret>/<KEY>`.
+
+At startup each service reads the files under `SECRETS_DIR` (default `/run/secrets`), each as the
+setting named by the file. A variable already set in the environment takes precedence. A file that
+exists but cannot be read stops startup.
+
+| Services | How they load the files |
+|---|---|
+| Go, Python and operator console | Every file whose name matches `[A-Z][A-Z0-9_]*` |
+| Payments core and payout gateway | Through Spring's configtree, as properties named by the key |
+| Token vault | Only the settings it uses |
+
 Each service reads the files once at startup, so a rotated Secret takes effect after a pod restart.
 Secret values never appear in the pod environment.
 
@@ -22,7 +34,7 @@ Secret values never appear in the pod environment.
 | `SIM_WEBHOOK_KEY` | required | Hex, at least 32 bytes; derives each credential's webhook signing secret |
 | `SIM_LATENCY_SCALE` | `1` | Multiplies each simulated processor's latency; `0` in tests |
 | `PAYOUT_SIM_PROVIDER_ID` | `prov_sim` | Provider id of the `payout.v1` simulator served on the same port |
-| `VAULT_URL` | empty | The token vault, for example `http://token-vault:50061`; `DescribePaymentMethod` reads card facts from it as `connector-gateway`. Empty answers `DescribePaymentMethod` with FAILED_PRECONDITION, and the core then stores a payment method without card facts |
+| `VAULT_URL` | empty | The token vault, for example `http://token-vault:50061`; `DescribePaymentMethod` reads card facts from it as `connector-gateway`. Empty answers `DescribePaymentMethod` with `FAILED_PRECONDITION`, and the payments core then stores a payment method without card facts |
 
 ### Router (Go)
 
@@ -80,7 +92,19 @@ and cap alert thresholds (default 50, 70, 80 and 90 percent).
 | `REDIS_URL` | empty | Velocity windows shared by every replica; empty keeps them in process |
 | `RISK_REDIS_TIMEOUT_MS` | `20` | Redis timeout; on an error scoring continues without velocity and `velocity_degraded` is set |
 
-Models change through `python -m risk_scoring.registry` (in `services/risk-scoring/python`): `challenger <version> --by <name>` sets the challenger, `request --by <name>` asks for its promotion, `approve --by <name>` makes it the champion and is refused for the name that asked (compared without case or surrounding spaces), and `cancel --by <name>` drops a pending request. Each step is appended to `models/promotions.jsonl`. Names are not authenticated: the registry and its log are committed and reviewed, and the image ships the registry read-only, so a promotion reaches production with a release. With a challenger set, the service logs one `risk.challenger` line per scored payment in addition to its own.
+Models change through `python -m risk_scoring.registry` (in `services/risk-scoring/python`):
+
+| Command | Effect |
+|---|---|
+| `challenger <version> --by <name>` | Sets the challenger |
+| `request --by <name>` | Asks for its promotion |
+| `approve --by <name>` | Makes it the champion; refused for the name that asked (compared without case or surrounding spaces) |
+| `cancel --by <name>` | Drops a pending request |
+
+Each step is appended to `models/promotions.jsonl`. Names are not authenticated: the registry and its
+log are committed and reviewed, and the image ships the registry read-only, so a promotion reaches
+production with a release. With a challenger set, the service logs one `risk.challenger` line per
+scored payment in addition to its own.
 
 ### Payments core (Kotlin)
 
@@ -89,12 +113,12 @@ Models change through `python -m risk_scoring.registry` (in `services/risk-scori
 | `SERVER_PORT` | `8080` | HTTP port of the public API and the actuator |
 | `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` | local PostgreSQL | The ledger, payments, receipts and outbox |
 | `API_KEYS` | empty | Comma-separated entries of `sha256hex:tenant:scope scope`, matched against the `X-API-Key` header |
-| `OPERATOR_TOKEN_PUBLIC_KEY` | empty | Base64 of the console's P-256 public key (PEM); operator tokens are refused when empty |
+| `OPERATOR_TOKEN_PUBLIC_KEY` | empty | Base64 of the operator console's P-256 public key (PEM); operator tokens are refused when empty |
 | `OPERATOR_TOKEN_ISSUER` | `payorch-console` | Expected `iss` of operator tokens |
 | `KAFKA_BROKERS`, `KAFKA_TOPIC` | empty, `payorch.events.v1` | Outbox events are published here, keyed by aggregate; empty writes `EVENTS_FILE` (`events.jsonl`) instead |
 | `KAFKA_TLS`, `KAFKA_USERNAME`, `KAFKA_PASSWORD` | `true`, empty, empty | TLS, and SCRAM-SHA-512 when a username is set |
 | `ROUTER_TARGET`, `CONNECTOR_TARGET`, `RISK_TARGET`, `PAYOUT_TARGET` | `localhost:50062`, `localhost:50063`, `localhost:50071`, `localhost:50064` | gRPC targets |
-| `TEMPORAL_TARGET` | empty | Temporal frontend; when set, each charge runs as a workflow and this process is also a worker; empty runs the charge in the request |
+| `TEMPORAL_TARGET` | empty | Temporal frontend. When set, each charge runs as a workflow and this process is also a worker; empty runs the charge in the request |
 | `TEMPORAL_NAMESPACE`, `TEMPORAL_TASK_QUEUE` | `default`, `payments-core` | Namespace and task queue of the payment workflows |
 | `RISK_FAIL_OPEN_BELOW_MINOR` | `5000` | Below this amount a risk outage lets the payment continue; at or above it the payment fails closed |
 | `CASES_TOPIC`, `CASES_CONSUMER_GROUP`, `CASES_OFFSET_RESET` | `payorch.rule.v1`, `payments-core-cases`, `latest` | With `KAFKA_BROKERS` set, live `rule.fired` events on this topic open alert cases; the group commits after each batch, reads a failed batch again from its first offset, and passes over a record that failed five times |
@@ -123,7 +147,7 @@ Models change through `python -m risk_scoring.registry` (in `services/risk-scori
 | `ASSISTANT_MODEL_ID` | required | Bedrock model or inference profile id for conversation |
 | `EMBEDDING_MODEL_ID` | empty | Bedrock embedding model for the knowledge index; empty uses a local hashing embedder |
 | `GUARDRAIL_ID`, `GUARDRAIL_VERSION` | empty, `DRAFT` | Bedrock guardrail applied to every conversation; from the `aws-bedrock` Terraform outputs |
-| `CORE_BASE_URL` | `http://payments-core:8080/v1` | Read tools call the core with the caller's own credential |
+| `CORE_BASE_URL` | `http://payments-core:8080/v1` | Read tools call the payments core with the caller's own credential |
 | `ASSISTANT_ADR_DIR` | `docs/adr` | ADRs indexed beside the playbooks in `knowledge/` |
 | `ASSISTANT_EVAL_MODEL` | empty | Bedrock model id for `python -m assistant.evals`; empty runs the answer evals on the scripted model |
 
@@ -131,10 +155,10 @@ Models change through `python -m risk_scoring.registry` (in `services/risk-scori
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `CORE_BASE_URL` | empty | The core's API base; empty runs the built-in demo backend |
-| `CONSOLE_TOKEN_KEY` | empty | Base64 of a P-256 private key (PKCS 8 PEM) that signs two-minute operator tokens for the core |
+| `CORE_BASE_URL` | empty | The payments core's API base; empty runs the built-in demo backend |
+| `CONSOLE_TOKEN_KEY` | empty | Base64 of a P-256 private key (PKCS 8 PEM) that signs two-minute operator tokens for the payments core |
 | `CONSOLE_TOKEN_ISSUER` | `payorch-console` | `iss` of those tokens |
-| `ASSISTANT_URL` | empty | The assistant service; with a live core it adds the assistant panels to the overview and payment pages |
+| `ASSISTANT_URL` | empty | The assistant service; with a live payments core it adds the assistant panels to the overview and payment pages |
 | `SESSION_SECRET` | required in production | At least 32 characters; signs the session cookie |
 | `OIDC_ISSUER` | empty | OpenID Connect provider for single sign-on (authorization code with PKCE); setting it disables persona sign-in |
 | `OIDC_CLIENT_ID`, `OIDC_REDIRECT_URI` | required with `OIDC_ISSUER` | The console's client id, and `https://<console>/api/session/oidc/callback` |
@@ -146,29 +170,31 @@ Models change through `python -m risk_scoring.registry` (in `services/risk-scori
 ## Security model
 
 - **Card data** exists in plaintext only inside the token vault, briefly, in zeroized buffers.
-  Forward sends it to allow-listed processor hosts without returning it to the caller. The vault
+  Forward sends it to allow-listed processor hosts without returning it to the caller. The token vault
   and the connector gateway are the cardholder data environment and run on a tainted node pool
   behind default-deny NetworkPolicy (ADR 9). Terraform defines their security groups, and the chart
   attaches them to the pods with a SecurityGroupPolicy.
-- **Sessions** live in the console's server. The browser holds an httpOnly, SameSite strict, Secure
+- **Sessions** live in the operator console's server. The browser holds an httpOnly, SameSite strict, Secure
   (in production) cookie that carries identity claims and never a token. The BFF forwards a closed
   allow list of operations (ADR 4). Persona sign-in and demo data are refused in production unless
   `DEMO=true`.
-- **Permissions** are codes (ADR 3). The console's BFF enforces them, and the payments core enforces
+- **Permissions** are codes (ADR 3). The operator console's BFF enforces them, and the payments core enforces
   them again: its permission guard reads each operation's `x-required-permissions` from the OpenAPI
   document, and operator tokens name a role whose permissions the core's own role table decides.
 - **Idempotency** is end to end: a `requestId` on every create and mutating call, an idempotency key
   on every processor attempt, deduplication of every inbound webhook and every routing outcome.
-- **Webhooks in** are verified by the adapter (signature, five-minute timestamp tolerance, event id)
-  before anything trusts them, and acknowledged only after they are published. **Webhooks out** are
-  specified in the contract (signed, secret rotation with an overlap).
+- **Inbound webhooks** are verified by the adapter (signature, five-minute timestamp tolerance, event id)
+  before anything trusts them, and acknowledged only after they are published. **Outbound webhooks**
+  are specified in the contract (signed, secret rotation with an overlap).
 - **Service identity**: every workload runs in an Istio mesh that accepts only mTLS. Each service's
   AuthorizationPolicy admits callers by the service account in their certificate, in addition to
-  NetworkPolicy (ADR 15). The vault identifies its callers the same way.
+  NetworkPolicy (ADR 15). The token vault identifies its callers the same way.
 - **Network egress** from the cardholder data environment and every service that calls the internet
   leaves through the egress firewall's domain allow list. Internet egress defaults to port 443
-  (`egressInternetPorts`); payments-core also opens 7233 to Temporal Cloud.
+  (`egressInternetPorts`); the payments core also opens 7233 to Temporal Cloud.
 - **Controls** are tagged on every cloud resource and Kubernetes workload from one matrix that maps
   to PCI DSS v4.0.1, SOC 2, ISO 27001:2022 and HIPAA (ADR 10, PP-06).
+
+## Reporting a vulnerability
 
 Report a vulnerability privately to the repository owner rather than in a public issue.

@@ -1,13 +1,13 @@
 # Operator console: wireframes and screen inventory
 
-Status: the screens marked **built** run in `apps/admin-dashboard`, live against the core with signed
-operator tokens or on the demo backend. Merchant accounts, Routing history, the Payouts list,
-Webhooks, the Overview cutoffs, Rules, Integrations and Alerts use resources the Kotlin core does
-not serve (`merchantAccounts`, `routingDecisions`, the `payouts` list, `webhookEndpoints`,
+Status: the screens marked **built** run in `apps/admin-dashboard`, either live against the payments
+core with signed operator tokens or on the demo backend. Merchant accounts, Routing history, the
+Payouts list, Webhooks, the Overview cutoffs, Rules, Integrations and Alerts use resources the
+payments core (Kotlin) does not serve (`merchantAccounts`, `routingDecisions`, the `payouts` list, `webhookEndpoints`,
 `webhookDeliveries`, `bankingCalendar`, `rules`, `alertGroups`, `events`), so they run on the demo
 backend. Screens marked **designed** are specified here.
 
-The console is for operations, finance and risk staff at a tenant, and for platform support. It
+The operator console is for operations, finance and risk staff at a tenant, and for platform support. It
 shows what the platform did and why, and it lets a permitted user act on one payment at a time.
 Every action carries a `requestId` and `If-Match`, so a retried click never acts twice.
 
@@ -27,13 +27,15 @@ Every action carries a `requestId` and `If-Match`, so a retried click never acts
 |  Rules             |  issuer unavailable      6     | ACH same day  submit 19:45   |
 |  Integrations      |  insufficient funds      4     | ACH standard  submit 22:15   |
 |  Alerts            |                                |                              |
+|  Cases             |                                |                              |
 | [demo data]        |  Needs attention: UNKNOWN payments, owned by the reconciler  |
 | Dana Ortiz, ops    |                                                               |
 +--------------------+---------------------------------------------------------------+
 ```
 
 Navigation items are filtered by permission code. A viewer sees payments and merchant accounts; a
-finance user sees payouts; risk sees routing history. The core enforces the same codes again.
+finance user sees payouts; a risk user sees routing history. The payments core enforces the same
+codes again.
 
 ## Screens
 
@@ -41,7 +43,7 @@ finance user sees payouts; risk sees routing history. The core enforces the same
 |---|---|---|---|
 | Sign in | built | Demo personas (development, or `DEMO=true`); single sign-on through `OIDC_ISSUER` | |
 | Overview | built | Approval rate, captured volume, reconciler queue, declines by normalized code, next cutoffs, operations assistant panel | |
-| Payments | built | Filterable, paged list; SCIM filter box with server-side validation; the core accepts `state eq` only, the demo backend serves the full filter | |
+| Payments | built | Filterable, paged list; SCIM filter box with server-side validation; the payments core accepts `state eq` only, the demo backend serves the full filter | |
 | Payment detail | built | Summary, risk with score drivers and shadow rules, settlement, every cascade hop with the config that chose it, routing reasons, refunds, fraud-case assistant panel | Capture, void (`payments:write`); refund (`payments:refund`) |
 | Merchant accounts | built | Circuit, approval rate, cap meters, brands | |
 | Routing history | built | Decisions with config version, rule, cascade | |
@@ -78,8 +80,8 @@ pay_0003yj
 
 Design rules:
 
-- A disabled action says why on hover (state, permission). A 409 shows the states the action is
-  allowed from; a 412 reloads the payment and asks the user to try again on the fresh version.
+- A disabled action shows the reason (state or permission) on hover. A 409 shows the states the
+  action is allowed from; a 412 reloads the payment and asks the user to retry on the fresh version.
 - `unknown` payments carry a banner: the reconciler owns them and nothing re-charges them.
 - Card data never appears: brand, last four and fingerprint at most.
 
@@ -101,5 +103,5 @@ Shadow (last 24h): would have fired on 213 payments, 9 of which were later dispu
 ## Accessibility and states
 
 Keyboard navigation for every table and action, visible focus, status messages in `role=status`,
-errors in `role=alert`, colour never the only signal (badges carry text). Every list has loading,
+errors in `role=alert`, color never the only signal (badges carry text). Every list has loading,
 empty and error states, and every error shows the problem title from the API.

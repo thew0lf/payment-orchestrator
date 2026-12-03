@@ -1,21 +1,21 @@
 <section class="first">
   <div class="eyebrow">SECTION 01</div>
   <h2>One control set, four frameworks</h2>
-  <p class="lede">PCI DSS, SOC 2, ISO 27001 and HIPAA ask for most of the same things in different words. Run as four programs, they produce four evidence sets that drift apart. Here each control is defined once, mapped to the requirement in every framework it supports, and carried into the code as a tag, so evidence is a query rather than a project.</p>
+  <p class="lede">PCI DSS, SOC 2, ISO 27001 and HIPAA ask for most of the same things in different words. Run as four programs, they produce four evidence sets that drift apart. Here, each control is defined once, mapped to the requirement in every framework it supports, and carried into the code as a tag, so evidence is a query rather than a project.</p>
   <h3>How the matrix reaches the code</h3>
   <table>
     <thead><tr><th style="width:30%">Where</th><th>What carries the control</th><th>What fails if it is missing</th></tr></thead>
     <tbody>
-      <tr><td class="lab">AWS (Terraform)</td><td>Tag <code>ctrl:&lt;id&gt;</code> on every taggable resource</td><td>Policy tests: an untagged resource, or a control marked <code>terraform</code> with no resource</td></tr>
+      <tr><td class="lab">AWS (Terraform)</td><td>Tag <code>ctrl:&lt;id&gt;</code> on every taggable resource</td><td>Policy tests fail on an untagged resource, or on a control marked <code>terraform</code> with no resource</td></tr>
       <tr><td class="lab">GCP (Terraform)</td><td>Label <code>ctrl-&lt;id&gt;</code> (underscores as hyphens)</td><td>The same policy tests</td></tr>
-      <tr><td class="lab">Kubernetes (Helm)</td><td>Label <code>ctrl.payorch.io/&lt;id&gt;</code> (underscores as hyphens) on every workload</td><td><code>deploy/helm/check.py</code>: a label that is not in the matrix</td></tr>
-      <tr><td class="lab">CI</td><td>Checkov on Terraform and rendered manifests, with a written reason for every skip</td><td>The pull request</td></tr>
+      <tr><td class="lab">Kubernetes (Helm)</td><td>Label <code>ctrl.payorch.io/&lt;id&gt;</code> (underscores as hyphens) on every workload</td><td><code>deploy/helm/check.py</code> fails on a label that is not in the matrix</td></tr>
+      <tr><td class="lab">CI</td><td>Checkov on Terraform and rendered manifests, with a written reason for every skip</td><td>The pull request check</td></tr>
       <tr><td class="lab">AWS account</td><td>Config conformance packs for PCI DSS and HIPAA</td><td>Continuous findings in Security Hub</td></tr>
     </tbody>
   </table>
   <div class="callout keep">
     <div class="t">What a mapping means</div>
-    <p>A mapping says the control supports the requirement. It is not a claim of compliance: that is what a Qualified Security Assessor, a SOC 2 auditor, an ISO certification body or a HIPAA risk analysis decides. HIPAA is offered per tenant under a business associate agreement and is described as aligned, never certified. The platform never claims that a tenant's integration qualifies for a particular self-assessment questionnaire.</p>
+    <p>A mapping says the control supports the requirement. It is not a claim of compliance; compliance is decided by a Qualified Security Assessor, a SOC 2 auditor, an ISO certification body or a HIPAA risk analysis. HIPAA is offered per tenant under a business associate agreement and is described as aligned, never certified. The platform never claims that a tenant's integration qualifies for a particular self-assessment questionnaire.</p>
   </div>
   <p>This document is generated from <code>infra/terraform/controls/matrix.yaml</code> by <code>docs/tooling/build.py</code>. Change the matrix and rebuild; never edit the output.</p>
 </section>

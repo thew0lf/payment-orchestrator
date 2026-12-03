@@ -1,8 +1,8 @@
 # Getting started
 
-Everything runs natively. There is no Docker on the laptop path: toolchains come from
+Everything runs natively; the local setup uses no Docker. Toolchains come from
 [mise](https://mise.jdx.dev), the stack runs under [process-compose](https://github.com/F1bonacci/process-compose),
-and Redis is a local binary. Containers exist only for the Kubernetes deploy, and CI builds them.
+and Redis is a local binary. Containers exist only for the Kubernetes deployment, and CI builds them.
 
 ## 1. Toolchains
 
@@ -20,10 +20,16 @@ provide it.
 process-compose -f deploy/local/process-compose.yaml up
 ```
 
-Redis and PostgreSQL start first. Risk scoring and the router wait for Redis; the webhook ingester
-waits for Redis and the connector gateway; the payout gateway waits for PostgreSQL and the connector
-gateway; the payments core waits for PostgreSQL, the router, the connector gateway, risk scoring and
-the payout gateway. Ports are listed in [`deploy/local/ports.md`](../deploy/local/ports.md). The console is at
+Redis and PostgreSQL start first. Each service then waits for its dependencies:
+
+| Service | Waits for |
+|---|---|
+| Risk scoring, router | Redis |
+| Webhook ingester | Redis, connector gateway |
+| Payout gateway | PostgreSQL, connector gateway |
+| Payments core | PostgreSQL, router, connector gateway, risk scoring, payout gateway |
+
+Ports are listed in [`deploy/local/ports.md`](../deploy/local/ports.md). The operator console is at
 <http://localhost:3000>; pick a persona to sign in.
 
 ## 3. Watch a charge move
@@ -64,9 +70,13 @@ deploy/local/smoke.sh
   ok  batched payout canceled
 ```
 
-Sections 1 to 4 call the router, connector and ingester the way the payments core does, over the
-Connect JSON protocol, so every request is readable with `curl`. Sections 5 and 6 call the payments
-core's public API with `CORE_API_KEY`. The amount's cents choose the simulator's scenario:
+Sections 1 to 4 call the router, connector gateway and webhook ingester the way the payments core
+does, over the Connect JSON protocol, so every request is readable with `curl`. Sections 5 and 6 call
+the payments core's public API with `CORE_API_KEY`.
+
+### Simulator scenarios
+
+The cents of the amount choose the simulator's scenario:
 
 | Cents | Result |
 |---|---|
@@ -80,7 +90,7 @@ core's public API with `CORE_API_KEY`. The amount's cents choose the simulator's
 | `.99` | approved at the processor, but the answer is lost: `UNKNOWN` |
 | anything else | approved |
 
-Try one by hand:
+### Call the router by hand
 
 ```bash
 curl -s -X POST -H 'content-type: application/json' http://127.0.0.1:50062/payorch.router.v1.RouterService/Route -d '{
@@ -96,25 +106,26 @@ account that was or was not eligible.
 
 | Part | Command |
 |---|---|
-| Contracts | `python contracts/openapi/build.py` then `git diff` (no change means in sync), `buf lint contracts/proto`, `python scripts/validate-events.py` |
+| Contracts | `python3 contracts/openapi/build.py` then `git diff` (no change means in sync), `buf lint contracts/proto`, `python3 scripts/validate-events.py` |
 | Go bindings | `contracts/scripts/gen-go.sh` then `git diff contracts/gen/go` |
 | Go services | `go test -race ./...` in `contracts/gen/go` and each `services/*/go` |
 | Kotlin services | `./gradlew build` in `services/payments-core/kotlin` and in `services/payout-gateway/kotlin` |
 | Token vault | `cargo test` in `services/token-vault/rust` |
-| Risk scoring | `python -m pytest` in `services/risk-scoring/python` |
-| Assistant | `python -m pytest` in `services/assistant/python` |
-| Data jobs | `python -m pytest` in `services/data-jobs/pyspark` |
-| Console | `npm test` and `npm run e2e` in `apps/admin-dashboard` |
-| Terraform | `python -m pytest infra/terraform/tests` and `checkov -d infra/terraform/modules` |
-| Detections and log redaction | `python -m pytest infra/detections/tests deploy/logging/tests` |
-| Helm values | `python deploy/helm/check.py` |
+| Risk scoring | `python3 -m pytest` in `services/risk-scoring/python` |
+| Assistant | `python3 -m pytest` in `services/assistant/python` |
+| Data jobs | `python3 -m pytest` in `services/data-jobs/pyspark` |
+| Operator console | `npm test` and `npm run e2e` in `apps/admin-dashboard` |
+| Terraform | `python3 -m pytest infra/terraform/tests` and `checkov -d infra/terraform/modules` |
+| Detections and log redaction | `python3 -m pytest infra/detections/tests deploy/logging/tests` |
+| Helm values | `python3 deploy/helm/check.py` |
 | Admission policies | `kyverno test deploy/policy/tests` |
 
-CI runs each of them on pull requests that change its paths, plus `tofu validate`, Helm rendering with kubeconform and
-Checkov, image builds, and a rebuild of every `go.sum` from the checksum database to prove it matches.
+CI runs each suite on pull requests that change its paths. CI also runs `tofu validate`, Helm
+rendering with kubeconform and Checkov, image builds, and a rebuild of every `go.sum` from the
+checksum database to prove it matches.
 
 ## 5. Deploy
 
 Infrastructure is in [`infra/terraform`](../infra/terraform/README.md): `envs/aws-prod` for the primary
-region and `envs/gcp-edge` for the edge. Services deploy with the one chart in
-[`deploy/helm`](../deploy/helm/README.md), a values file per service, images pinned by digest.
+region and `envs/gcp-edge` for the edge. Services deploy with the single chart in
+[`deploy/helm`](../deploy/helm/README.md), with one values file per service and images pinned by digest.
