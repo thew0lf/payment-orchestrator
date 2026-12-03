@@ -1,0 +1,22 @@
+[project]
+name = "payorch-jobs"
+version = "0.1.0"
+description = "Batch jobs over the event archive: point-in-time training sets, ratio backfills, settlement reconciliation"
+requires-python = ">=3.11"
+dependencies = ["pyspark>=4.0,<4.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+payorch-job = "payorch_jobs.cli:main"
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

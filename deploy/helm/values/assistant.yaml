@@ -1,0 +1,20 @@
+name: assistant
+zone: connected
+controls: [access_control, audit_logging, change_management, data_protection_discovery, encryption_in_transit]
+ports:
+  - { name: http, port: 8090 }
+probe: { kind: http, port: 8090, path: /healthz }
+env:
+  CORE_BASE_URL: http://payments-core:8080/v1
+  AWS_REGION: us-east-1
+# ASSISTANT_MODEL_ID, EMBEDDING_MODEL_ID, GUARDRAIL_ID and GUARDRAIL_VERSION from Terraform outputs.
+secretFiles: [assistant-bedrock]
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits: { cpu: "1", memory: 1Gi }
+networkPolicy:
+  # Only the console BFF calls the assistant. It reaches the core, and Bedrock through the
+  # bedrock-runtime VPC endpoint in the app subnets.
+  ingressFrom: [{ app: admin-dashboard }]
+  egressTo: [{ app: payments-core, port: 8080 }]
+  egressCidrs: [{ cidr: 10.40.48.0/20, ports: [443] }, { cidr: 10.40.64.0/20, ports: [443] }, { cidr: 10.40.80.0/20, ports: [443] }]

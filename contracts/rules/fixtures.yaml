@@ -1,0 +1,87 @@
+# Cases every RuleFilter evaluator passes: the router (Go), risk rules (Python). Each valid case
+# gives a filter, the facts it is evaluated against, and the result. Invalid filters must be refused
+# when a rule is loaded.
+valid:
+  - name: equals on a string
+    filter: { op: all, children: [ { field: attempt_kind, op: equals, value: rebill } ] }
+    cases:
+      - { facts: { attempt_kind: rebill }, match: true }
+      - { facts: { attempt_kind: initial }, match: false }
+      - { facts: {}, match: false }
+
+  - name: a missing field is false for every operator, negative ones included
+    filter: { op: any, children: [ { field: brand, op: not_equals, value: amex }, { field: country, op: is_none_of, values: [US] } ] }
+    cases:
+      - { facts: {}, match: false }
+      - { facts: { brand: visa }, match: true }
+      - { facts: { country: US }, match: false }
+
+  - name: lists
+    filter: { op: all, children: [ { field: country, op: is_any_of, values: [GB, IE, FR] }, { field: brand, op: is_none_of, values: [amex] } ] }
+    cases:
+      - { facts: { country: IE, brand: visa }, match: true }
+      - { facts: { country: IE, brand: amex }, match: false }
+      - { facts: { country: US, brand: visa }, match: false }
+
+  - name: prefixes
+    filter: { op: all, children: [ { field: bin, op: starts_with, values: ["4111", "999999"] } ] }
+    cases:
+      - { facts: { bin: "41111111" }, match: true }
+      - { facts: { bin: "99999912" }, match: true }
+      - { facts: { bin: "52000000" }, match: false }
+      - { facts: { bin: "" }, match: false }
+
+  - name: numbers, integers and decimals compare by value
+    filter: { op: all, children: [ { field: amount_minor, op: is_at_least, value: 50000 }, { field: score, op: is_under, value: 0.8 }, { field: continuity_level, op: is_at_most, value: 3 } ] }
+    cases:
+      - { facts: { amount_minor: 50000, score: 0.5, continuity_level: 3 }, match: true }
+      - { facts: { amount_minor: 49999, score: 0.5, continuity_level: 3 }, match: false }
+      - { facts: { amount_minor: 90000, score: 0.8, continuity_level: 1 }, match: false }
+      - { facts: { amount_minor: 90000, score: 0.1, continuity_level: 4 }, match: false }
+      - { facts: { amount_minor: "90000", score: 0.1, continuity_level: 1 }, match: false }
+
+  - name: strict bounds and ranges
+    filter: { op: all, children: [ { field: velocity, op: is_over, value: 5 }, { field: amount_usd, op: between, values: [10, 20.5] } ] }
+    cases:
+      - { facts: { velocity: 6, amount_usd: 10 }, match: true }
+      - { facts: { velocity: 5, amount_usd: 15 }, match: false }
+      - { facts: { velocity: 6, amount_usd: 20.5 }, match: true }
+      - { facts: { velocity: 6, amount_usd: 20.6 }, match: false }
+
+  - name: booleans
+    filter: { op: all, children: [ { field: country_mismatch, op: is_true }, { field: blocked, op: equals, value: false } ] }
+    cases:
+      - { facts: { country_mismatch: true, blocked: false }, match: true }
+      - { facts: { country_mismatch: false, blocked: false }, match: false }
+      - { facts: { country_mismatch: true, blocked: true }, match: false }
+
+  - name: one level of nesting
+    filter:
+      op: any
+      children:
+        - { field: attempt_kind, op: equals, value: rebill }
+        - { op: all, children: [ { field: amount_minor, op: is_over, value: 100000 }, { field: country, op: is_none_of, values: [US] } ] }
+    cases:
+      - { facts: { attempt_kind: rebill, amount_minor: 1 }, match: true }
+      - { facts: { attempt_kind: initial, amount_minor: 200000, country: GB }, match: true }
+      - { facts: { attempt_kind: initial, amount_minor: 200000, country: US }, match: false }
+
+invalid:
+  - name: two levels of nesting
+    filter: { op: all, children: [ { op: any, children: [ { op: all, children: [ { field: a, op: is_true } ] } ] } ] }
+  - name: unknown operator
+    filter: { op: all, children: [ { field: a, op: matches, value: x } ] }
+  - name: an empty group
+    filter: { op: all, children: [] }
+  - name: between with one bound
+    filter: { op: all, children: [ { field: a, op: between, values: [1] } ] }
+  - name: a list operator without values
+    filter: { op: all, children: [ { field: a, op: is_any_of } ] }
+  - name: a number operator with a string
+    filter: { op: all, children: [ { field: a, op: is_over, value: "5" } ] }
+  - name: a condition at the top
+    filter: { field: a, op: is_true }
+  - name: a field name outside lower case, digits and underscores
+    filter: { op: all, children: [ { field: Card Brand, op: equals, value: amex } ] }
+  - name: an unknown property on a condition
+    filter: { op: all, children: [ { field: a, op: equals, value: 1, unit: usd } ] }

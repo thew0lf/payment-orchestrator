@@ -31,6 +31,93 @@
     },
     "reference": {
       "type": "string"
+    },
+    "fraud_signals": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Card and session facts for fraud detection. Never a card number.",
+      "properties": {
+        "fingerprint": {
+          "type": "string",
+          "description": "Card fingerprint from the vault."
+        },
+        "bin": {
+          "type": "string",
+          "pattern": "^[0-9]{6,8}$"
+        },
+        "device": {
+          "type": "string",
+          "description": "Device fingerprint from the SDK."
+        },
+        "ip_hash": {
+          "type": "string",
+          "description": "Hex SHA-256 of the client IP address."
+        },
+        "email_hash": {
+          "type": "string"
+        },
+        "issuer_country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "billing_country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "funding": {
+          "enum": [
+            "credit",
+            "debit",
+            "prepaid",
+            "unknown"
+          ]
+        },
+        "attempt_kind": {
+          "enum": [
+            "initial",
+            "trial",
+            "rebill",
+            "reattempt",
+            "salvage"
+          ]
+        },
+        "avs_result": {
+          "type": "string",
+          "pattern": "^[A-Z]$",
+          "description": "Card network AVS letter from the payment method's last authorization."
+        },
+        "cvv_result": {
+          "type": "string",
+          "pattern": "^[A-Z]$",
+          "description": "CVV result letter from the payment method's last authorization."
+        },
+        "three_ds": {
+          "type": "string",
+          "enum": [
+            "not_attempted",
+            "authenticated",
+            "attempted",
+            "failed",
+            "unavailable",
+            "rejected"
+          ],
+          "description": "3DS outcome for this payment."
+        },
+        "network_token": {
+          "type": "boolean",
+          "description": "The credential is a network token."
+        },
+        "wallet": {
+          "type": "string",
+          "enum": [
+            "apple_pay",
+            "google_pay",
+            "amazon_pay",
+            "paypal"
+          ],
+          "description": "Wallet the credential came from."
+        }
+      }
     }
   }
 }

@@ -55,6 +55,16 @@ variable "security_alert_emails" {
   default = []
 }
 
+variable "assistant_chat_model_arns" {
+  type        = list(string)
+  description = "Bedrock foundation model or inference profile ARNs the assistant converses with; model access is granted in the account first."
+}
+
+variable "assistant_embedding_model_arns" {
+  type        = list(string)
+  description = "Bedrock embedding model ARNs for the assistant's knowledge index."
+}
+
 variable "enable_cloudhsm" {
   type    = bool
   default = false
@@ -147,16 +157,56 @@ module "data" {
   depends_on        = [module.baseline] # Macie must be enabled before the classification job
 }
 
+module "data_jobs" {
+  source            = "../../modules/aws-data-jobs"
+  name              = var.name
+  vpc_id            = module.network.vpc_id
+  subnet_ids        = module.network.subnet_ids["data"]
+  endpoint_cidrs    = module.network.app_cidrs
+  s3_prefix_list_id = module.network.s3_prefix_list_id
+  evidence_bucket   = module.data.evidence_bucket
+  access_log_bucket = module.baseline.archive_bucket
+  ctrl              = local.ctrl
+  kms_key_arns      = module.kms.key_arns
+}
+
+module "bedrock" {
+  source               = "../../modules/aws-bedrock"
+  name                 = var.name
+  cluster_name         = module.eks.cluster_name
+  chat_model_arns      = var.assistant_chat_model_arns
+  embedding_model_arns = var.assistant_embedding_model_arns
+  ctrl                 = local.ctrl
+  kms_key_arns         = module.kms.key_arns
+}
+
+module "logging" {
+  source                 = "../../modules/aws-logging"
+  name                   = var.name
+  cluster_name           = module.eks.cluster_name
+  security_lake_kms_keys = { (var.region) = module.kms.key_arns["logs"], (var.dr_region) = module.kms_dr.key_arns["logs"] }
+  vpc_id                 = module.network.vpc_id
+  siem_subnet_ids        = module.network.subnet_ids["data"]
+  siem_client_cidrs      = module.network.app_cidrs
+  siem_admin_role_arn    = var.admin_role_arns[0]
+  alarm_topic_arn        = module.baseline.security_topic_arn
+  ctrl                   = local.ctrl
+  kms_key_arns           = module.kms.key_arns
+}
+
 module "pci_zone" {
-  source          = "../../modules/aws-pci-zone"
-  name            = var.name
-  vpc_id          = module.network.vpc_id
-  app_cidrs       = module.network.app_cidrs
-  pci_subnet_ids  = module.network.subnet_ids["pci"]
-  processor_ids   = var.processor_ids
-  enable_cloudhsm = var.enable_cloudhsm
-  ctrl            = local.ctrl
-  kms_key_arns    = module.kms.key_arns
+  source                    = "../../modules/aws-pci-zone"
+  name                      = var.name
+  vpc_id                    = module.network.vpc_id
+  app_cidrs                 = module.network.app_cidrs
+  pci_subnet_ids            = module.network.subnet_ids["pci"]
+  pci_cidrs                 = module.network.pci_cidrs
+  processor_ids             = var.processor_ids
+  enable_cloudhsm           = var.enable_cloudhsm
+  cluster_name              = module.eks.cluster_name
+  cluster_security_group_id = module.eks.cluster_security_group_id
+  ctrl                      = local.ctrl
+  kms_key_arns              = module.kms.key_arns
 }
 
 module "edge" {
@@ -189,4 +239,13 @@ output "web_acl_arn" {
 
 output "security_hub_standards" {
   value = module.baseline.security_hub_standards
+}
+
+# The chart's securityGroupIds for the CDE workloads.
+output "vault_security_group_id" {
+  value = module.pci_zone.vault_security_group_id
+}
+
+output "connector_security_group_id" {
+  value = module.pci_zone.connector_security_group_id
 }

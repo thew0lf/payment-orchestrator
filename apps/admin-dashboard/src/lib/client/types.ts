@@ -12,3 +12,7 @@ export type Delivery = S["WebhookDelivery"];
 export type BankingDay = S["BankingDay"];
 
 export type Page<K extends string, T> = { [key in K]: T[] } & { nextPageToken?: string; totalSize: number };
+export type Rule = S["Rule"];
+export type AlertGroup = S["AlertGroup"];
+export type Event = S["Event"];
+export type Case = S["Case"];

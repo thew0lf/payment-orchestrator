@@ -1,0 +1,42 @@
+# Replay cases: every rule has events it must fire on and events it must stay quiet on.
+root-account-activity:
+  fires:
+    - { class_uid: 6003, actor: { user: { type: Root, name: root } }, api: { operation: CreateUser } }
+  quiet:
+    - { class_uid: 6003, actor: { user: { type: AssumedRole } }, api: { operation: CreateUser } }
+    - { class_uid: 6003, actor: { user: { type: Root }, invoked_by: support.amazonaws.com }, api: { operation: GetCallerIdentity } }
+audit-logging-tampered:
+  fires:
+    - { class_uid: 6003, api: { operation: StopLogging, service: { name: cloudtrail.amazonaws.com } } }
+    - { class_uid: 6003, api: { operation: PutRetentionPolicy, service: { name: logs.amazonaws.com } } }
+  quiet:
+    - { class_uid: 6003, api: { operation: LookupEvents } }
+kms-key-disabled-or-deleted:
+  fires:
+    - { class_uid: 6003, api: { operation: ScheduleKeyDeletion, service: { name: kms.amazonaws.com } } }
+  quiet:
+    - { class_uid: 6003, api: { operation: Decrypt, service: { name: kms.amazonaws.com } } }
+    - { class_uid: 6003, api: { operation: DisableKey, service: { name: other.amazonaws.com } } }
+security-group-open-to-internet:
+  fires:
+    - { class_uid: 6003, api: { operation: AuthorizeSecurityGroupIngress, request: { data: '{"ipPermissions":{"items":[{"ipRanges":{"items":[{"cidrIp":"0.0.0.0/0"}]}}]}}' } } }
+  quiet:
+    - { class_uid: 6003, api: { operation: AuthorizeSecurityGroupIngress, request: { data: '{"cidrIp":"10.40.48.0/20"}' } } }
+console-login-without-mfa:
+  fires:
+    - { class_uid: 3002, status: Success, is_mfa: false, user: { name: alice } }
+  quiet:
+    - { class_uid: 3002, status: Success, is_mfa: true }
+    - { class_uid: 3002, status: Failure, is_mfa: false }
+vault-detokenize:
+  fires:
+    - { event: vault.audit, action: detokenize, caller: ops-tool, token: vt_1, outcome: allowed }
+  quiet:
+    - { event: vault.audit, action: detokenize, caller: ops-tool, token: vt_1, outcome: denied_or_failed }
+    - { event: vault.audit, action: forward, caller: connector-gateway, token: vt_1, outcome: allowed }
+api-key-denied-burst:
+  fires:
+    - { event: core.audit, actor: anonymous, outcome: denied, status: 401, action: "GET /v1/payments", source: 203.0.113.9 }
+  quiet:
+    - { event: core.audit, actor: 3f2a91c0, outcome: denied, status: 403, action: "POST /v1/payments/{target}" }
+    - { event: core.audit, actor: 3f2a91c0, outcome: success, status: 200, action: "GET /v1/payments" }

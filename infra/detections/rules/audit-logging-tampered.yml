@@ -1,0 +1,26 @@
+title: Audit logging stopped or weakened
+id: 7a980dc6-ad07-4ecf-9baa-a0606188dc65
+status: stable
+description: A call that stops, deletes or narrows an audit source. The EventBridge rule alerts directly; this copy keeps the SIEM view complete.
+references: [PCI DSS 10.7.2, SOC 2 CC7.2, ISO 27001 A.8.15]
+logsource: { product: aws, service: cloudtrail, definition: OCSF API Activity (6003) from Security Lake }
+detection:
+  selection:
+    class_uid: 6003
+    api.operation:
+      - StopLogging
+      - DeleteTrail
+      - UpdateTrail
+      - PutEventSelectors
+      - StopConfigurationRecorder
+      - DeleteConfigurationRecorder
+      - DeleteDeliveryChannel
+      - DeleteDetector
+      - DisableSecurityHub
+      - DeleteFlowLogs
+      - DeleteLogGroup
+      - PutRetentionPolicy
+      - DeleteDataLake
+  condition: selection
+level: critical
+tags: [attack.defense_evasion, attack.t1562.008]

@@ -1,0 +1,73 @@
+apiVersion: v1
+kind: Pod
+metadata: { name: from-elsewhere, namespace: payorch }
+spec:
+  containers: [{ name: app, image: "docker.io/library/nginx:1.27" }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: by-tag, namespace: payorch }
+spec:
+  containers: [{ name: app, image: "ghcr.io/thew0lf/payorch-router:main" }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: other-namespace, namespace: kube-system }
+spec:
+  containers: [{ name: app, image: "docker.io/library/nginx:1.27" }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: debug-elsewhere, namespace: payorch }
+spec:
+  containers: [{ name: app, image: "ghcr.io/thew0lf/payorch-router@sha256:0000000000000000000000000000000000000000000000000000000000000000" }]
+  ephemeralContainers: [{ name: debug, image: "docker.io/library/busybox:1.37" }]
+---
+# A pod after sidecar injection with the upstream proxy image: refused.
+apiVersion: v1
+kind: Pod
+metadata: { name: sidecar-upstream, namespace: payorch }
+spec:
+  initContainers: [{ name: istio-proxy, image: "docker.io/istio/proxyv2:1.31.4", restartPolicy: Always }]
+  containers: [{ name: app, image: "ghcr.io/thew0lf/payorch-router@sha256:0000000000000000000000000000000000000000000000000000000000000000" }]
+---
+# A pod after sidecar injection with the copied proxy image by digest: admitted.
+apiVersion: v1
+kind: Pod
+metadata: { name: sidecar-mirrored, namespace: payorch }
+spec:
+  initContainers: [{ name: istio-proxy, image: "ghcr.io/thew0lf/payorch-istio-proxyv2@sha256:0000000000000000000000000000000000000000000000000000000000000000", restartPolicy: Always }]
+  containers: [{ name: app, image: "ghcr.io/thew0lf/payorch-router@sha256:0000000000000000000000000000000000000000000000000000000000000000" }]
+---
+apiVersion: v1
+kind: Pod
+# As the injector leaves it.
+metadata:
+  name: meshed
+  namespace: payorch
+  labels: { sidecar.istio.io/inject: "true" }
+  annotations:
+    sidecar.istio.io/status: '{"initContainers":["istio-validation"],"containers":["istio-proxy"]}'
+    traffic.sidecar.istio.io/includeInboundPorts: "*"
+    traffic.sidecar.istio.io/excludeInboundPorts: "15020"
+spec:
+  containers: [{ name: app, image: "ghcr.io/thew0lf/payorch-router@sha256:0000000000000000000000000000000000000000000000000000000000000000" }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: not-meshed, namespace: payorch, labels: { sidecar.istio.io/inject: "false" } }
+spec:
+  containers: [{ name: app, image: "ghcr.io/thew0lf/payorch-router@sha256:0000000000000000000000000000000000000000000000000000000000000000" }]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: port-excluded
+  namespace: payorch
+  labels: { sidecar.istio.io/inject: "true" }
+  annotations:
+    sidecar.istio.io/status: '{"initContainers":["istio-validation"],"containers":["istio-proxy"]}'
+    traffic.sidecar.istio.io/includeInboundPorts: "*"
+    traffic.sidecar.istio.io/excludeInboundPorts: "15020,50061"
+spec:
+  containers: [{ name: app, image: "ghcr.io/thew0lf/payorch-token-vault@sha256:0000000000000000000000000000000000000000000000000000000000000000" }]

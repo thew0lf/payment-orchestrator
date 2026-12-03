@@ -26,7 +26,7 @@ from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__
 from payorch.common.v1 import common_pb2 as payorch_dot_common_dot_v1_dot_common__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1apayorch/risk/v1/risk.proto\x12\x0fpayorch.risk.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1epayorch/common/v1/common.proto\"\xf0\x03\n\x0cScoreRequest\x12\x32\n\x07\x63ontext\x18\x01 \x01(\x0b\x32!.payorch.common.v1.RequestContext\x12\x12\n\npayment_id\x18\x02 \x01(\t\x12(\n\x06\x61mount\x18\x03 \x01(\x0b\x32\x18.payorch.common.v1.Money\x12;\n\x0epayment_method\x18\x04 \x01(\x0b\x32#.payorch.common.v1.PaymentMethodRef\x12\x13\n\x0b\x63ustomer_id\x18\x05 \x01(\t\x12\x12\n\nemail_hash\x18\x06 \x01(\t\x12\x12\n\nip_address\x18\x07 \x01(\t\x12\x17\n\x0f\x62illing_country\x18\x08 \x01(\t\x12\x1c\n\x14\x62illing_address_hash\x18\t \x01(\t\x12\x1a\n\x12\x64\x65vice_fingerprint\x18\n \x01(\t\x12\x34\n\x0c\x61ttempt_kind\x18\x0b \x01(\x0e\x32\x1e.payorch.common.v1.AttemptKind\x12;\n\x07signals\x18\x0c \x03(\x0b\x32*.payorch.risk.v1.ScoreRequest.SignalsEntry\x1a.\n\x0cSignalsEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"\xa3\x02\n\rScoreResponse\x12/\n\x08\x64\x65\x63ision\x18\x01 \x01(\x0e\x32\x1d.payorch.risk.v1.RiskDecision\x12\r\n\x05score\x18\x02 \x01(\x01\x12\x15\n\rmodel_version\x18\x03 \x01(\t\x12+\n\trule_hits\x18\x04 \x03(\x0b\x32\x18.payorch.risk.v1.RuleHit\x12\x34\n\rcontributions\x18\x05 \x03(\x0b\x32\x1d.payorch.risk.v1.Contribution\x12\x12\n\nlatency_ms\x18\x06 \x01(\x03\x12\x12\n\nrules_only\x18\x07 \x01(\x08\x12\x30\n\x0c\x65valuated_at\x18\x08 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\"o\n\x07RuleHit\x12\x0f\n\x07rule_id\x18\x01 \x01(\t\x12\x14\n\x0crule_version\x18\x02 \x01(\x03\x12-\n\x06\x61\x63tion\x18\x03 \x01(\x0e\x32\x1d.payorch.risk.v1.RiskDecision\x12\x0e\n\x06reason\x18\x04 \x01(\t\"/\n\x0c\x43ontribution\x12\x0f\n\x07\x66\x65\x61ture\x18\x01 \x01(\t\x12\x0e\n\x06weight\x18\x02 \x01(\x01\"\xf7\x02\n\x12ReportLabelRequest\x12\x32\n\x07\x63ontext\x18\x01 \x01(\x0b\x32!.payorch.common.v1.RequestContext\x12\x12\n\npayment_id\x18\x02 \x01(\t\x12\x38\n\x05label\x18\x03 \x01(\x0e\x32).payorch.risk.v1.ReportLabelRequest.Label\x12\x0e\n\x06source\x18\x04 \x01(\t\x12/\n\x0boccurred_at\x18\x05 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\"\x9d\x01\n\x05Label\x12\x15\n\x11LABEL_UNSPECIFIED\x10\x00\x12\x0e\n\nLABEL_GOOD\x10\x01\x12\x1a\n\x16LABEL_CHARGEBACK_FRAUD\x10\x02\x12\x1a\n\x16LABEL_CHARGEBACK_OTHER\x10\x03\x12\x16\n\x12LABEL_FRAUD_REPORT\x10\x04\x12\x1d\n\x19LABEL_REFUNDED_SUSPICIOUS\x10\x05\"\x15\n\x13ReportLabelResponse*\x98\x01\n\x0cRiskDecision\x12\x1d\n\x19RISK_DECISION_UNSPECIFIED\x10\x00\x12\x19\n\x15RISK_DECISION_APPROVE\x10\x01\x12\x18\n\x14RISK_DECISION_REVIEW\x10\x02\x12\x19\n\x15RISK_DECISION_STEP_UP\x10\x03\x12\x19\n\x15RISK_DECISION_DECLINE\x10\x04\x32\xb6\x01\n\x12RiskScoringService\x12\x46\n\x05Score\x12\x1d.payorch.risk.v1.ScoreRequest\x1a\x1e.payorch.risk.v1.ScoreResponse\x12X\n\x0bReportLabel\x12#.payorch.risk.v1.ReportLabelRequest\x1a$.payorch.risk.v1.ReportLabelResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1apayorch/risk/v1/risk.proto\x12\x0fpayorch.risk.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1epayorch/common/v1/common.proto\"\xa2\x04\n\x0cScoreRequest\x12\x32\n\x07\x63ontext\x18\x01 \x01(\x0b\x32!.payorch.common.v1.RequestContext\x12\x12\n\npayment_id\x18\x02 \x01(\t\x12(\n\x06\x61mount\x18\x03 \x01(\x0b\x32\x18.payorch.common.v1.Money\x12;\n\x0epayment_method\x18\x04 \x01(\x0b\x32#.payorch.common.v1.PaymentMethodRef\x12\x13\n\x0b\x63ustomer_id\x18\x05 \x01(\t\x12\x12\n\nemail_hash\x18\x06 \x01(\t\x12\x12\n\nip_address\x18\x07 \x01(\t\x12\x17\n\x0f\x62illing_country\x18\x08 \x01(\t\x12\x1c\n\x14\x62illing_address_hash\x18\t \x01(\t\x12\x1a\n\x12\x64\x65vice_fingerprint\x18\n \x01(\t\x12\x34\n\x0c\x61ttempt_kind\x18\x0b \x01(\x0e\x32\x1e.payorch.common.v1.AttemptKind\x12;\n\x07signals\x18\x0c \x03(\x0b\x32*.payorch.risk.v1.ScoreRequest.SignalsEntry\x12\x30\n\x07network\x18\r \x01(\x0b\x32\x1f.payorch.risk.v1.NetworkSignals\x1a.\n\x0cSignalsEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"\x9f\x01\n\x0eNetworkSignals\x12\x31\n\x08three_ds\x18\x01 \x01(\x0e\x32\x1f.payorch.risk.v1.ThreeDsOutcome\x12\x0b\n\x03\x65\x63i\x18\x02 \x01(\t\x12\x12\n\navs_result\x18\x03 \x01(\t\x12\x12\n\ncvv_result\x18\x04 \x01(\t\x12\x15\n\rnetwork_token\x18\x05 \x01(\x08\x12\x0e\n\x06wallet\x18\x06 \x01(\t\"\xa3\x02\n\rScoreResponse\x12/\n\x08\x64\x65\x63ision\x18\x01 \x01(\x0e\x32\x1d.payorch.risk.v1.RiskDecision\x12\r\n\x05score\x18\x02 \x01(\x01\x12\x15\n\rmodel_version\x18\x03 \x01(\t\x12+\n\trule_hits\x18\x04 \x03(\x0b\x32\x18.payorch.risk.v1.RuleHit\x12\x34\n\rcontributions\x18\x05 \x03(\x0b\x32\x1d.payorch.risk.v1.Contribution\x12\x12\n\nlatency_ms\x18\x06 \x01(\x03\x12\x12\n\nrules_only\x18\x07 \x01(\x08\x12\x30\n\x0c\x65valuated_at\x18\x08 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\"o\n\x07RuleHit\x12\x0f\n\x07rule_id\x18\x01 \x01(\t\x12\x14\n\x0crule_version\x18\x02 \x01(\x03\x12-\n\x06\x61\x63tion\x18\x03 \x01(\x0e\x32\x1d.payorch.risk.v1.RiskDecision\x12\x0e\n\x06reason\x18\x04 \x01(\t\"/\n\x0c\x43ontribution\x12\x0f\n\x07\x66\x65\x61ture\x18\x01 \x01(\t\x12\x0e\n\x06weight\x18\x02 \x01(\x01\"\xf7\x02\n\x12ReportLabelRequest\x12\x32\n\x07\x63ontext\x18\x01 \x01(\x0b\x32!.payorch.common.v1.RequestContext\x12\x12\n\npayment_id\x18\x02 \x01(\t\x12\x38\n\x05label\x18\x03 \x01(\x0e\x32).payorch.risk.v1.ReportLabelRequest.Label\x12\x0e\n\x06source\x18\x04 \x01(\t\x12/\n\x0boccurred_at\x18\x05 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\"\x9d\x01\n\x05Label\x12\x15\n\x11LABEL_UNSPECIFIED\x10\x00\x12\x0e\n\nLABEL_GOOD\x10\x01\x12\x1a\n\x16LABEL_CHARGEBACK_FRAUD\x10\x02\x12\x1a\n\x16LABEL_CHARGEBACK_OTHER\x10\x03\x12\x16\n\x12LABEL_FRAUD_REPORT\x10\x04\x12\x1d\n\x19LABEL_REFUNDED_SUSPICIOUS\x10\x05\"\x15\n\x13ReportLabelResponse*\x98\x01\n\x0cRiskDecision\x12\x1d\n\x19RISK_DECISION_UNSPECIFIED\x10\x00\x12\x19\n\x15RISK_DECISION_APPROVE\x10\x01\x12\x18\n\x14RISK_DECISION_REVIEW\x10\x02\x12\x19\n\x15RISK_DECISION_STEP_UP\x10\x03\x12\x19\n\x15RISK_DECISION_DECLINE\x10\x04*\xf8\x01\n\x0eThreeDsOutcome\x12 \n\x1cTHREE_DS_OUTCOME_UNSPECIFIED\x10\x00\x12\"\n\x1eTHREE_DS_OUTCOME_NOT_ATTEMPTED\x10\x01\x12\"\n\x1eTHREE_DS_OUTCOME_AUTHENTICATED\x10\x02\x12\x1e\n\x1aTHREE_DS_OUTCOME_ATTEMPTED\x10\x03\x12\x1b\n\x17THREE_DS_OUTCOME_FAILED\x10\x04\x12 \n\x1cTHREE_DS_OUTCOME_UNAVAILABLE\x10\x05\x12\x1d\n\x19THREE_DS_OUTCOME_REJECTED\x10\x06\x32\xb6\x01\n\x12RiskScoringService\x12\x46\n\x05Score\x12\x1d.payorch.risk.v1.ScoreRequest\x1a\x1e.payorch.risk.v1.ScoreResponse\x12X\n\x0bReportLabel\x12#.payorch.risk.v1.ReportLabelRequest\x1a$.payorch.risk.v1.ReportLabelResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -35,24 +35,28 @@ if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
   _globals['_SCOREREQUEST_SIGNALSENTRY']._loaded_options = None
   _globals['_SCOREREQUEST_SIGNALSENTRY']._serialized_options = b'8\001'
-  _globals['_RISKDECISION']._serialized_start=1469
-  _globals['_RISKDECISION']._serialized_end=1621
+  _globals['_RISKDECISION']._serialized_start=1681
+  _globals['_RISKDECISION']._serialized_end=1833
+  _globals['_THREEDSOUTCOME']._serialized_start=1836
+  _globals['_THREEDSOUTCOME']._serialized_end=2084
   _globals['_SCOREREQUEST']._serialized_start=113
-  _globals['_SCOREREQUEST']._serialized_end=609
-  _globals['_SCOREREQUEST_SIGNALSENTRY']._serialized_start=563
-  _globals['_SCOREREQUEST_SIGNALSENTRY']._serialized_end=609
-  _globals['_SCORERESPONSE']._serialized_start=612
-  _globals['_SCORERESPONSE']._serialized_end=903
-  _globals['_RULEHIT']._serialized_start=905
-  _globals['_RULEHIT']._serialized_end=1016
-  _globals['_CONTRIBUTION']._serialized_start=1018
-  _globals['_CONTRIBUTION']._serialized_end=1065
-  _globals['_REPORTLABELREQUEST']._serialized_start=1068
-  _globals['_REPORTLABELREQUEST']._serialized_end=1443
-  _globals['_REPORTLABELREQUEST_LABEL']._serialized_start=1286
-  _globals['_REPORTLABELREQUEST_LABEL']._serialized_end=1443
-  _globals['_REPORTLABELRESPONSE']._serialized_start=1445
-  _globals['_REPORTLABELRESPONSE']._serialized_end=1466
-  _globals['_RISKSCORINGSERVICE']._serialized_start=1624
-  _globals['_RISKSCORINGSERVICE']._serialized_end=1806
+  _globals['_SCOREREQUEST']._serialized_end=659
+  _globals['_SCOREREQUEST_SIGNALSENTRY']._serialized_start=613
+  _globals['_SCOREREQUEST_SIGNALSENTRY']._serialized_end=659
+  _globals['_NETWORKSIGNALS']._serialized_start=662
+  _globals['_NETWORKSIGNALS']._serialized_end=821
+  _globals['_SCORERESPONSE']._serialized_start=824
+  _globals['_SCORERESPONSE']._serialized_end=1115
+  _globals['_RULEHIT']._serialized_start=1117
+  _globals['_RULEHIT']._serialized_end=1228
+  _globals['_CONTRIBUTION']._serialized_start=1230
+  _globals['_CONTRIBUTION']._serialized_end=1277
+  _globals['_REPORTLABELREQUEST']._serialized_start=1280
+  _globals['_REPORTLABELREQUEST']._serialized_end=1655
+  _globals['_REPORTLABELREQUEST_LABEL']._serialized_start=1498
+  _globals['_REPORTLABELREQUEST_LABEL']._serialized_end=1655
+  _globals['_REPORTLABELRESPONSE']._serialized_start=1657
+  _globals['_REPORTLABELRESPONSE']._serialized_end=1678
+  _globals['_RISKSCORINGSERVICE']._serialized_start=2087
+  _globals['_RISKSCORINGSERVICE']._serialized_end=2269
 # @@protoc_insertion_point(module_scope)

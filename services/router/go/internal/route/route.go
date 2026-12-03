@@ -67,30 +67,27 @@ func (s *Service) tenant(rc *commonv1.TenantRef) (config.Tenant, *config.File, e
 	return t, f, nil
 }
 
-func matches(w config.When, r *routerv1.RouteRequest) bool {
+// facts are the fields a routing rule can test, named as in the rule builder.
+func facts(r *routerv1.RouteRequest) map[string]any {
 	card := r.GetPaymentMethod().GetCard()
-	if len(w.AttemptKinds) > 0 && !slices.Contains(w.AttemptKinds, kindName(r.GetKind())) {
-		return false
+	f := map[string]any{
+		"attempt_kind":     kindName(r.GetKind()),
+		"amount_minor":     r.GetAmount().GetAmountMinor(),
+		"currency":         r.GetAmount().GetCurrency(),
+		"continuity_level": int64(r.GetContinuityLevel()),
 	}
-	if len(w.CardBrands) > 0 && !slices.Contains(w.CardBrands, brandName(card.GetBrand())) {
-		return false
+	set := func(k, v string) {
+		if v != "" {
+			f[k] = v
+		}
 	}
-	if len(w.BinPrefixes) > 0 && !slices.ContainsFunc(w.BinPrefixes, func(p string) bool { return card.GetBin() != "" && strings.HasPrefix(card.GetBin(), p) }) {
-		return false
+	if card.GetBrand() != commonv1.CardBrand_CARD_BRAND_UNSPECIFIED {
+		set("card_brand", brandName(card.GetBrand()))
 	}
-	if len(w.Countries) > 0 && !slices.Contains(w.Countries, r.GetCustomerCountry()) {
-		return false
-	}
-	if len(w.BrandIDs) > 0 && !slices.Contains(w.BrandIDs, r.GetContext().GetTenant().GetBrandId()) {
-		return false
-	}
-	if w.AmountMinorGte > 0 && r.GetAmount().GetAmountMinor() < w.AmountMinorGte {
-		return false
-	}
-	if w.MinContinuity > 0 && r.GetContinuityLevel() < w.MinContinuity {
-		return false
-	}
-	return true
+	set("bin", card.GetBin())
+	set("customer_country", r.GetCustomerCountry())
+	set("brand_id", r.GetContext().GetTenant().GetBrandId())
+	return f
 }
 
 // counters lists the cap counters an attempt of this kind draws on, with their limits.
@@ -190,8 +187,9 @@ func (s *Service) Route(ctx context.Context, r *routerv1.RouteRequest) (*routerv
 		}
 		name, rule = forced, "forced"
 	} else {
+		fs := facts(r)
 		for _, ru := range t.Rules {
-			if !matches(ru.When, r) {
+			if !ru.When.Matches(fs) {
 				continue
 			}
 			if ru.Block {

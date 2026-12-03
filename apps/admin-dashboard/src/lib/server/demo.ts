@@ -5,6 +5,7 @@
  * no core, and it is what the Playwright suite drives. It is never used when CORE_BASE_URL is set.
  */
 import type { components } from "@/lib/api/schema";
+import { validate } from "../rule-filter";
 import { evaluate, FilterError, parse } from "./filter";
 
 type S = components["schemas"];
@@ -16,6 +17,10 @@ type Decision = S["RoutingDecision"];
 type Payout = S["Payout"];
 type Endpoint = S["WebhookEndpoint"];
 type Delivery = S["WebhookDelivery"];
+type Rule = S["Rule"];
+type AlertGroup = S["AlertGroup"];
+type Event = S["Event"];
+type Case = S["Case"];
 
 export type DemoResponse = { status: number; body: unknown; headers?: Record<string, string> };
 
@@ -155,7 +160,14 @@ function buildPayments(accounts: MerchantAccount[]) {
       settlement: captured
         ? { rail: method === "ach_debit" ? "ach_standard" : "card", expectedSettlementAt: iso(created + 2 * 86_400_000), settledAt: created + 2 * 86_400_000 < BASE ? iso(created + 2 * 86_400_000 + 3_600_000) : undefined, status: created + 2 * 86_400_000 < BASE ? "settled" : "pending" }
         : undefined,
-      risk: { decision: score > 0.85 ? "decline" : score > 0.55 ? "step_up" : score > 0.35 ? "review" : "approve", score, modelVersion: "risk-2026.11.1" },
+      risk: {
+        decision: score > 0.85 ? "decline" : score > 0.55 ? "step_up" : score > 0.35 ? "review" : "approve", score, modelVersion: "risk-2026.12.1",
+        contributions: [
+          { feature: "log_amount_usd", weight: +(score * 1.4 - 0.3).toFixed(3) },
+          { feature: "velocity_card_1h", weight: +(score * 0.9 - 0.2).toFixed(3) },
+          { feature: "country_mismatch", weight: +(score * 0.6 - 0.15).toFixed(3) },
+        ],
+      },
       reference: `ord-${20000 + n}`,
       createdAt: iso(created),
       updatedAt: iso(created + hops * 1200),
@@ -225,6 +237,82 @@ function buildWebhooks(): { endpoints: Endpoint[]; deliveries: Delivery[] } {
   return { endpoints, deliveries };
 }
 
+function buildRules(): Rule[] {
+  const at = new Date(Date.now() - 20 * 86_400_000).toISOString();
+  const rule = (id: string, kind: Rule["kind"], name: string, when: Rule["when"], effect: string, lifecycle: Rule["lifecycle"], version: number, fired: number, disputed: number): Rule => ({
+    id, kind, name, when, effect, lifecycle, version, scope: { level: "tenant", id: "ten_demo" }, createdBy: "usr_risk", createdAt: at, etag: `"v${version}"`,
+    shadow: lifecycle === "shadow" ? { fired24h: fired, laterDisputed: disputed } : undefined,
+  });
+  return [
+    rule("rul_blocklist", "risk", "Blocklisted email", { op: "all", children: [{ field: "email_blocklisted", op: "is_true" }] }, "decline", "live", 1, 0, 0),
+    rule("rul_velocity", "risk", "Card velocity", { op: "all", children: [{ field: "velocity_card_1h", op: "is_over", value: 5 }] }, "decline", "live", 1, 0, 0),
+    rule("rul_crossborder", "risk", "Large cross-border first charge", { op: "all", children: [{ field: "attempt_kind", op: "is_any_of", values: ["initial", "trial"] }, { field: "amount_usd", op: "is_over", value: 500 }, { field: "country_mismatch", op: "is_true" }] }, "step_up", "live", 2, 0, 0),
+    rule("rul_cardtesting", "risk", "Card testing on a BIN", { op: "all", children: [{ field: "velocity_bin_1m", op: "is_over", value: 10 }, { field: "amount_usd", op: "is_under", value: 5 }] }, "step_up", "shadow", 1, 213, 9),
+    rule("rul_rebill", "routing", "Rebill continuity", { op: "all", children: [{ field: "attempt_kind", op: "equals", value: "rebill" }] }, "rebill-pool", "live", 1, 0, 0),
+    rule("rul_international", "routing", "Non-US customers", { op: "all", children: [{ field: "customer_country", op: "is_any_of", values: ["GB", "IE", "FR", "DE", "NL", "ES", "IT"] }] }, "international", "live", 1, 0, 0),
+    rule("rul_disputealert", "alert", "Dispute ratio early warning", { op: "all", children: [{ field: "dispute_ratio", op: "is_at_least", value: 0.0065 }] }, "alg_risk", "live", 1, 0, 0),
+  ];
+}
+
+function buildAlerts(): { groups: AlertGroup[]; events: Event[] } {
+  const at = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+  const groups: AlertGroup[] = [
+    { id: "alg_ops", name: "Payments operations", channels: [{ kind: "email", target: "payments-ops@example.com", severityMin: "warning" }, { kind: "pager", target: "pd:payments", severityMin: "critical" }], dependentRuleIds: [], createdAt: at(900), etag: '"v1"' },
+    { id: "alg_risk", name: "Risk team", channels: [{ kind: "chat_webhook", target: "secret://chat/risk", severityMin: "info" }], dependentRuleIds: ["rul_disputealert"], createdAt: at(900), etag: '"v1"' },
+  ];
+  const fired = (i: number, rule: string, version: number, mode: string, subjectType: string, subjectId: string, h: number): Event => ({
+    id: `evt_fire_${i}`, type: "rule.fired", schemaVersion: 1, aggregateType: "rule", aggregateId: rule, occurredAt: at(h),
+    data: { rule_id: rule, rule_version: version, mode, scope_type: "tenant", scope_id: "ten_demo", subject_type: subjectType, subject_id: subjectId, effects: mode === "live" ? ["alert"] : [] } as unknown as Event["data"],
+  });
+  const events = [
+    fired(1, "rul_disputealert", 1, "live", "merchant_account", "ma_atlas_1", 2),
+    fired(2, "rul_cardtesting", 1, "shadow", "bin", "411111", 3),
+    fired(3, "rul_cardtesting", 1, "shadow", "bin", "520000", 7),
+    fired(4, "rul_velocity", 1, "live", "card", "fp_7d1c", 11),
+  ];
+  return { groups, events };
+}
+
+/** Two payments held for review and two live alerts, each an open case. */
+function buildCases(payments: Payment[]): Case[] {
+  const at = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+  const held = payments.filter((p) => p.state === "authorized").slice(0, 2);
+  const reviews: Case[] = held.map((p, i) => {
+    p.state = "risk_review" as Payment["state"];
+    p.risk = { ...p.risk, decision: "review" } as Payment["risk"];
+    return {
+      id: `case_rev${i + 1}`, etag: '"v1"', kind: "review", status: "open", subjectType: "payment", subjectId: p.id!,
+      reasons: [i === 0 ? "Prepaid card on a trial signup" : "First charge over $500 with card country different from billing country"],
+      risk: p.risk, openedAt: at(i + 1),
+    };
+  });
+  const alerts: Case[] = [
+    { id: "case_alr1", etag: '"v1"', kind: "alert", status: "open", subjectType: "merchant_account", subjectId: "ma_atlas_1", ruleId: "rul_disputealert", reasons: [], openedAt: at(2) },
+    { id: "case_alr2", etag: '"v1"', kind: "alert", status: "open", subjectType: "card", subjectId: "fp_7d1c", ruleId: "rul_velocity", reasons: [], openedAt: at(11) },
+  ];
+  return [...reviews, ...alerts];
+}
+
+const CASE_DECISIONS: Record<string, string[]> = { review: ["approve", "decline"], alert: ["confirm_fraud", "dismiss"] };
+
+function decideCase(s: Store, c: Case, body: Record<string, unknown>, principal: string): DemoResponse {
+  if (c.status !== "open") return problem(409, "case-closed", "The case is already closed");
+  const decision = String(body.decision ?? "");
+  if (!CASE_DECISIONS[c.kind]!.includes(decision)) {
+    return problem(400, "invalid-argument", `A ${c.kind} case takes ${CASE_DECISIONS[c.kind]!.join(" or ")}`, { errors: [{ field: "decision", code: "invalid", message: "not allowed for this case" }] });
+  }
+  const note = typeof body.note === "string" ? body.note : undefined;
+  if ((note?.length ?? 0) > 2000) return problem(400, "invalid-argument", "note is at most 2000 characters");
+  const label = c.subjectType === "payment" ? (decision === "approve" || decision === "dismiss" ? "good" : "fraud") : undefined;
+  const now = new Date().toISOString();
+  Object.assign(c, { status: "closed", decision, label, labelReportedAt: label ? now : undefined, note, decidedBy: principal, decidedAt: now, etag: '"v2"' });
+  if (c.kind === "review") {
+    const p = s.payments.find((x) => x.id === c.subjectId);
+    if (p && (p.state as string) === "risk_review") p.state = decision === "approve" ? "captured" : "declined";
+  }
+  return { status: 200, body: c, headers: { etag: c.etag! } };
+}
+
 // store
 
 class Store {
@@ -236,6 +324,9 @@ class Store {
   payouts = buildPayouts();
   endpoints: Endpoint[];
   deliveries: Delivery[];
+  rules = buildRules();
+  alerts = buildAlerts();
+  cases: Case[];
   receipts = new Map<string, { fingerprint: string; status: number; resource: () => unknown }>();
   version = new Map<string, number>();
 
@@ -245,6 +336,7 @@ class Store {
     this.attempts = p.attempts;
     this.decisions = p.decisions;
     this.refunds = p.refunds;
+    this.cases = buildCases(this.payments);
     const w = buildWebhooks();
     this.endpoints = w.endpoints;
     this.deliveries = w.deliveries;
@@ -373,6 +465,26 @@ export function handle(method: string, path: string, q: URLSearchParams, body: R
         return list("webhookDeliveries", s.deliveries, q);
       case "bankingCalendar":
         if (colVerb === "next") return { status: 200, body: { days: calendar() } };
+        break;
+      case "rules":
+        if (!rawId) return { status: 200, body: { rules: s.rules, totalSize: s.rules.length } };
+        return s.rules.find((r) => r.id === itemId) ? { status: 200, body: s.rules.find((r) => r.id === itemId) } : problem(404, "not-found", "Not found");
+      case "alertGroups":
+        return { status: 200, body: { alertGroups: s.alerts.groups, totalSize: s.alerts.groups.length } };
+      case "cases": {
+        if (rawId) {
+          const c = s.cases.find((x) => x.id === itemId);
+          return c ? { status: 200, body: c, headers: { etag: c.etag ?? '"v1"' } } : problem(404, "not-found", "Not found");
+        }
+        const status = /status eq "(open|closed)"/.exec(q.get("filter") ?? "")?.[1];
+        const rows = status ? s.cases.filter((c) => c.status === status) : s.cases;
+        return { status: 200, body: { cases: rows, totalSize: rows.length } };
+      }
+      case "events": {
+        const type = /^type eq "([a-z_.]+)"$/.exec(q.get("filter") ?? "")?.[1];
+        const rows = type ? s.alerts.events.filter((e) => e.type === type) : s.alerts.events;
+        return { status: 200, body: { events: rows, totalSize: rows.length } };
+      }
     }
     return problem(404, "not-found", "Not found");
   }
@@ -400,7 +512,90 @@ export function handle(method: string, path: string, q: URLSearchParams, body: R
     return res;
   }
 
+  if (method === "POST" && colName === "cases" && itemId && verb === "decide") {
+    const requestId = q.get("requestId");
+    if (!requestId) return problem(400, "request-id-required", "Request id required");
+    const c = s.cases.find((x) => x.id === itemId);
+    if (!c) return problem(404, "not-found", "Not found");
+    const key = `${principal}|POST|${path}|${requestId}`;
+    const fingerprint = JSON.stringify(body ?? {});
+    const prior = s.receipts.get(key);
+    if (prior) {
+      if (prior.fingerprint !== fingerprint) return problem(422, "request-id-reused", "Request id reused with a different request");
+      return { status: prior.status, body: prior.resource(), headers: { "idempotency-replayed": "true" } };
+    }
+    const ifMatch = headers.get("if-match");
+    if (ifMatch && ifMatch !== (c.etag ?? '"v1"')) return problem(412, "precondition-failed", "The case changed since it was read");
+    const res = decideCase(s, c, body ?? {}, principal);
+    // Like the core, a definite answer (success or 4xx) is kept under the requestId.
+    if (res.status < 500) {
+      const answer = res.status < 300 ? null : res.body;
+      s.receipts.set(key, { fingerprint, status: res.status, resource: () => answer ?? c });
+    }
+    return res;
+  }
+
+  if (method === "POST" && (colName === "rules" || colName === "merchantAccounts")) {
+    const requestId = q.get("requestId");
+    if (!requestId) return problem(400, "request-id-required", "Request id required");
+    const key = `${principal}|POST|${path}|${requestId}`;
+    const fingerprint = JSON.stringify(body ?? {});
+    const prior = s.receipts.get(key);
+    if (prior) {
+      if (prior.fingerprint !== fingerprint) return problem(422, "request-id-reused", "Request id reused with a different request");
+      return { status: prior.status, body: prior.resource(), headers: { "idempotency-replayed": "true" } };
+    }
+    const res = colName === "rules" ? mutateRule(s, itemId ?? "", verb, body ?? {}, principal) : rotateCredential(s, itemId ?? "", verb, body ?? {}, principal);
+    if (res.status < 300) {
+      const out = res.body;
+      s.receipts.set(key, { fingerprint, status: res.status, resource: () => out });
+    }
+    return res;
+  }
+
   return problem(405, "invalid-request", "Not supported by the demo backend");
+}
+
+function mutateRule(s: Store, id: string, verb: string | undefined, body: Record<string, unknown>, principal: string): DemoResponse {
+  if (!id) {
+    const input = body as Partial<Rule>;
+    try {
+      validate(input.when);
+    } catch (e) {
+      return problem(422, "invalid-request", "The condition tree is not valid", { errors: [{ field: "when", code: "invalid", message: (e as Error).message }] });
+    }
+    if (!input.name || !input.effect || !["routing", "risk", "alert"].includes(String(input.kind))) return problem(422, "invalid-request", "kind, name and effect are required");
+    const rule: Rule = { id: `rul_${Date.now().toString(36)}`, kind: input.kind!, name: input.name, when: input.when!, effect: input.effect, scope: { level: "tenant", id: "ten_demo" }, lifecycle: "draft", version: 1, createdBy: principal, createdAt: new Date().toISOString(), etag: '"v1"' };
+    s.rules.unshift(rule);
+    return { status: 201, body: rule };
+  }
+  const r = s.rules.find((x) => x.id === id);
+  if (!r) return problem(404, "not-found", "Not found");
+  const next = r.lifecycle === "draft" ? "shadow" : r.lifecycle === "shadow" ? "live" : undefined;
+  if (verb === "requestPromotion") {
+    if (!next) return problem(409, "invalid-state-transition", "The rule cannot move further", { state: { current: r.lifecycle, allowed: ["draft", "shadow"] } });
+    if (r.promotion?.requestedBy && !r.promotion.approvedBy) return problem(409, "promotion-pending", "A promotion is already waiting for approval");
+    r.promotion = { to: next, requestedBy: principal, requestedAt: new Date().toISOString() };
+    return { status: 200, body: r };
+  }
+  if (verb === "approvePromotion") {
+    if (!r.promotion || r.promotion.approvedBy) return problem(409, "no-pending-promotion", "No promotion is waiting for approval");
+    if (r.promotion.requestedBy === principal) return problem(403, "two-person-rule", "The person who requested a promotion cannot approve it");
+    r.lifecycle = r.promotion.to!;
+    r.promotion = { ...r.promotion, approvedBy: principal, approvedAt: new Date().toISOString() };
+    r.version += 1;
+    r.etag = `"v${r.version}"`;
+    return { status: 200, body: r };
+  }
+  return problem(404, "not-found", "Not found");
+}
+
+function rotateCredential(s: Store, id: string, verb: string | undefined, body: Record<string, unknown>, principal: string): DemoResponse {
+  const a = s.accounts.find((x) => x.id === id);
+  if (!a || verb !== "rotateCredential") return problem(404, "not-found", "Not found");
+  if (typeof body.credentialRef !== "string" || !body.credentialRef.trim()) return problem(422, "invalid-request", "credentialRef is required", { errors: [{ field: "credentialRef", code: "required", message: "a secrets reference" }] });
+  a.credential = { rotatedAt: new Date().toISOString(), rotatedBy: principal };
+  return { status: 200, body: a };
 }
 
 function calendar(): S["BankingDay"][] {

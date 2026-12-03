@@ -17,24 +17,38 @@ processes:
       exec: { command: redis-cli -p 6379 ping }
       period_seconds: 2
 
+  postgres:
+    # A throwaway cluster under deploy/local/.pg, trusted on localhost only.
+    command: sh -c 'test -d "$PGDATA" || initdb -q -A trust -U payorch "$PGDATA"; exec postgres -k /tmp -p 5432 -c listen_addresses=127.0.0.1'
+    environment: ["PGDATA=${ROOT}/deploy/local/.pg"]
+    readiness_probe:
+      exec: { command: "pg_isready -h 127.0.0.1 -p 5432" }
+      period_seconds: 2
+
   token-vault:
     working_dir: ${ROOT}/services/token-vault/rust
     command: cargo run --release --quiet
     env_file: ${ROOT}/deploy/local/.env.vault
-    environment: ["VAULT_ADDR=127.0.0.1:50061"]
+    environment: ["VAULT_ADDR=127.0.0.1:50061", "VAULT_CALLER_SOURCE=header"]
     availability: { restart: on_failure }
 
   risk-scoring:
     working_dir: ${ROOT}/services/risk-scoring/python
-    command: sh -c 'test -d .venv || (python -m venv .venv && .venv/bin/pip install -q -e ".[dev]" && .venv/bin/python scripts/gen_proto.py); exec .venv/bin/python -m risk_scoring.server'
-    environment: ["RISK_ADDR=127.0.0.1:50071", "PYTHONPATH=src"]
+    command: sh -c 'test -d .venv || python -m venv .venv; .venv/bin/pip install -q -e ".[dev]" && .venv/bin/python scripts/gen_proto.py && exec .venv/bin/python -m risk_scoring.server'
+    environment: ["RISK_ADDR=127.0.0.1:50071", "PYTHONPATH=src", "REDIS_URL=redis://127.0.0.1:6379/2"]
+    depends_on:
+      redis: { condition: process_healthy }
+    readiness_probe:
+      exec: { command: "python3 -c \"import socket; socket.create_connection(('127.0.0.1', 50071), 1)\"" }
+      initial_delay_seconds: 3
+      period_seconds: 2
     availability: { restart: on_failure }
 
   connector-gateway:
     working_dir: ${ROOT}/services/connector-gateway/go
     command: go run ./cmd/connector-gateway
     env_file: ${ROOT}/deploy/local/.env
-    environment: ["PORT=50063", "SIM_LATENCY_SCALE=1"]
+    environment: ["PORT=50063", "SIM_LATENCY_SCALE=1", "VAULT_URL=http://127.0.0.1:50061"]
     readiness_probe:
       exec: { command: "curl -sf -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:50063/grpc.health.v1.Health/Check" }
       initial_delay_seconds: 3
@@ -52,6 +66,50 @@ processes:
       period_seconds: 2
     availability: { restart: on_failure }
 
+  payments-core:
+    working_dir: ${ROOT}/services/payments-core/kotlin
+    command: sh -c 'createdb -h 127.0.0.1 -U payorch payorch 2>/dev/null; exec ./gradlew -q --no-daemon bootRun'
+    env_file: ${ROOT}/deploy/local/.env
+    environment:
+      - DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/payorch
+      - DATABASE_USER=payorch
+      - DATABASE_PASSWORD=
+      - ROUTER_TARGET=127.0.0.1:50062
+      - CONNECTOR_TARGET=127.0.0.1:50063
+      - RISK_TARGET=127.0.0.1:50071
+      - PAYOUT_TARGET=127.0.0.1:50064
+      - EVENTS_FILE=${ROOT}/deploy/local/.logs/core-events.jsonl
+    depends_on:
+      postgres: { condition: process_healthy }
+      payout-gateway: { condition: process_healthy }
+      router: { condition: process_healthy }
+      connector-gateway: { condition: process_healthy }
+      risk-scoring: { condition: process_healthy }
+    readiness_probe:
+      http_get: { host: 127.0.0.1, port: 8080, path: /actuator/health/readiness }
+      initial_delay_seconds: 10
+      period_seconds: 3
+    availability: { restart: on_failure }
+
+  payout-gateway:
+    working_dir: ${ROOT}/services/payout-gateway/kotlin
+    command: sh -c 'createdb -h 127.0.0.1 -U payorch payouts 2>/dev/null; exec ./gradlew -q --no-daemon bootRun'
+    environment:
+      - DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/payouts
+      - DATABASE_USER=payorch
+      - DATABASE_PASSWORD=
+      - PORT=50064
+      - PAYOUT_PROVIDER_TARGET=127.0.0.1:50063
+      - EVENTS_FILE=${ROOT}/deploy/local/.logs/payout-events.jsonl
+    depends_on:
+      postgres: { condition: process_healthy }
+      connector-gateway: { condition: process_healthy }
+    readiness_probe:
+      exec: { command: "python3 -c \"import socket; socket.create_connection(('127.0.0.1', 50064), 1)\"" }
+      initial_delay_seconds: 10
+      period_seconds: 3
+    availability: { restart: on_failure }
+
   webhook-ingester:
     working_dir: ${ROOT}/services/webhook-ingester/go
     command: go run ./cmd/webhook-ingester
@@ -66,5 +124,6 @@ processes:
     working_dir: ${ROOT}/apps/admin-dashboard
     command: sh -c 'test -d node_modules || npm ci; exec npm run dev'
     env_file: ${ROOT}/deploy/local/.env
-    # Demo data until the payments core is running; then set CORE_BASE_URL=http://127.0.0.1:8080/v1.
+    # Demo data by default. For live data: CORE_BASE_URL=http://127.0.0.1:8080/v1; the console then
+    # signs operator tokens with CONSOLE_TOKEN_KEY from .env and the core verifies them.
     availability: { restart: on_failure }

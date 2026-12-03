@@ -80,6 +80,74 @@ func (RiskDecision) EnumDescriptor() ([]byte, []int) {
 	return file_payorch_risk_v1_risk_proto_rawDescGZIP(), []int{0}
 }
 
+// ThreeDsOutcome is the 3DS transaction status.
+type ThreeDsOutcome int32
+
+const (
+	ThreeDsOutcome_THREE_DS_OUTCOME_UNSPECIFIED ThreeDsOutcome = 0
+	// 3DS did not run.
+	ThreeDsOutcome_THREE_DS_OUTCOME_NOT_ATTEMPTED ThreeDsOutcome = 1
+	// Authenticated (status Y).
+	ThreeDsOutcome_THREE_DS_OUTCOME_AUTHENTICATED ThreeDsOutcome = 2
+	// Attempted; the issuer did not take part (status A).
+	ThreeDsOutcome_THREE_DS_OUTCOME_ATTEMPTED ThreeDsOutcome = 3
+	// Not authenticated (status N).
+	ThreeDsOutcome_THREE_DS_OUTCOME_FAILED ThreeDsOutcome = 4
+	// Authentication could not run (status U).
+	ThreeDsOutcome_THREE_DS_OUTCOME_UNAVAILABLE ThreeDsOutcome = 5
+	// The issuer rejected the transaction (status R).
+	ThreeDsOutcome_THREE_DS_OUTCOME_REJECTED ThreeDsOutcome = 6
+)
+
+// Enum value maps for ThreeDsOutcome.
+var (
+	ThreeDsOutcome_name = map[int32]string{
+		0: "THREE_DS_OUTCOME_UNSPECIFIED",
+		1: "THREE_DS_OUTCOME_NOT_ATTEMPTED",
+		2: "THREE_DS_OUTCOME_AUTHENTICATED",
+		3: "THREE_DS_OUTCOME_ATTEMPTED",
+		4: "THREE_DS_OUTCOME_FAILED",
+		5: "THREE_DS_OUTCOME_UNAVAILABLE",
+		6: "THREE_DS_OUTCOME_REJECTED",
+	}
+	ThreeDsOutcome_value = map[string]int32{
+		"THREE_DS_OUTCOME_UNSPECIFIED":   0,
+		"THREE_DS_OUTCOME_NOT_ATTEMPTED": 1,
+		"THREE_DS_OUTCOME_AUTHENTICATED": 2,
+		"THREE_DS_OUTCOME_ATTEMPTED":     3,
+		"THREE_DS_OUTCOME_FAILED":        4,
+		"THREE_DS_OUTCOME_UNAVAILABLE":   5,
+		"THREE_DS_OUTCOME_REJECTED":      6,
+	}
+)
+
+func (x ThreeDsOutcome) Enum() *ThreeDsOutcome {
+	p := new(ThreeDsOutcome)
+	*p = x
+	return p
+}
+
+func (x ThreeDsOutcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ThreeDsOutcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_payorch_risk_v1_risk_proto_enumTypes[1].Descriptor()
+}
+
+func (ThreeDsOutcome) Type() protoreflect.EnumType {
+	return &file_payorch_risk_v1_risk_proto_enumTypes[1]
+}
+
+func (x ThreeDsOutcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ThreeDsOutcome.Descriptor instead.
+func (ThreeDsOutcome) EnumDescriptor() ([]byte, []int) {
+	return file_payorch_risk_v1_risk_proto_rawDescGZIP(), []int{1}
+}
+
 // Label is the confirmed outcome.
 type ReportLabelRequest_Label int32
 
@@ -123,11 +191,11 @@ func (x ReportLabelRequest_Label) String() string {
 }
 
 func (ReportLabelRequest_Label) Descriptor() protoreflect.EnumDescriptor {
-	return file_payorch_risk_v1_risk_proto_enumTypes[1].Descriptor()
+	return file_payorch_risk_v1_risk_proto_enumTypes[2].Descriptor()
 }
 
 func (ReportLabelRequest_Label) Type() protoreflect.EnumType {
-	return &file_payorch_risk_v1_risk_proto_enumTypes[1]
+	return &file_payorch_risk_v1_risk_proto_enumTypes[2]
 }
 
 func (x ReportLabelRequest_Label) Number() protoreflect.EnumNumber {
@@ -136,7 +204,7 @@ func (x ReportLabelRequest_Label) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReportLabelRequest_Label.Descriptor instead.
 func (ReportLabelRequest_Label) EnumDescriptor() ([]byte, []int) {
-	return file_payorch_risk_v1_risk_proto_rawDescGZIP(), []int{4, 0}
+	return file_payorch_risk_v1_risk_proto_rawDescGZIP(), []int{5, 0}
 }
 
 // ScoreRequest describes the attempt.
@@ -165,7 +233,9 @@ type ScoreRequest struct {
 	// Attempt kind, shared with the router.
 	AttemptKind v1.AttemptKind `protobuf:"varint,11,opt,name=attempt_kind,json=attemptKind,proto3,enum=payorch.common.v1.AttemptKind" json:"attempt_kind,omitempty"`
 	// Tenant-defined signals passed through to rules.
-	Signals       map[string]string `protobuf:"bytes,12,rep,name=signals,proto3" json:"signals,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Signals map[string]string `protobuf:"bytes,12,rep,name=signals,proto3" json:"signals,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Card network and wallet signals known before authorization.
+	Network       *NetworkSignals `protobuf:"bytes,13,opt,name=network,proto3" json:"network,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -284,6 +354,105 @@ func (x *ScoreRequest) GetSignals() map[string]string {
 	return nil
 }
 
+func (x *ScoreRequest) GetNetwork() *NetworkSignals {
+	if x != nil {
+		return x.Network
+	}
+	return nil
+}
+
+// NetworkSignals are results from the card networks and wallets: 3DS authentication, and the AVS and
+// CVV checks from the payment method's most recent authorization or verification.
+type NetworkSignals struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 3DS outcome for this payment; unspecified when the caller has no 3DS result.
+	ThreeDs ThreeDsOutcome `protobuf:"varint,1,opt,name=three_ds,json=threeDs,proto3,enum=payorch.risk.v1.ThreeDsOutcome" json:"three_ds,omitempty"`
+	// Electronic commerce indicator from 3DS, such as "05" or "02".
+	Eci string `protobuf:"bytes,2,opt,name=eci,proto3" json:"eci,omitempty"`
+	// Card network AVS letter from the method's last authorization; empty when none or too old.
+	AvsResult string `protobuf:"bytes,3,opt,name=avs_result,json=avsResult,proto3" json:"avs_result,omitempty"`
+	// CVV result letter (M, N, P, S, U) from the method's last authorization; empty when none or too old.
+	CvvResult string `protobuf:"bytes,4,opt,name=cvv_result,json=cvvResult,proto3" json:"cvv_result,omitempty"`
+	// The credential is a network token.
+	NetworkToken bool `protobuf:"varint,5,opt,name=network_token,json=networkToken,proto3" json:"network_token,omitempty"`
+	// Wallet the credential came from (apple_pay, google_pay, amazon_pay, paypal); empty when none.
+	Wallet        string `protobuf:"bytes,6,opt,name=wallet,proto3" json:"wallet,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NetworkSignals) Reset() {
+	*x = NetworkSignals{}
+	mi := &file_payorch_risk_v1_risk_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NetworkSignals) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NetworkSignals) ProtoMessage() {}
+
+func (x *NetworkSignals) ProtoReflect() protoreflect.Message {
+	mi := &file_payorch_risk_v1_risk_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NetworkSignals.ProtoReflect.Descriptor instead.
+func (*NetworkSignals) Descriptor() ([]byte, []int) {
+	return file_payorch_risk_v1_risk_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *NetworkSignals) GetThreeDs() ThreeDsOutcome {
+	if x != nil {
+		return x.ThreeDs
+	}
+	return ThreeDsOutcome_THREE_DS_OUTCOME_UNSPECIFIED
+}
+
+func (x *NetworkSignals) GetEci() string {
+	if x != nil {
+		return x.Eci
+	}
+	return ""
+}
+
+func (x *NetworkSignals) GetAvsResult() string {
+	if x != nil {
+		return x.AvsResult
+	}
+	return ""
+}
+
+func (x *NetworkSignals) GetCvvResult() string {
+	if x != nil {
+		return x.CvvResult
+	}
+	return ""
+}
+
+func (x *NetworkSignals) GetNetworkToken() bool {
+	if x != nil {
+		return x.NetworkToken
+	}
+	return false
+}
+
+func (x *NetworkSignals) GetWallet() string {
+	if x != nil {
+		return x.Wallet
+	}
+	return ""
+}
+
 // ScoreResponse is the advice plus the audit trail.
 type ScoreResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -309,7 +478,7 @@ type ScoreResponse struct {
 
 func (x *ScoreResponse) Reset() {
 	*x = ScoreResponse{}
-	mi := &file_payorch_risk_v1_risk_proto_msgTypes[1]
+	mi := &file_payorch_risk_v1_risk_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -321,7 +490,7 @@ func (x *ScoreResponse) String() string {
 func (*ScoreResponse) ProtoMessage() {}
 
 func (x *ScoreResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_payorch_risk_v1_risk_proto_msgTypes[1]
+	mi := &file_payorch_risk_v1_risk_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -334,7 +503,7 @@ func (x *ScoreResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScoreResponse.ProtoReflect.Descriptor instead.
 func (*ScoreResponse) Descriptor() ([]byte, []int) {
-	return file_payorch_risk_v1_risk_proto_rawDescGZIP(), []int{1}
+	return file_payorch_risk_v1_risk_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ScoreResponse) GetDecision() RiskDecision {
@@ -410,7 +579,7 @@ type RuleHit struct {
 
 func (x *RuleHit) Reset() {
 	*x = RuleHit{}
-	mi := &file_payorch_risk_v1_risk_proto_msgTypes[2]
+	mi := &file_payorch_risk_v1_risk_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -422,7 +591,7 @@ func (x *RuleHit) String() string {
 func (*RuleHit) ProtoMessage() {}
 
 func (x *RuleHit) ProtoReflect() protoreflect.Message {
-	mi := &file_payorch_risk_v1_risk_proto_msgTypes[2]
+	mi := &file_payorch_risk_v1_risk_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -435,7 +604,7 @@ func (x *RuleHit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuleHit.ProtoReflect.Descriptor instead.
 func (*RuleHit) Descriptor() ([]byte, []int) {
-	return file_payorch_risk_v1_risk_proto_rawDescGZIP(), []int{2}
+	return file_payorch_risk_v1_risk_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *RuleHit) GetRuleId() string {
@@ -479,7 +648,7 @@ type Contribution struct {
 
 func (x *Contribution) Reset() {
 	*x = Contribution{}
-	mi := &file_payorch_risk_v1_risk_proto_msgTypes[3]
+	mi := &file_payorch_risk_v1_risk_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -491,7 +660,7 @@ func (x *Contribution) String() string {
 func (*Contribution) ProtoMessage() {}
 
 func (x *Contribution) ProtoReflect() protoreflect.Message {
-	mi := &file_payorch_risk_v1_risk_proto_msgTypes[3]
+	mi := &file_payorch_risk_v1_risk_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -504,7 +673,7 @@ func (x *Contribution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Contribution.ProtoReflect.Descriptor instead.
 func (*Contribution) Descriptor() ([]byte, []int) {
-	return file_payorch_risk_v1_risk_proto_rawDescGZIP(), []int{3}
+	return file_payorch_risk_v1_risk_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Contribution) GetFeature() string {
@@ -540,7 +709,7 @@ type ReportLabelRequest struct {
 
 func (x *ReportLabelRequest) Reset() {
 	*x = ReportLabelRequest{}
-	mi := &file_payorch_risk_v1_risk_proto_msgTypes[4]
+	mi := &file_payorch_risk_v1_risk_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -552,7 +721,7 @@ func (x *ReportLabelRequest) String() string {
 func (*ReportLabelRequest) ProtoMessage() {}
 
 func (x *ReportLabelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_payorch_risk_v1_risk_proto_msgTypes[4]
+	mi := &file_payorch_risk_v1_risk_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -565,7 +734,7 @@ func (x *ReportLabelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportLabelRequest.ProtoReflect.Descriptor instead.
 func (*ReportLabelRequest) Descriptor() ([]byte, []int) {
-	return file_payorch_risk_v1_risk_proto_rawDescGZIP(), []int{4}
+	return file_payorch_risk_v1_risk_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ReportLabelRequest) GetContext() *v1.RequestContext {
@@ -612,7 +781,7 @@ type ReportLabelResponse struct {
 
 func (x *ReportLabelResponse) Reset() {
 	*x = ReportLabelResponse{}
-	mi := &file_payorch_risk_v1_risk_proto_msgTypes[5]
+	mi := &file_payorch_risk_v1_risk_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -624,7 +793,7 @@ func (x *ReportLabelResponse) String() string {
 func (*ReportLabelResponse) ProtoMessage() {}
 
 func (x *ReportLabelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_payorch_risk_v1_risk_proto_msgTypes[5]
+	mi := &file_payorch_risk_v1_risk_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -637,14 +806,14 @@ func (x *ReportLabelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportLabelResponse.ProtoReflect.Descriptor instead.
 func (*ReportLabelResponse) Descriptor() ([]byte, []int) {
-	return file_payorch_risk_v1_risk_proto_rawDescGZIP(), []int{5}
+	return file_payorch_risk_v1_risk_proto_rawDescGZIP(), []int{6}
 }
 
 var File_payorch_risk_v1_risk_proto protoreflect.FileDescriptor
 
 const file_payorch_risk_v1_risk_proto_rawDesc = "" +
 	"\n" +
-	"\x1apayorch/risk/v1/risk.proto\x12\x0fpayorch.risk.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1epayorch/common/v1/common.proto\"\x96\x05\n" +
+	"\x1apayorch/risk/v1/risk.proto\x12\x0fpayorch.risk.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1epayorch/common/v1/common.proto\"\xd1\x05\n" +
 	"\fScoreRequest\x12;\n" +
 	"\acontext\x18\x01 \x01(\v2!.payorch.common.v1.RequestContextR\acontext\x12\x1d\n" +
 	"\n" +
@@ -662,10 +831,20 @@ const file_payorch_risk_v1_risk_proto_rawDesc = "" +
 	"\x12device_fingerprint\x18\n" +
 	" \x01(\tR\x11deviceFingerprint\x12A\n" +
 	"\fattempt_kind\x18\v \x01(\x0e2\x1e.payorch.common.v1.AttemptKindR\vattemptKind\x12D\n" +
-	"\asignals\x18\f \x03(\v2*.payorch.risk.v1.ScoreRequest.SignalsEntryR\asignals\x1a:\n" +
+	"\asignals\x18\f \x03(\v2*.payorch.risk.v1.ScoreRequest.SignalsEntryR\asignals\x129\n" +
+	"\anetwork\x18\r \x01(\v2\x1f.payorch.risk.v1.NetworkSignalsR\anetwork\x1a:\n" +
 	"\fSignalsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xfe\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd9\x01\n" +
+	"\x0eNetworkSignals\x12:\n" +
+	"\bthree_ds\x18\x01 \x01(\x0e2\x1f.payorch.risk.v1.ThreeDsOutcomeR\athreeDs\x12\x10\n" +
+	"\x03eci\x18\x02 \x01(\tR\x03eci\x12\x1d\n" +
+	"\n" +
+	"avs_result\x18\x03 \x01(\tR\tavsResult\x12\x1d\n" +
+	"\n" +
+	"cvv_result\x18\x04 \x01(\tR\tcvvResult\x12#\n" +
+	"\rnetwork_token\x18\x05 \x01(\bR\fnetworkToken\x12\x16\n" +
+	"\x06wallet\x18\x06 \x01(\tR\x06wallet\"\xfe\x02\n" +
 	"\rScoreResponse\x129\n" +
 	"\bdecision\x18\x01 \x01(\x0e2\x1d.payorch.risk.v1.RiskDecisionR\bdecision\x12\x14\n" +
 	"\x05score\x18\x02 \x01(\x01R\x05score\x12#\n" +
@@ -707,7 +886,15 @@ const file_payorch_risk_v1_risk_proto_rawDesc = "" +
 	"\x15RISK_DECISION_APPROVE\x10\x01\x12\x18\n" +
 	"\x14RISK_DECISION_REVIEW\x10\x02\x12\x19\n" +
 	"\x15RISK_DECISION_STEP_UP\x10\x03\x12\x19\n" +
-	"\x15RISK_DECISION_DECLINE\x10\x042\xb6\x01\n" +
+	"\x15RISK_DECISION_DECLINE\x10\x04*\xf8\x01\n" +
+	"\x0eThreeDsOutcome\x12 \n" +
+	"\x1cTHREE_DS_OUTCOME_UNSPECIFIED\x10\x00\x12\"\n" +
+	"\x1eTHREE_DS_OUTCOME_NOT_ATTEMPTED\x10\x01\x12\"\n" +
+	"\x1eTHREE_DS_OUTCOME_AUTHENTICATED\x10\x02\x12\x1e\n" +
+	"\x1aTHREE_DS_OUTCOME_ATTEMPTED\x10\x03\x12\x1b\n" +
+	"\x17THREE_DS_OUTCOME_FAILED\x10\x04\x12 \n" +
+	"\x1cTHREE_DS_OUTCOME_UNAVAILABLE\x10\x05\x12\x1d\n" +
+	"\x19THREE_DS_OUTCOME_REJECTED\x10\x062\xb6\x01\n" +
 	"\x12RiskScoringService\x12F\n" +
 	"\x05Score\x12\x1d.payorch.risk.v1.ScoreRequest\x1a\x1e.payorch.risk.v1.ScoreResponse\x12X\n" +
 	"\vReportLabel\x12#.payorch.risk.v1.ReportLabelRequest\x1a$.payorch.risk.v1.ReportLabelResponseb\x06proto3"
@@ -724,47 +911,51 @@ func file_payorch_risk_v1_risk_proto_rawDescGZIP() []byte {
 	return file_payorch_risk_v1_risk_proto_rawDescData
 }
 
-var file_payorch_risk_v1_risk_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_payorch_risk_v1_risk_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_payorch_risk_v1_risk_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_payorch_risk_v1_risk_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_payorch_risk_v1_risk_proto_goTypes = []any{
 	(RiskDecision)(0),             // 0: payorch.risk.v1.RiskDecision
-	(ReportLabelRequest_Label)(0), // 1: payorch.risk.v1.ReportLabelRequest.Label
-	(*ScoreRequest)(nil),          // 2: payorch.risk.v1.ScoreRequest
-	(*ScoreResponse)(nil),         // 3: payorch.risk.v1.ScoreResponse
-	(*RuleHit)(nil),               // 4: payorch.risk.v1.RuleHit
-	(*Contribution)(nil),          // 5: payorch.risk.v1.Contribution
-	(*ReportLabelRequest)(nil),    // 6: payorch.risk.v1.ReportLabelRequest
-	(*ReportLabelResponse)(nil),   // 7: payorch.risk.v1.ReportLabelResponse
-	nil,                           // 8: payorch.risk.v1.ScoreRequest.SignalsEntry
-	(*v1.RequestContext)(nil),     // 9: payorch.common.v1.RequestContext
-	(*v1.Money)(nil),              // 10: payorch.common.v1.Money
-	(*v1.PaymentMethodRef)(nil),   // 11: payorch.common.v1.PaymentMethodRef
-	(v1.AttemptKind)(0),           // 12: payorch.common.v1.AttemptKind
-	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
+	(ThreeDsOutcome)(0),           // 1: payorch.risk.v1.ThreeDsOutcome
+	(ReportLabelRequest_Label)(0), // 2: payorch.risk.v1.ReportLabelRequest.Label
+	(*ScoreRequest)(nil),          // 3: payorch.risk.v1.ScoreRequest
+	(*NetworkSignals)(nil),        // 4: payorch.risk.v1.NetworkSignals
+	(*ScoreResponse)(nil),         // 5: payorch.risk.v1.ScoreResponse
+	(*RuleHit)(nil),               // 6: payorch.risk.v1.RuleHit
+	(*Contribution)(nil),          // 7: payorch.risk.v1.Contribution
+	(*ReportLabelRequest)(nil),    // 8: payorch.risk.v1.ReportLabelRequest
+	(*ReportLabelResponse)(nil),   // 9: payorch.risk.v1.ReportLabelResponse
+	nil,                           // 10: payorch.risk.v1.ScoreRequest.SignalsEntry
+	(*v1.RequestContext)(nil),     // 11: payorch.common.v1.RequestContext
+	(*v1.Money)(nil),              // 12: payorch.common.v1.Money
+	(*v1.PaymentMethodRef)(nil),   // 13: payorch.common.v1.PaymentMethodRef
+	(v1.AttemptKind)(0),           // 14: payorch.common.v1.AttemptKind
+	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
 }
 var file_payorch_risk_v1_risk_proto_depIdxs = []int32{
-	9,  // 0: payorch.risk.v1.ScoreRequest.context:type_name -> payorch.common.v1.RequestContext
-	10, // 1: payorch.risk.v1.ScoreRequest.amount:type_name -> payorch.common.v1.Money
-	11, // 2: payorch.risk.v1.ScoreRequest.payment_method:type_name -> payorch.common.v1.PaymentMethodRef
-	12, // 3: payorch.risk.v1.ScoreRequest.attempt_kind:type_name -> payorch.common.v1.AttemptKind
-	8,  // 4: payorch.risk.v1.ScoreRequest.signals:type_name -> payorch.risk.v1.ScoreRequest.SignalsEntry
-	0,  // 5: payorch.risk.v1.ScoreResponse.decision:type_name -> payorch.risk.v1.RiskDecision
-	4,  // 6: payorch.risk.v1.ScoreResponse.rule_hits:type_name -> payorch.risk.v1.RuleHit
-	5,  // 7: payorch.risk.v1.ScoreResponse.contributions:type_name -> payorch.risk.v1.Contribution
-	13, // 8: payorch.risk.v1.ScoreResponse.evaluated_at:type_name -> google.protobuf.Timestamp
-	0,  // 9: payorch.risk.v1.RuleHit.action:type_name -> payorch.risk.v1.RiskDecision
-	9,  // 10: payorch.risk.v1.ReportLabelRequest.context:type_name -> payorch.common.v1.RequestContext
-	1,  // 11: payorch.risk.v1.ReportLabelRequest.label:type_name -> payorch.risk.v1.ReportLabelRequest.Label
-	13, // 12: payorch.risk.v1.ReportLabelRequest.occurred_at:type_name -> google.protobuf.Timestamp
-	2,  // 13: payorch.risk.v1.RiskScoringService.Score:input_type -> payorch.risk.v1.ScoreRequest
-	6,  // 14: payorch.risk.v1.RiskScoringService.ReportLabel:input_type -> payorch.risk.v1.ReportLabelRequest
-	3,  // 15: payorch.risk.v1.RiskScoringService.Score:output_type -> payorch.risk.v1.ScoreResponse
-	7,  // 16: payorch.risk.v1.RiskScoringService.ReportLabel:output_type -> payorch.risk.v1.ReportLabelResponse
-	15, // [15:17] is the sub-list for method output_type
-	13, // [13:15] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	11, // 0: payorch.risk.v1.ScoreRequest.context:type_name -> payorch.common.v1.RequestContext
+	12, // 1: payorch.risk.v1.ScoreRequest.amount:type_name -> payorch.common.v1.Money
+	13, // 2: payorch.risk.v1.ScoreRequest.payment_method:type_name -> payorch.common.v1.PaymentMethodRef
+	14, // 3: payorch.risk.v1.ScoreRequest.attempt_kind:type_name -> payorch.common.v1.AttemptKind
+	10, // 4: payorch.risk.v1.ScoreRequest.signals:type_name -> payorch.risk.v1.ScoreRequest.SignalsEntry
+	4,  // 5: payorch.risk.v1.ScoreRequest.network:type_name -> payorch.risk.v1.NetworkSignals
+	1,  // 6: payorch.risk.v1.NetworkSignals.three_ds:type_name -> payorch.risk.v1.ThreeDsOutcome
+	0,  // 7: payorch.risk.v1.ScoreResponse.decision:type_name -> payorch.risk.v1.RiskDecision
+	6,  // 8: payorch.risk.v1.ScoreResponse.rule_hits:type_name -> payorch.risk.v1.RuleHit
+	7,  // 9: payorch.risk.v1.ScoreResponse.contributions:type_name -> payorch.risk.v1.Contribution
+	15, // 10: payorch.risk.v1.ScoreResponse.evaluated_at:type_name -> google.protobuf.Timestamp
+	0,  // 11: payorch.risk.v1.RuleHit.action:type_name -> payorch.risk.v1.RiskDecision
+	11, // 12: payorch.risk.v1.ReportLabelRequest.context:type_name -> payorch.common.v1.RequestContext
+	2,  // 13: payorch.risk.v1.ReportLabelRequest.label:type_name -> payorch.risk.v1.ReportLabelRequest.Label
+	15, // 14: payorch.risk.v1.ReportLabelRequest.occurred_at:type_name -> google.protobuf.Timestamp
+	3,  // 15: payorch.risk.v1.RiskScoringService.Score:input_type -> payorch.risk.v1.ScoreRequest
+	8,  // 16: payorch.risk.v1.RiskScoringService.ReportLabel:input_type -> payorch.risk.v1.ReportLabelRequest
+	5,  // 17: payorch.risk.v1.RiskScoringService.Score:output_type -> payorch.risk.v1.ScoreResponse
+	9,  // 18: payorch.risk.v1.RiskScoringService.ReportLabel:output_type -> payorch.risk.v1.ReportLabelResponse
+	17, // [17:19] is the sub-list for method output_type
+	15, // [15:17] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_payorch_risk_v1_risk_proto_init() }
@@ -777,8 +968,8 @@ func file_payorch_risk_v1_risk_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_payorch_risk_v1_risk_proto_rawDesc), len(file_payorch_risk_v1_risk_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   7,
+			NumEnums:      3,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

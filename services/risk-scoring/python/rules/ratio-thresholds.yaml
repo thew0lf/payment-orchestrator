@@ -1,0 +1,15 @@
+# Thresholds for merchant account health, per calendar month. Set each account's values at or below
+# the card network monitoring program thresholds that apply to it; these are this platform's defaults.
+dispute:
+  early_warning: 0.0065
+  excessive: 0.009
+  min_count: 10        # fewer disputes than this never trigger, whatever the ratio
+fraud:
+  early_warning: 0.0050
+  excessive: 0.0075
+  min_amount_minor: 5000000
+# What a proposal does to a breaching account's routing weight.
+response:
+  early_warning: halve
+  excessive: remove
+approvals_required: 2

@@ -9,6 +9,8 @@
 
 **A polyglot payment orchestration platform: many processors, one contract, no double charges.**
 
+Designed and architected by Bill Cuevas
+
 Multi-merchant routing · soft-decline cascades · idempotency end to end · a Rust token vault · risk scoring · ACH and payouts · compliance as code
 
 [![contracts](https://github.com/thew0lf/payment-orchestrator/actions/workflows/contracts.yml/badge.svg)](https://github.com/thew0lf/payment-orchestrator/actions/workflows/contracts.yml)
@@ -132,17 +134,18 @@ covers the simulator's scenarios, calling services by hand, and every test suite
 | Part | Language | State |
 |---|---|---|
 | Contracts: OpenAPI, Protobuf, event schemas | YAML, Protobuf, JSON Schema | Built; linted and checked for breaking changes |
-| Connector gateway with processor simulator | Go | Built; three processors, three raw dialects, one decline taxonomy |
+| Connector gateway with processor and payout simulators | Go | Built; three processors, three raw dialects, one decline taxonomy; a `payout.v1` provider simulator |
 | Router | Go | Built; PP-01 Section 07 end to end on Redis |
 | Webhook ingester | Go | Built |
 | Token vault | Rust | Built; envelope encryption, Forward, caller allow lists |
-| Risk scoring | Python | Built; rules with shadow mode, LightGBM model, kill switch |
-| Operator console | TypeScript | Built; runs on a demo backend that honours the API profile |
+| Risk scoring | Python | Built; rules with shadow mode, LightGBM model with per-feature contributions, kill switch, velocity windows shared across replicas in Redis and fed by `payment.created` events through `risk_scoring.velocity_stream`, card-testing and BIN-enumeration rules, streaming detectors for card testing, enumeration, refund abuse, payouts to new destinations, account takeover and dispute ratios; merchant account ratio monitor with routing weight proposals |
+| Operator console | TypeScript | Built; runs live against the core with signed two-minute operator tokens, or on a demo backend that honours the API profile |
+| Assistant | Python, Amazon Bedrock | Built; fraud-case and operations modes, tool calls with the caller's permissions, proposals instead of actions, hybrid retrieval with citations, card data removed before the model, retrieval evals in CI; guardrail and logging in Terraform |
+| Payout gateway | Kotlin | Built: the banking calendar (`calendar.v1`), remittance checks with CCD+ and CTX addenda, payees and payouts on PostgreSQL behind the core's API, batches released at each cutoff to `payout.v1` providers, ACH returns and notifications of change |
+| Data jobs | PySpark | Built; point-in-time training sets, monthly dispute and fraud ratios, velocity feature backfills, settlement reconciliation; EMR Serverless in Terraform |
 | Terraform: AWS primary, GCP edge | HCL | Built; four frameworks encoded as control tags |
 | Helm chart and images | YAML, Dockerfile | Built; rendered and checked in CI |
-| Payments core and payout gateway | Kotlin | Next; contracts, ADRs and the smoke path it will drive are in place |
-| Fraud monitoring layers, Bedrock assistant, PySpark jobs | Python, PySpark | Designed ([fraud and AI](docs/design/fraud-and-ai.md), ADRs 13 and 14); backlog Epics J, K, L |
-| Go and TypeScript cores | Go, TypeScript | Planned (backlog Epic I) |
+| Payments core | Kotlin | Built; state machine, `requestId` receipts, double-entry ledger, outbox, cascade, a reconciler that also recovers charges a dead process left behind; drives `smoke.sh` through its public API |
 
 The [backlog](docs/planning/backlog.md) has every ticket with its acceptance criteria and status.
 
@@ -169,6 +172,7 @@ The [backlog](docs/planning/backlog.md) has every ticket with its acceptance cri
 | [PP-04 Enterprise Standard](docs/pdf/PP-04-Enterprise-Standard.pdf) | Conventions every language follows |
 | [PP-05 PCI and Vault Research](docs/pdf/PP-05-PCI-and-Vault-Research.pdf) | Scope, the vault, tenant scope options |
 | [PP-06 Compliance Controls Matrix](docs/pdf/PP-06-Compliance-Controls-Matrix.pdf) | Generated from `infra/terraform/controls/matrix.yaml` |
+| [Architecture decisions](docs/DECISIONS.md) | Every decision and the reason behind it |
 | [Architecture portfolio](docs/pdf/Payment-Orchestrator-Architecture-Portfolio.pdf) | PP-01 to PP-06 in one PDF |
 | [Getting started](docs/getting-started.md) · [Configuration and security](docs/configuration.md) | Running, testing, every setting |
 | [Fraud monitoring and AI](docs/design/fraud-and-ai.md) · [Logging and SIEM](docs/design/logging-and-siem.md) · [Process](docs/architecture/process.md) · [Wireframes](docs/design/wireframes.md) · [Backlog](docs/planning/backlog.md) | How the work is done and what is next |
@@ -178,13 +182,15 @@ The [backlog](docs/planning/backlog.md) has every ticket with its acceptance cri
 ```
 contracts/            OpenAPI (generated), Protobuf, event schemas, Go bindings
 services/
-  connector-gateway/go   processor connectors and the simulator
+  connector-gateway/go   processor and payout connectors and their simulators
   router/go              routing, caps, cascade
   webhook-ingester/go    inbound processor webhooks
   token-vault/rust       card data, envelope encryption, Forward
   risk-scoring/python    rules and model
-  payments-core/         Kotlin core (next)
-  payout-gateway/        Kotlin payouts (next)
+  payments-core/kotlin   payments core: state machine, ledger, outbox, reconciler
+  payout-gateway/kotlin  banking calendar and payouts
+  data-jobs/pyspark      training sets, ratios, velocity backfills, settlement reconciliation
+  assistant/python       Bedrock assistant: tools, retrieval, guardrails
 apps/admin-dashboard  operator console
 infra/terraform       AWS and GCP, control matrix, policy tests
 deploy/               Helm chart, images, native local stack

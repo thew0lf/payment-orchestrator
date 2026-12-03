@@ -1,0 +1,16 @@
+# Golden retrieval cases: each query must find its expected document in the top 4.
+# CI fails when recall@4 or MRR falls below the floor.
+floor: { recall_at_4: 0.9, mrr: 0.7 }
+cases:
+  - { query: "many small declined charges on one merchant account in ten minutes", expect: playbook-card-testing }
+  - { query: "is this a card testing run from one IP address", expect: playbook-card-testing }
+  - { query: "what does do_not_honor mean and do we cascade it", expect: reference-decline-codes }
+  - { query: "can we retry lost_or_stolen declines", expect: reference-decline-codes }
+  - { query: "customer refunds exceed what we captured", expect: playbook-refund-abuse }
+  - { query: "payee added a new bank account then requested a big payout", expect: playbook-payout-new-destination }
+  - { query: "what evidence do we submit for a fraud chargeback", expect: playbook-disputes }
+  - { query: "dispute evidence due date", expect: playbook-disputes }
+  - { query: "approvals dropped on ma_atlas_1 since this morning", expect: playbook-approval-drop }
+  - { query: "should we shift routing weight to another acquirer during an outage", expect: playbook-approval-drop }
+  - { query: "why does the assistant never decide on a payment", expect: 0013-ai-assistant-boundaries }
+  - { query: "how is card data kept out of the platform, token vault design", expect: 0009-token-vault }

@@ -35,5 +35,5 @@ tenants:
         weights: { ma_beacon_intl: 600, ma_beacon_1: 400 }
         failoverPool: [ma_atlas_1]
     rules:
-      - { name: rebill-continuity, when: { attemptKinds: [rebill] }, use: rebill-pool }
-      - { name: non-us-customers, when: { customerCountries: [GB, IE, FR, DE, NL, ES, IT] }, use: international }
+      - { name: rebill-continuity, when: { op: all, children: [ { field: attempt_kind, op: equals, value: rebill } ] }, use: rebill-pool }
+      - { name: non-us-customers, when: { op: all, children: [ { field: customer_country, op: is_any_of, values: [GB, IE, FR, DE, NL, ES, IT] } ] }, use: international }

@@ -4,7 +4,9 @@
 |---|---|---|
 | `RISK_ADDR` | `0.0.0.0:50071` | gRPC listen address |
 | `RISK_RULES` | `rules/default.yaml` | Rule file |
-| `RISK_MODEL` | `models/risk-2026.11.1.txt` | Model file (metadata beside it) |
+| `RISK_MODEL_REGISTRY` | `models/registry.yaml` | Names the champion and any challenger (`risk_scoring.registry`); reread when the file changes |
+| `RISK_MODEL` | empty | Pins one model file (metadata beside it) instead of the registry |
+| `RISK_DRIFT_WINDOW`, `RISK_DRIFT_EVERY`, `RISK_DRIFT_PSI` | `2000`, `500`, `0.2` | Drift check: PSI of the last window of champion scores against training, every N scores; at or above the threshold a `risk.drift` event is logged |
 | `RISK_MODEL_ENABLED` | `true` | Kill switch: `false` runs rules only |
 | `RISK_BLOCKLIST` | empty | Comma list of email hashes |
 | `RISK_LABELS_PATH` | `labels.jsonl` | Where ReportLabel appends ground truth |
@@ -23,9 +25,11 @@ from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 from . import gen  # noqa: F401  (puts generated stubs on the path)
 from payorch.risk.v1 import risk_pb2_grpc
 
+from . import secret_files
+from .features import RedisVelocity
 from .model import Model
 from .rules import RuleSet
-from .service import RiskService, Settings
+from .service import Models, RiskService, Settings
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -34,16 +38,37 @@ def build(env: dict[str, str] | None = None) -> RiskService:
     env = dict(os.environ if env is None else env)
     rules = RuleSet.from_yaml(pathlib.Path(env.get("RISK_RULES", ROOT / "rules" / "default.yaml")).read_text())
     enabled = env.get("RISK_MODEL_ENABLED", "true").lower() != "false"
-    model = Model(pathlib.Path(env.get("RISK_MODEL", ROOT / "models" / "risk-2026.11.1.txt"))) if enabled else None
+    # RISK_MODEL pins one model file; otherwise the registry names the champion and any challenger.
+    if not enabled:
+        model = None
+    elif env.get("RISK_MODEL"):
+        model = Model(pathlib.Path(env["RISK_MODEL"]))
+    else:
+        model = Models(
+            pathlib.Path(env.get("RISK_MODEL_REGISTRY", ROOT / "models" / "registry.yaml")),
+            drift_window=int(env.get("RISK_DRIFT_WINDOW", "2000")), drift_every=int(env.get("RISK_DRIFT_EVERY", "500")),
+            drift_threshold=float(env.get("RISK_DRIFT_PSI", "0.2")),
+        )
     settings = Settings(
         model_enabled=enabled,
         blocklist={h.strip() for h in env.get("RISK_BLOCKLIST", "").split(",") if h.strip()},
         labels_path=pathlib.Path(env.get("RISK_LABELS_PATH", "labels.jsonl")),
     )
-    return RiskService(rules, model, settings)
+    velocity = None
+    if env.get("REDIS_URL"):
+        import redis  # only needed when replicas share counters
+
+        timeout = float(env.get("RISK_REDIS_TIMEOUT_MS", "20")) / 1000
+        from redis.backoff import NoBackoff
+        from redis.retry import Retry
+
+        client = redis.Redis.from_url(env["REDIS_URL"], socket_timeout=timeout, socket_connect_timeout=timeout, retry=Retry(NoBackoff(), 0), retry_on_error=[])
+        velocity = RedisVelocity(client, timeout)
+    return RiskService(rules, model, settings, velocity)
 
 
 def serve() -> None:
+    secret_files.load()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=16))
     risk_pb2_grpc.add_RiskScoringServiceServicer_to_server(build(), server)

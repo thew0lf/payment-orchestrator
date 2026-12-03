@@ -56,6 +56,33 @@
       "partition_key": "aggregate_id"
     },
     {
+      "type": "case.decided",
+      "aggregate": "case",
+      "schema_version": 1,
+      "schema": "case/case.decided.v1.json",
+      "description": "An analyst closed a case; its decision is a training label for the subject payment.",
+      "topic": "payorch.case.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "customer.profile_changed",
+      "aggregate": "customer",
+      "schema_version": 1,
+      "schema": "customer/customer.profile_changed.v1.json",
+      "description": "Contact details on a customer changed. Names the fields, never their values.",
+      "topic": "payorch.customer.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "customer.session_started",
+      "aggregate": "customer",
+      "schema_version": 1,
+      "schema": "customer/customer.session_started.v1.json",
+      "description": "A customer signed in or a checkout session started, with the device and network it came from. Hashes only, never raw values.",
+      "topic": "payorch.customer.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
       "type": "dispute.evidence_submitted",
       "aggregate": "dispute",
       "schema_version": 1,
@@ -439,6 +466,15 @@
       "schema_version": 1,
       "schema": "routing/routing.config_created.v1.json",
       "description": "A new immutable routing config version was created.",
+      "topic": "payorch.routing.v1",
+      "partition_key": "aggregate_id"
+    },
+    {
+      "type": "routing.weight_proposed",
+      "aggregate": "routing",
+      "schema_version": 1,
+      "schema": "routing/routing.weight_proposed.v1.json",
+      "description": "A routing config version proposed after a ratio crossed a threshold; effective after two approvals.",
       "topic": "payorch.routing.v1",
       "partition_key": "aggregate_id"
     },

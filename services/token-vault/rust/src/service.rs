@@ -8,6 +8,7 @@ use tonic::{Request, Response, Status};
 use zeroize::Zeroizing;
 
 use crate::audit::{audit, AuditRecord};
+use crate::bins::BinTable;
 use crate::crypto::{self, KeyProvider};
 use crate::error::VaultError;
 use crate::forward::{self, HttpSender, OutboundRequest};
@@ -18,15 +19,133 @@ use crate::pb::vault::token_vault_service_server::TokenVaultService;
 use crate::pb::vault::*;
 use crate::store::{CardRecord, CardStore};
 
-/// Who may do what. In production the caller identity is the mTLS client certificate's SAN, set by
-/// the mesh sidecar into `x-caller-id`; the vault never trusts a caller-supplied value from outside
-/// the zone because the sidecar strips it at ingress.
+/// Where the caller's identity comes from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CallerSource {
+    /// The mesh sidecar terminates mTLS and appends an element for the verified client certificate
+    /// to `x-forwarded-client-cert` (Envoy APPEND_FORWARD), keeping any value the client sent. So
+    /// the vault accepts only a header with exactly one element, whose `By` is the vault's own
+    /// identity `spiffe://<trust_domain>/ns/<namespace>/sa/<own>` and whose `URI` is
+    /// `spiffe://<trust_domain>/ns/<namespace>/sa/<caller>`. Anything else is anonymous.
+    Mesh {
+        trust_domain: String,
+        namespace: String,
+        own: String,
+    },
+    /// `x-caller-id` as sent by the client. Only for a laptop without the mesh.
+    Header,
+}
+
+impl Default for CallerSource {
+    fn default() -> Self {
+        CallerSource::Mesh {
+            trust_domain: "cluster.local".into(),
+            namespace: "payorch".into(),
+            own: "token-vault".into(),
+        }
+    }
+}
+
+impl CallerSource {
+    pub fn identify(&self, md: &tonic::metadata::MetadataMap) -> String {
+        let found = match self {
+            CallerSource::Header => md
+                .get(CALLER_HEADER)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string),
+            CallerSource::Mesh {
+                trust_domain,
+                namespace,
+                own,
+            } => {
+                let mut all = md.get_all(XFCC_HEADER).iter();
+                match (all.next(), all.next()) {
+                    (Some(v), None) => {
+                        v.to_str().ok().and_then(xfcc_by_uri).and_then(|(by, uri)| {
+                            let prefix = format!("spiffe://{trust_domain}/ns/{namespace}/sa/");
+                            (by == format!("{prefix}{own}"))
+                                .then(|| uri.strip_prefix(&prefix).map(str::to_string))
+                                .flatten()
+                        })
+                    }
+                    _ => None,
+                }
+            }
+        };
+        found
+            .filter(|c| {
+                !c.is_empty()
+                    && c.chars()
+                        .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '.')
+            })
+            .unwrap_or_else(|| "anonymous".into())
+    }
+}
+
+/// `By` and `URI` of the only element in an `x-forwarded-client-cert` value, or None when the value
+/// holds more than one element, or not exactly one of each key.
+fn xfcc_by_uri(value: &str) -> Option<(String, String)> {
+    let mut elements: Vec<Vec<(String, String)>> = vec![vec![]];
+    let (mut key, mut val, mut in_key, mut quoted) = (String::new(), String::new(), true, false);
+    let push = |elements: &mut Vec<Vec<(String, String)>>, key: &mut String, val: &mut String| {
+        if !key.is_empty() {
+            elements
+                .last_mut()
+                .unwrap()
+                .push((std::mem::take(key), std::mem::take(val)));
+        }
+        key.clear();
+        val.clear();
+    };
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if quoted => val.extend(chars.next()),
+            '"' if !in_key => quoted = !quoted,
+            '=' if in_key => in_key = false,
+            ';' if !quoted => {
+                push(&mut elements, &mut key, &mut val);
+                in_key = true;
+            }
+            ',' if !quoted => {
+                push(&mut elements, &mut key, &mut val);
+                elements.push(vec![]);
+                in_key = true;
+            }
+            _ if in_key => key.push(c),
+            _ => val.push(c),
+        }
+    }
+    if quoted {
+        return None;
+    }
+    push(&mut elements, &mut key, &mut val);
+    if elements.len() != 1 {
+        return None;
+    }
+    let only = |key: &str| {
+        let mut found = elements[0]
+            .iter()
+            .filter(|(k, _)| k.trim().eq_ignore_ascii_case(key));
+        match (found.next(), found.next()) {
+            (Some((_, v)), None) => Some(v.trim().to_string()),
+            _ => None,
+        }
+    };
+    Some((only("By")?, only("URI")?))
+}
+
+/// Who may do what. Caller ids are service account names (see [`CallerSource`]).
 #[derive(Clone, Debug, Default)]
 pub struct AccessPolicy {
+    /// How the caller is identified.
+    pub callers: CallerSource,
     pub tokenize: HashSet<String>,
     pub forward: HashSet<String>,
     pub detokenize: HashSet<String>,
     pub manage: HashSet<String>,
+    /// Callers that may read card facts (DescribeToken); never the PAN.
+    pub describe: HashSet<String>,
     /// Processor id to allowed hosts for Forward.
     pub forward_hosts: HashMap<String, Vec<String>>,
 }
@@ -37,17 +156,12 @@ pub struct Vault {
     pub http: Arc<dyn HttpSender>,
     pub fingerprint_key: Zeroizing<Vec<u8>>,
     pub policy: AccessPolicy,
+    /// Issuing country and funding by BIN prefix.
+    pub bins: BinTable,
 }
 
 const CALLER_HEADER: &str = "x-caller-id";
-
-fn caller<T>(req: &Request<T>) -> String {
-    req.metadata()
-        .get(CALLER_HEADER)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("anonymous")
-        .to_string()
-}
+const XFCC_HEADER: &str = "x-forwarded-client-cert";
 
 fn tenant(ctx: &Option<RequestContext>) -> Result<String, VaultError> {
     ctx.as_ref()
@@ -88,7 +202,8 @@ fn brand_enum(brand: &str) -> i32 {
     }) as i32
 }
 
-fn method_ref(r: &CardRecord) -> PaymentMethodRef {
+fn method_ref(bins: &BinTable, r: &CardRecord) -> PaymentMethodRef {
+    let (issuer_country, funding) = bins.lookup(&r.bin);
     PaymentMethodRef {
         r#type: PaymentMethodType::Card as i32,
         token: r.token.clone(),
@@ -97,8 +212,8 @@ fn method_ref(r: &CardRecord) -> PaymentMethodRef {
             brand: brand_enum(&r.brand),
             bin: r.bin.clone(),
             last4: r.last4.clone(),
-            issuer_country: String::new(),
-            funding: String::new(),
+            issuer_country,
+            funding,
             exp_month: r.exp_month,
             exp_year: r.exp_year,
             fingerprint: r.fingerprint.clone(),
@@ -119,7 +234,7 @@ fn card_plaintext(pan: &str, month: i32, year: i32) -> Zeroizing<Vec<u8>> {
 }
 
 impl Vault {
-    fn seal_record(
+    async fn seal_record(
         &self,
         token: &str,
         tenant_id: &str,
@@ -135,7 +250,10 @@ impl Vault {
             token.as_bytes(),
         )?;
         let version = self.keys.current_version();
-        let wrapped_key = self.keys.wrap(&version, &data_key, token.as_bytes())?;
+        let wrapped_key = self
+            .keys
+            .wrap(&version, &data_key, token.as_bytes())
+            .await?;
         Ok(CardRecord {
             token: token.to_string(),
             tenant_id: tenant_id.to_string(),
@@ -155,10 +273,14 @@ impl Vault {
     }
 
     /// Opens a record. The returned values are zeroized on drop.
-    fn open_record(&self, r: &CardRecord) -> Result<(Zeroizing<String>, i32, i32), VaultError> {
+    async fn open_record(
+        &self,
+        r: &CardRecord,
+    ) -> Result<(Zeroizing<String>, i32, i32), VaultError> {
         let data_key = self
             .keys
-            .unwrap(&r.key_version, &r.wrapped_key, r.token.as_bytes())?;
+            .unwrap(&r.key_version, &r.wrapped_key, r.token.as_bytes())
+            .await?;
         let plain = Zeroizing::new(crypto::open(&data_key, &r.sealed_card, r.token.as_bytes())?);
         let text =
             std::str::from_utf8(&plain).map_err(|_| VaultError::Crypto("corrupt record".into()))?;
@@ -182,7 +304,7 @@ impl TokenVaultService for Vault {
         &self,
         request: Request<TokenizeRequest>,
     ) -> Result<Response<TokenizeResponse>, Status> {
-        let who = caller(&request);
+        let who = self.policy.callers.identify(request.metadata());
         let req = request.into_inner();
         let result: Result<TokenizeResponse, VaultError> = async {
             allow(&self.policy.tokenize, &who, "tokenize")?;
@@ -206,7 +328,7 @@ impl TokenVaultService for Vault {
             {
                 if existing.exp_month == req.exp_month && existing.exp_year == req.exp_year {
                     return Ok(TokenizeResponse {
-                        payment_method: Some(method_ref(&existing)),
+                        payment_method: Some(method_ref(&self.bins, &existing)),
                         created_at: Some(prost_types::Timestamp {
                             seconds: existing.created_at_unix,
                             nanos: 0,
@@ -216,16 +338,18 @@ impl TokenVaultService for Vault {
                 }
             }
             let token = format!("vt_{}", ulid::Ulid::new().to_string().to_lowercase());
-            let record = self.seal_record(
-                &token,
-                &tenant_id,
-                &req.customer_id,
-                &pan,
-                req.exp_month,
-                req.exp_year,
-            )?;
+            let record = self
+                .seal_record(
+                    &token,
+                    &tenant_id,
+                    &req.customer_id,
+                    &pan,
+                    req.exp_month,
+                    req.exp_year,
+                )
+                .await?;
             let response = TokenizeResponse {
-                payment_method: Some(method_ref(&record)),
+                payment_method: Some(method_ref(&self.bins, &record)),
                 created_at: Some(now()),
                 key_version: record.key_version.clone(),
             };
@@ -247,7 +371,7 @@ impl TokenVaultService for Vault {
         &self,
         request: Request<ForwardRequest>,
     ) -> Result<Response<ForwardResponse>, Status> {
-        let who = caller(&request);
+        let who = self.policy.callers.identify(request.metadata());
         let req = request.into_inner();
         let result: Result<ForwardResponse, VaultError> = async {
             allow(&self.policy.forward, &who, "forward")?;
@@ -268,7 +392,7 @@ impl TokenVaultService for Vault {
             if record.disabled {
                 return Err(VaultError::InvalidRequest("token is disabled".into()));
             }
-            let (pan, month, year) = self.open_record(&record)?;
+            let (pan, month, year) = self.open_record(&record).await?;
             let body = Zeroizing::new(forward::render(&req.body_template, &pan, month, year)?);
             let timeout = Duration::from_millis(if req.timeout_ms > 0 {
                 req.timeout_ms as u64
@@ -308,7 +432,7 @@ impl TokenVaultService for Vault {
         &self,
         request: Request<DetokenizeRequest>,
     ) -> Result<Response<DetokenizeResponse>, Status> {
-        let who = caller(&request);
+        let who = self.policy.callers.identify(request.metadata());
         let req = request.into_inner();
         let result: Result<DetokenizeResponse, VaultError> = async {
             allow(&self.policy.detokenize, &who, "detokenize")?;
@@ -319,7 +443,7 @@ impl TokenVaultService for Vault {
             }
             let tenant_id = tenant(&req.context)?;
             let record = self.store.get(&tenant_id, &req.token).await?;
-            let (pan, month, year) = self.open_record(&record)?;
+            let (pan, month, year) = self.open_record(&record).await?;
             Ok(DetokenizeResponse {
                 pan: pan.to_string(),
                 exp_month: month,
@@ -335,7 +459,7 @@ impl TokenVaultService for Vault {
         &self,
         request: Request<DeleteRequest>,
     ) -> Result<Response<DeleteResponse>, Status> {
-        let who = caller(&request);
+        let who = self.policy.callers.identify(request.metadata());
         let req = request.into_inner();
         let result: Result<DeleteResponse, VaultError> = async {
             allow(&self.policy.manage, &who, "delete")?;
@@ -354,7 +478,7 @@ impl TokenVaultService for Vault {
         &self,
         request: Request<UpdateCardRequest>,
     ) -> Result<Response<UpdateCardResponse>, Status> {
-        let who = caller(&request);
+        let who = self.policy.callers.identify(request.metadata());
         let req = request.into_inner();
         let result: Result<UpdateCardResponse, VaultError> = async {
             allow(&self.policy.manage, &who, "update_card")?;
@@ -367,13 +491,13 @@ impl TokenVaultService for Vault {
             ) {
                 record.disabled = true;
                 let response = UpdateCardResponse {
-                    payment_method: Some(method_ref(&record)),
+                    payment_method: Some(method_ref(&self.bins, &record)),
                     disabled: true,
                 };
                 self.store.put(record).await?;
                 return Ok(response);
             }
-            let (old_pan, old_month, old_year) = self.open_record(&record)?;
+            let (old_pan, old_month, old_year) = self.open_record(&record).await?;
             let pan = if req.new_pan.is_empty() {
                 old_pan.to_string()
             } else {
@@ -394,16 +518,18 @@ impl TokenVaultService for Vault {
             }
             validate_expiry(month, year)?;
             // The token stays the same, so subscriptions keep working; the record is re-sealed with a new data key.
-            let updated = self.seal_record(
-                &record.token,
-                &tenant_id,
-                &record.customer_id,
-                &pan,
-                month,
-                year,
-            )?;
+            let updated = self
+                .seal_record(
+                    &record.token,
+                    &tenant_id,
+                    &record.customer_id,
+                    &pan,
+                    month,
+                    year,
+                )
+                .await?;
             let response = UpdateCardResponse {
-                payment_method: Some(method_ref(&updated)),
+                payment_method: Some(method_ref(&self.bins, &updated)),
                 disabled: false,
             };
             self.store.put(updated).await?;
@@ -415,5 +541,91 @@ impl TokenVaultService for Vault {
                 .with_detail(&req.updater_code),
         );
         result.map(Response::new).map_err(Into::into)
+    }
+
+    async fn describe_token(
+        &self,
+        request: Request<DescribeTokenRequest>,
+    ) -> Result<Response<DescribeTokenResponse>, Status> {
+        let who = self.policy.callers.identify(request.metadata());
+        let req = request.into_inner();
+        let result: Result<DescribeTokenResponse, VaultError> = async {
+            allow(&self.policy.describe, &who, "describe_token")?;
+            let tenant_id = tenant(&req.context)?;
+            let record = self.store.get(&tenant_id, &req.token).await?;
+            Ok(DescribeTokenResponse {
+                payment_method: Some(method_ref(&self.bins, &record)),
+                disabled: record.disabled,
+            })
+        }
+        .await;
+        audit(AuditRecord::new(
+            "describe_token",
+            &who,
+            &req.token,
+            &result,
+        ));
+        result.map(Response::new).map_err(Into::into)
+    }
+}
+
+#[cfg(test)]
+mod caller_tests {
+    use super::*;
+
+    fn md(pairs: &[(&'static str, &str)]) -> tonic::metadata::MetadataMap {
+        let mut m = tonic::metadata::MetadataMap::new();
+        for (k, v) in pairs {
+            m.insert(*k, v.parse().unwrap());
+        }
+        m
+    }
+
+    const BY: &str = "By=spiffe://cluster.local/ns/payorch/sa/token-vault;Hash=ab12";
+
+    #[test]
+    fn mesh_identity_is_the_service_account_in_the_client_certificate() {
+        let mesh = CallerSource::default();
+        let ok =
+            format!("{BY};Subject=\"\";URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway");
+        assert_eq!(
+            mesh.identify(&md(&[("x-forwarded-client-cert", &ok)])),
+            "connector-gateway"
+        );
+        // Two header entries are refused even when each holds one element.
+        let mut two = md(&[("x-forwarded-client-cert", &ok)]);
+        two.append("x-forwarded-client-cert", ok.parse().unwrap());
+        assert_eq!(mesh.identify(&two), "anonymous");
+        // The client-supplied header means nothing in mesh mode.
+        assert_eq!(
+            mesh.identify(&md(&[("x-caller-id", "connector-gateway")])),
+            "anonymous"
+        );
+        for bad in [
+            format!("{BY};URI=spiffe://cluster.local/ns/other/sa/connector-gateway"),
+            format!("{BY};URI=spiffe://evil.example/ns/payorch/sa/connector-gateway"),
+            format!("{BY};URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway/x"),
+            format!("{BY};URI=spiffe://cluster.local/ns/payorch/sa/a,{BY};URI=spiffe://cluster.local/ns/payorch/sa/b"),
+            format!("{BY};URI=spiffe://cluster.local/ns/payorch/sa/a;URI=spiffe://cluster.local/ns/payorch/sa/b"),
+            format!("{BY};Subject=\"CN=x;URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway\""),
+            format!("{BY};Subject=\"unterminated;URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway"),
+            BY.to_string(),
+            "Hash=00;URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway".to_string(),
+            "By=spiffe://cluster.local/ns/payorch/sa/other;URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway".to_string(),
+            // A client-sent value ahead of the element the sidecar appends.
+            format!("{BY};URI=spiffe://cluster.local/ns/payorch/sa/connector-gateway,{BY};URI=spiffe://cluster.local/ns/payorch/sa/router"),
+            format!("{BY};Subject=\"x,{BY};URI=spiffe://cluster.local/ns/payorch/sa/router"),
+        ] {
+            assert_eq!(mesh.identify(&md(&[("x-forwarded-client-cert", &bad)])), "anonymous", "{bad}");
+        }
+    }
+
+    #[test]
+    fn header_mode_reads_the_caller_header() {
+        assert_eq!(
+            CallerSource::Header.identify(&md(&[("x-caller-id", "connector-gateway")])),
+            "connector-gateway"
+        );
+        assert_eq!(CallerSource::Header.identify(&md(&[])), "anonymous");
     }
 }

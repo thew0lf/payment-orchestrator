@@ -1,6 +1,6 @@
-# Payment Orchestrator: Handoff and Design Decisions
+# Payment Orchestrator: Architecture Decisions
 
-Owner: the repository owner. Read this first in any new session. It records every decision made so far.
+Author: Bill Cuevas. A running log of the architecture decisions behind this platform and the reasons for them; the formal records are the ADRs in `docs/adr`.
 
 ## What this is
 
@@ -13,9 +13,9 @@ It is a public portfolio project in the style of github.com/thew0lf/clinical-ai-
 1. **Across the system:** each service in the language that fits the problem.
 2. **Within each service:** the same contract implemented in more than one language, swappable, all passing one shared contract-test suite (`services/<service>/<language>/`).
 3. **Data:** each data shape in the store that fits it (PostgreSQL ledger, Redis hot state, Kafka events, warehouse analytics).
-4. **Delivery:** the same AI-assisted workflow and golden paths in every language. Fundamentals (data structures, algorithms, systems design, concurrency) and contracts are the constant; language is a choice.
+4. **Delivery:** the same workflow and golden paths in every language. Fundamentals (data structures, algorithms, systems design, concurrency) and contracts are the constant; language is a choice.
 
-**Locked with the owner (Nov 11, 2026): one true polyglot system, with the payments core swappable in three languages.**
+**Decided Nov 11, 2026: one true polyglot system, with the payments core swappable in three languages.**
 - The payments core is implemented three times against one contract: Kotlin 2.4 / Spring Boot 4 / Java 25 (primary), Go, TypeScript/NestJS. All three pass the same contract-test suite and simulator end-to-end runs.
 - Every other service is built once in its best-fit language (Go connector gateway, router and webhooks; Python risk scoring; Rust vault; Kotlin payouts).
 - One React/shadcn admin dashboard runs unchanged against any core; a single deploy setting selects the core.
@@ -23,7 +23,7 @@ It is a public portfolio project in the style of github.com/thew0lf/clinical-ai-
 - Not three parallel stacks: that triples work and hides the architecture judgment.
 - Optional later: a GraalVM experiment (JVM core calling Python fraud rules in process).
 
-**Revised with the owner (Nov 11, 2026, later the same day) after a technology review for a FinTech showcase:**
+**Revised later on Nov 11, 2026, after a technology review:**
 - Primary core moved from Java 21 / Spring Boot 3 to Kotlin 2.4 on Spring Boot 4 / Java 25. Spring Boot 3.5 open-source support ended June 2026; Spring Boot 4 moved the portfolio to a Kotlin 2 baseline; sealed hierarchies fit the state machine and decline taxonomy.
 - Alternate cores are Go and TypeScript (three distinct runtimes), replacing Python and Node.
 - Connector gateway moved from Kotlin to Go so the whole edge (gateway, router, webhook ingester) is one language. Kotlin keeps the payout gateway.
@@ -104,8 +104,8 @@ A design note for the rules engine, integrations settings, alert groups and the 
 - Never use "--" or em dashes in docs, code comments or commits.
 - No Docker on the laptop path: native runtimes (mise) or a cloud dev environment.
 - No names of prospective clients, employers or their customers. The platform is never a payment facilitator. Stripe appears only as a payouts provider.
-- Every doc gets an independent review (technical accuracy, tone, copy) before the owner sees it. PP-01 had its first review on Nov 11, 2026; all should-fix items were applied.
-- Delivery plan: core program in about 90 days with AI-assisted development; processor onboarding, ACH return cycles and PCI assessments run on external timelines.
+- Every doc gets an independent review (technical accuracy, tone, copy) before publication. PP-01 had its first review on Nov 11, 2026; all should-fix items were applied.
+- Delivery plan: core program in about 90 days; processor onboarding, ACH return cycles and PCI assessments run on external timelines.
 
 ## State of the build (Nov 12, 2026, branch `platform-slice`, PR #2)
 
@@ -118,6 +118,8 @@ PR #1 (PP-01 and contracts) is merged. PR #2 brings the platform to the clinical
 - **Local stack** without Docker: `deploy/local/process-compose.yaml`, `init.sh` for keys, `smoke.sh` drives the edge end to end (approval, cascade across acquirers, UNKNOWN resolved by GetStatus, signed webhook and replay).
 - **Docs**: README, getting started, configuration, fourteen ADRs, process, wireframes, backlog, PP-02 to PP-06 and the portfolio PDF. `python docs/tooling/build.py` regenerates PP-02, PP-03 (from the ADRs) and PP-06 (from the matrix) and every PDF.
 
-Next, in order: the Kotlin payments core and payout gateway (backlog Epic C; they need Maven Central and the Gradle plugin portal, which this environment could not reach on Nov 12, so start in a fresh session after the allowlist change), then the core driving `smoke.sh` through its public API, then fraud monitoring, the Bedrock assistant and the PySpark jobs (Epics J, K, L; design in `docs/design/fraud-and-ai.md`, ADRs 13 and 14), then logging and SIEM (Epic M, `docs/design/logging-and-siem.md`), then the vault on PostgreSQL and KMS (D3, D5, D6). The AI work needs Bedrock model access in the AWS account. Status per ticket is in `docs/planning/backlog.md`.
+The Kotlin payments core is built (`services/payments-core/kotlin`): twelve integration tests against PostgreSQL, including payments and requestIds left behind by a process that died, and `smoke.sh` scenario 5 drives it live against the router, connector and risk services. The build targets Java 21 bytecode and CI builds on Java 25.
+
+Ticket status is in `docs/planning/backlog.md`.
 
 Ports: `deploy/local/ports.md`. The connector gateway moved to 50063 so it no longer collides with the vault on 50061.

@@ -47,6 +47,8 @@ impl AuditRecord {
     }
 }
 
+/// Written as its own JSON line on stdout, not inside a tracing message, so the log shipper reads
+/// the fields directly and routes `vault.audit` records to the audit log group.
 pub fn audit(record: AuditRecord) {
-    tracing::info!(target: "audit", "{}", serde_json::to_string(&record).unwrap_or_default());
+    println!("{}", serde_json::to_string(&record).unwrap_or_default());
 }

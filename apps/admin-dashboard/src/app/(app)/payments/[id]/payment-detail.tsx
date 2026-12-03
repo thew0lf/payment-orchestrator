@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRef, useState } from "react";
 
+import { AssistantPanel } from "@/components/assistant-panel";
 import { PageHeader } from "@/components/page-header";
 import { StateBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import type { Attempt, Decision, Page, Payment, Refund } from "@/lib/client/type
 
 type Verb = "capture" | "void" | "refund";
 
-export function PaymentDetail({ id, permissions }: { id: string; permissions: string[] }) {
+export function PaymentDetail({ id, permissions, assistant = false }: { id: string; permissions: string[]; assistant?: boolean }) {
   const qc = useQueryClient();
   const payment = useQuery({ queryKey: ["payment", id], queryFn: () => api<Payment>(`payments/${id}`) });
   const attempts = useQuery({ queryKey: ["payment", id, "attempts"], queryFn: () => api<Page<"attempts", Attempt>>(`payments/${id}/attempts`) });
@@ -84,7 +85,21 @@ export function PaymentDetail({ id, permissions }: { id: string; permissions: st
             <Field label="Refunded">{money(p.amountRefunded)}</Field>
             <Field label="Created">{when(p.createdAt)}</Field>
             {p.decline ? <Field label="Decline">{label(p.decline.code)} ({p.decline.category}{p.decline.advice ? `, ${label(p.decline.advice)}` : ""})</Field> : null}
-            {p.risk ? <Field label="Risk"><StateBadge value={p.risk.decision} /> <span className="tabular ml-1 text-xs text-muted">{p.risk.score?.toFixed(2)} · {p.risk.modelVersion}</span></Field> : null}
+            {p.risk ? <Field label="Risk"><StateBadge value={p.risk.decision} /> <span className="tabular ml-1 text-xs text-muted">{p.risk.score?.toFixed(2)} · {p.risk.modelVersion}{p.risk.policy ? ` · ${label(p.risk.policy)}` : ""}</span></Field> : null}
+            {p.risk?.reasons?.length ? <Field label="Risk reasons">{p.risk.reasons.join("; ")}</Field> : null}
+            {p.risk?.contributions?.length ? (
+              <Field label="Score drivers">
+                <ul className="space-y-0.5 text-xs">
+                  {p.risk.contributions.map((c) => (
+                    <li key={c.feature} className="flex justify-between gap-3">
+                      <span className="font-mono">{c.feature}</span>
+                      <span className={`tabular ${(c.weight ?? 0) > 0 ? "text-bad" : "text-ok"}`}>{(c.weight ?? 0) > 0 ? "+" : ""}{(c.weight ?? 0).toFixed(2)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Field>
+            ) : null}
+            {p.risk?.shadowRules?.length ? <Field label="Shadow rules">{p.risk.shadowRules.map((r) => r.id).join(", ")}</Field> : null}
             {p.settlement ? <Field label="Settlement">{label(p.settlement.status)} · expected {when(p.settlement.expectedSettlementAt)}</Field> : null}
           </dl>
           {p.state === "unknown" ? (
@@ -168,6 +183,11 @@ export function PaymentDetail({ id, permissions }: { id: string; permissions: st
           </ul>
         </Card>
       </div>
+      {assistant ? (
+        <div className="mt-4">
+          <AssistantPanel mode="fraud-case" initialQuestion={`Summarize payment ${id}, explain its risk score and list related activity.`} />
+        </div>
+      ) : null}
       <p className="mt-6 text-sm"><Link href="/payments" className="text-blue hover:underline">Back to payments</Link></p>
     </>
   );

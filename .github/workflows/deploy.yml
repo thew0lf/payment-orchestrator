@@ -14,9 +14,9 @@ jobs:
   helm:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: azure/setup-helm@v4
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with: { python-version: "3.13" }
       - run: pip install pyyaml checkov
       - name: values follow the chart contract and the control matrix
@@ -26,8 +26,9 @@ jobs:
           mkdir -p rendered
           for v in deploy/helm/values/*.yaml; do
             s=$(basename "$v" .yaml)
-            helm lint deploy/helm/service -f "$v" --set image.repository=example/$s --set image.tag=ci --strict
-            helm template "$s" deploy/helm/service --namespace payorch -f "$v" --set image.repository=example/$s --set image.digest=sha256:$(printf %064d 0) > "rendered/$s.yaml"
+            sg=(); grep -q '^zone: cde' "$v" && sg=(--set "securityGroupIds={sg-0123456789abcdef0}")
+            helm lint deploy/helm/service -f "$v" --set image.repository=example/$s --set image.tag=ci "${sg[@]}" --strict
+            helm template "$s" deploy/helm/service --namespace payorch -f "$v" --set image.repository=example/$s --set image.digest=sha256:$(printf %064d 0) "${sg[@]}" > "rendered/$s.yaml"
           done
       - name: schemas
         run: |
@@ -35,6 +36,17 @@ jobs:
           ~/go/bin/kubeconform -strict -summary -kubernetes-version 1.34.0 -ignore-missing-schemas rendered/
       - name: Checkov (Kubernetes)
         run: checkov -d rendered --config-file deploy/helm/.checkov.yaml --quiet --compact
+      - uses: imjasonh/setup-crane@feee3b6bb0d4c68370f256a4502498c9227e5c6b # v0.7
+      - name: the upstream sidecar image still has the pinned digest
+        run: |
+          got="$(crane digest "docker.io/istio/proxyv2:$(cat deploy/mesh/ISTIO_VERSION)")"
+          want="$(cat deploy/mesh/ISTIO_PROXY_DIGEST)"
+          echo "istio/proxyv2:$(cat deploy/mesh/ISTIO_VERSION) is $got"
+          test "$got" = "$want"
+      - uses: kyverno/action-install-cli@fcee92fca5c883169ef9927acf543e0b5fc58289 # v0.2.0
+        with: { release: v1.15.2 }
+      - name: admission policy refuses images from elsewhere or by tag
+        run: kyverno test deploy/policy/tests
 
   images:
     runs-on: ubuntu-latest
@@ -48,10 +60,25 @@ jobs:
           - { name: token-vault, file: deploy/docker/token-vault.Dockerfile, args: "" }
           - { name: risk-scoring, file: deploy/docker/risk-scoring.Dockerfile, args: "" }
           - { name: admin-dashboard, file: deploy/docker/admin-dashboard.Dockerfile, args: "" }
+          - { name: payments-core, file: deploy/docker/payments-core.Dockerfile, args: "", jar: services/payments-core/kotlin }
+          - { name: payout-gateway, file: deploy/docker/payout-gateway.Dockerfile, args: "", jar: services/payout-gateway/kotlin }
+          - { name: assistant, file: deploy/docker/assistant.Dockerfile, args: "" }
     steps:
-      - uses: actions/checkout@v5
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      # The Kotlin jar is built with Gradle's dependency cache, then copied into the image.
+      - if: matrix.jar
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: "25" }
+      - if: matrix.jar
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - if: matrix.jar
+        working-directory: ${{ matrix.jar }}
+        run: |
+          ./gradlew --no-daemon bootJar -x test
+          mkdir -p "$GITHUB_WORKSPACE/deploy/docker/dist"
+          cp build/libs/${{ matrix.name }}-*[!n].jar "$GITHUB_WORKSPACE/deploy/docker/dist/${{ matrix.name }}.jar"
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: ${{ matrix.file }}
@@ -63,3 +90,138 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
       - name: runs as non-root
         run: test "$(docker image inspect payorch/${{ matrix.name }}:ci --format '{{.Config.User}}')" = "65532:65532"
+      - name: SBOM (SPDX)
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          image: payorch/${{ matrix.name }}:ci
+          format: spdx-json
+          output-file: sbom-${{ matrix.name }}.spdx.json
+          upload-artifact: false
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: sbom-${{ matrix.name }}
+          path: sbom-${{ matrix.name }}.spdx.json
+
+  # On main: push each image by digest to GHCR, check the pushed digest runs as non-root, sign it
+  # keylessly with the workflow's identity, and attach its SBOM as a signed attestation. The cluster
+  # admits only images signed this way. Actions here are pinned to commits: this job can sign.
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [helm, images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: router, file: deploy/docker/go.Dockerfile, args: SERVICE=router }
+          - { name: connector-gateway, file: deploy/docker/go.Dockerfile, args: SERVICE=connector-gateway }
+          - { name: webhook-ingester, file: deploy/docker/go.Dockerfile, args: SERVICE=webhook-ingester }
+          - { name: token-vault, file: deploy/docker/token-vault.Dockerfile, args: "" }
+          - { name: risk-scoring, file: deploy/docker/risk-scoring.Dockerfile, args: "" }
+          - { name: admin-dashboard, file: deploy/docker/admin-dashboard.Dockerfile, args: "" }
+          - { name: payments-core, file: deploy/docker/payments-core.Dockerfile, args: "", jar: services/payments-core/kotlin }
+          - { name: payout-gateway, file: deploy/docker/payout-gateway.Dockerfile, args: "", jar: services/payout-gateway/kotlin }
+          - { name: assistant, file: deploy/docker/assistant.Dockerfile, args: "" }
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/payorch-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - if: matrix.jar
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: "25" }
+      - if: matrix.jar
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - if: matrix.jar
+        working-directory: ${{ matrix.jar }}
+        run: |
+          ./gradlew --no-daemon bootJar -x test
+          mkdir -p "$GITHUB_WORKSPACE/deploy/docker/dist"
+          cp build/libs/${{ matrix.name }}-*[!n].jar "$GITHUB_WORKSPACE/deploy/docker/dist/${{ matrix.name }}.jar"
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          build-args: ${{ matrix.args }}
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+      - name: the pushed image runs as non-root
+        run: |
+          docker pull "$IMAGE@${{ steps.build.outputs.digest }}"
+          test "$(docker image inspect "$IMAGE@${{ steps.build.outputs.digest }}" --format '{{.Config.User}}')" = "65532:65532"
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+      - uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+      - name: sign and attest by digest
+        env:
+          REF: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+        run: |
+          cosign sign --yes "$REF"
+          cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$REF"
+          cosign verify "$REF" \
+            --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/deploy.yml@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+  # The Istio sidecar image, copied into this repository's registry and signed like the services'
+  # images, so the payorch admission policy admits it by digest.
+  mesh-proxy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [helm]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/payorch-istio-proxyv2
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: imjasonh/setup-crane@feee3b6bb0d4c68370f256a4502498c9227e5c6b # v0.7
+      - id: copy
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(cat deploy/mesh/ISTIO_VERSION)"
+          digest="$(cat deploy/mesh/ISTIO_PROXY_DIGEST)"
+          echo "$GH_TOKEN" | crane auth login ghcr.io -u "${{ github.actor }}" --password-stdin
+          # By the pinned digest, never the tag; the copy keeps the multi-arch index and its digest.
+          crane copy "docker.io/istio/proxyv2@$digest" "$IMAGE:$version"
+          test "$(crane digest "$IMAGE:$version")" = "$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.copy.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+      - name: sign and attest by digest
+        env:
+          REF: ${{ env.IMAGE }}@${{ steps.copy.outputs.digest }}
+        run: |
+          cosign sign --yes "$REF"
+          cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$REF"
+          cosign verify "$REF" \
+            --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/deploy.yml@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          echo "global.proxy.image: $REF" >> "$GITHUB_STEP_SUMMARY"

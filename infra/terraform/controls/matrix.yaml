@@ -42,7 +42,7 @@ controls:
     iso27001: ["A.8.24", "A.8.21"]
     hipaa: ["164.312(e)(1)", "164.312(e)(2)(ii)"]
     implemented_by: [terraform, app]
-    evidence: TLS-only bucket policies, Aurora force_ssl, ElastiCache and MSK in-transit encryption, TLS 1.2+ on the load balancer; mTLS between services arrives with the service mesh (backlog G8).
+    evidence: TLS-only bucket policies, Aurora force_ssl, ElastiCache and MSK in-transit encryption, TLS 1.2+ on the load balancer; Istio sidecars with mesh-wide STRICT mTLS on every call between workloads in the mesh (deploy/mesh), an admission policy that keeps every payorch pod in it, and per-service AuthorizationPolicies that admit callers by the service account in their certificate.
 
   audit_logging:
     title: Audit logs of user and system activity
@@ -95,7 +95,7 @@ controls:
     iso27001: ["A.8.20", "A.8.22"]
     hipaa: ["164.312(e)(1)"]
     implemented_by: [terraform, process]
-    evidence: Separate PCI subnets with their own NACLs and route tables, egress only through Network Firewall to allow-listed processor domains, security groups that admit only the connector gateway; segmentation tested every six months.
+    evidence: Separate PCI subnets with their own NACLs and route tables, egress only through Network Firewall to allow-listed processor domains, security groups attached to the vault and connector pods themselves (security groups for pods, with the VPC CNI also enforcing NetworkPolicy) so only the app tier reaches the connector and only the connector reaches the vault; segmentation tested every six months.
 
   egress_control:
     title: Outbound traffic from the cardholder data environment restricted to what is necessary

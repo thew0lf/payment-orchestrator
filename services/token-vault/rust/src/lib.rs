@@ -5,10 +5,14 @@
 //! request inside the zone) over `Detokenize`. See PP-01 Section 10 and PP-05.
 
 pub mod audit;
+pub mod bins;
 pub mod config;
 pub mod crypto;
 pub mod error;
 pub mod forward;
+pub mod kms;
+pub mod pg;
+pub mod rewrap;
 pub mod service;
 pub mod store;
 

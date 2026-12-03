@@ -26,6 +26,10 @@ describe("BFF allow list", () => {
     expect(authorize(as("finance"), "GET", "payouts").ok).toBe(true);
     expect(authorize(as("risk"), "GET", "routingDecisions").ok).toBe(true);
     expect(authorize(as("finance"), "GET", "webhookDeliveries")).toEqual({ ok: false, status: 403 });
+    expect(authorize(as("risk"), "POST", "cases/case_1:decide").ok).toBe(true);
+    expect(authorize(as("ops"), "GET", "cases").ok).toBe(true);
+    expect(authorize(as("ops"), "POST", "cases/case_1:decide")).toEqual({ ok: false, status: 403 });
+    expect(authorize(as("viewer"), "GET", "cases")).toEqual({ ok: false, status: 403 });
   });
 
   it("passes only known query parameters", () => {

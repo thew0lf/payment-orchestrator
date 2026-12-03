@@ -3,9 +3,9 @@ openapi: 3.1.0
 info:
   title: Payment Orchestrator API
   version: 0.2.0
-  summary: Public API of the payments core, on an AIP profile. Implemented identically by the Kotlin, Go and TypeScript cores.
+  summary: Public API of the payments core, on an AIP profile.
   description: |
-    Tenant-facing API of the payments core, implemented identically by the Kotlin, Go and TypeScript cores and verified by one Schemathesis suite.
+    Tenant-facing API of the payments core. Every operation names the permission it requires in `x-required-permissions`; the core enforces the same field.
 
     ## Profile
 
@@ -174,10 +174,14 @@ tags:
   description: Load balancer configs, rules and decision history.
 - name: Webhooks
   description: Endpoints, signing, delivery log and redelivery.
+- name: Rules
+  description: Routing, risk and alert rules on the shared condition tree, with shadow results and two-person promotion.
 - name: Notifications
   description: 'Alert groups: channels and event subscriptions for tenant operators.'
 - name: Events
   description: Tenant event feed, the same events delivered to webhooks.
+- name: Cases
+  description: Manual reviews and detector alerts as cases; an analyst's decision becomes a training label.
 paths:
   /alertGroups:
     get:
@@ -223,6 +227,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - alert_groups:read
     post:
       tags:
       - Notifications
@@ -273,6 +279,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - alert_groups:write
   /alertGroups/{alertGroupId}:
     get:
       tags:
@@ -303,6 +311,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - alert_groups:read
     patch:
       tags:
       - Notifications
@@ -344,6 +354,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - alert_groups:write
     delete:
       tags:
       - Notifications
@@ -366,6 +378,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - alert_groups:write
     parameters:
     - in: path
       name: alertGroupId
@@ -413,6 +427,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - alert_groups:write
   /bankingCalendar:holidays:
     get:
       tags:
@@ -470,6 +486,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - settlement:read
   /bankingCalendar:next:
     get:
       tags:
@@ -515,6 +533,144 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - settlement:read
+  /cases:
+    get:
+      tags:
+      - Cases
+      operationId: listCases
+      summary: List cases
+      description: A case opens when risk sends a payment to review and when a detector fires live.
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/PageToken'
+      - $ref: '#/components/parameters/Filter'
+      - $ref: '#/components/parameters/OrderBy'
+      - $ref: '#/components/parameters/Fields'
+      responses:
+        '200':
+          description: Page of results
+          headers: {}
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - cases
+                - totalSize
+                properties:
+                  cases:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Case'
+                  nextPageToken:
+                    type: string
+                  totalSize:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - cases:read
+  /cases/{caseId}:
+    get:
+      tags:
+      - Cases
+      operationId: getCase
+      summary: Get a case
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/Fields'
+      responses:
+        '200':
+          description: Resource
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Case'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - cases:read
+    parameters:
+    - in: path
+      name: caseId
+      required: true
+      schema:
+        type: string
+  /cases/{caseId}:decide:
+    post:
+      tags:
+      - Cases
+      operationId: decideCase
+      summary: Close the case with an analyst decision. The decision becomes a training label for the subject payment.
+      parameters:
+      - in: path
+        name: caseId
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseDecisionInput'
+      responses:
+        '200':
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
+          headers:
+            ETag:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Case'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - cases:write
   /customers:
     get:
       tags:
@@ -558,6 +714,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - customers:read
     post:
       tags:
       - Customers
@@ -608,6 +766,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - customers:write
   /customers/{customerId}:
     get:
       tags:
@@ -638,6 +798,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - customers:read
     patch:
       tags:
       - Customers
@@ -679,6 +841,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - customers:write
     parameters:
     - in: path
       name: customerId
@@ -709,6 +873,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - customers:read
   /customers:listFieldValues:
     get:
       tags:
@@ -739,6 +905,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - customers:read
   /customers:search:
     post:
       tags:
@@ -784,6 +952,8 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
       x-aip-deviation: 6
+      x-required-permissions:
+      - customers:read
   /disputes:
     get:
       tags:
@@ -827,6 +997,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - disputes:read
   /disputes/{disputeId}:
     get:
       tags:
@@ -857,6 +1029,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - disputes:read
     parameters:
     - in: path
       name: disputeId
@@ -907,6 +1081,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - disputes:write
   /disputes/{disputeId}:submitEvidence:
     post:
       tags:
@@ -957,6 +1133,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - disputes:write
   /disputes:describe:
     get:
       tags:
@@ -981,6 +1159,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - disputes:read
   /events:
     get:
       tags:
@@ -1025,6 +1205,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - events:read
   /events/{eventId}:
     get:
       tags:
@@ -1055,6 +1237,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - events:read
     parameters:
     - in: path
       name: eventId
@@ -1104,6 +1288,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - invoices:read
   /invoices/{invoiceId}:
     get:
       tags:
@@ -1134,6 +1320,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - invoices:read
     parameters:
     - in: path
       name: invoiceId
@@ -1193,6 +1381,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - invoices:write
   /invoices/{invoiceId}:void:
     post:
       tags:
@@ -1237,6 +1427,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - invoices:write
   /invoices:describe:
     get:
       tags:
@@ -1261,6 +1453,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - invoices:read
   /invoices:listFieldValues:
     get:
       tags:
@@ -1291,6 +1485,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - invoices:read
   /merchantAccounts:
     get:
       tags:
@@ -1334,6 +1530,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - merchant_accounts:read
     post:
       tags:
       - Merchant Accounts
@@ -1384,6 +1582,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - merchant_accounts:write
   /merchantAccounts/{merchantAccountId}:
     get:
       tags:
@@ -1414,6 +1614,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - merchant_accounts:read
     patch:
       tags:
       - Merchant Accounts
@@ -1455,6 +1657,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - merchant_accounts:write
     parameters:
     - in: path
       name: merchantAccountId
@@ -1516,6 +1720,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - merchant_accounts:write
   /merchantAccounts:describe:
     get:
       tags:
@@ -1540,6 +1746,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - merchant_accounts:read
   /payees:
     get:
       tags:
@@ -1583,6 +1791,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payees:read
     post:
       tags:
       - Payouts
@@ -1633,6 +1843,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payees:write
   /payees/{payeeId}:
     get:
       tags:
@@ -1663,6 +1875,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payees:read
     patch:
       tags:
       - Payouts
@@ -1704,6 +1918,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payees:write
     parameters:
     - in: path
       name: payeeId
@@ -1761,6 +1977,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payees:read
   /payees/{payeeId}/destinations/{destinationId}:
     parameters:
     - in: path
@@ -1802,6 +2020,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payees:read
   /payees/{payeeId}:addDestination:
     post:
       tags:
@@ -1849,6 +2069,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payees:write
   /payees/{payeeId}:block:
     post:
       tags:
@@ -1902,6 +2124,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payees:write
   /payees/{payeeId}:disableDestination:
     post:
       tags:
@@ -1956,6 +2180,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payees:write
   /payees:describe:
     get:
       tags:
@@ -1980,6 +2206,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payees:read
   /payees:search:
     post:
       tags:
@@ -2025,6 +2253,8 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
       x-aip-deviation: 6
+      x-required-permissions:
+      - payees:read
   /paymentMethods:
     get:
       tags:
@@ -2068,6 +2298,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payment_methods:read
     post:
       tags:
       - Payment Methods
@@ -2119,6 +2351,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payment_methods:write
   /paymentMethods/{paymentMethodId}:
     get:
       tags:
@@ -2149,6 +2383,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payment_methods:read
     delete:
       tags:
       - Payment Methods
@@ -2171,6 +2407,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payment_methods:write
     parameters:
     - in: path
       name: paymentMethodId
@@ -2238,6 +2476,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payment_methods:write
   /paymentMethods:describe:
     get:
       tags:
@@ -2262,6 +2502,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payment_methods:read
   /payments:
     get:
       tags:
@@ -2305,6 +2547,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payments:read
     post:
       tags:
       - Payments
@@ -2356,6 +2600,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payments:write
   /payments/{paymentId}:
     get:
       tags:
@@ -2386,6 +2632,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payments:read
     parameters:
     - in: path
       name: paymentId
@@ -2443,6 +2691,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payments:read
   /payments/{paymentId}/refunds:
     parameters:
     - in: path
@@ -2494,6 +2744,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payments:read
   /payments/{paymentId}:capture:
     post:
       tags:
@@ -2550,6 +2802,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payments:write
   /payments/{paymentId}:refund:
     post:
       tags:
@@ -2615,6 +2869,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payments:refund
   /payments/{paymentId}:void:
     post:
       tags:
@@ -2659,6 +2915,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payments:write
   /payments:describe:
     get:
       tags:
@@ -2683,6 +2941,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payments:read
   /payments:listFieldValues:
     get:
       tags:
@@ -2713,6 +2973,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payments:read
   /payments:search:
     post:
       tags:
@@ -2758,6 +3020,8 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
       x-aip-deviation: 6
+      x-required-permissions:
+      - payments:read
   /payoutBatches:
     get:
       tags:
@@ -2801,6 +3065,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payouts:read
     post:
       tags:
       - Payouts
@@ -2851,6 +3117,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payouts:write
   /payoutBatches/{payoutBatchId}:
     get:
       tags:
@@ -2881,6 +3149,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payouts:read
     parameters:
     - in: path
       name: payoutBatchId
@@ -2938,6 +3208,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payouts:read
   /payoutBatches/{payoutBatchId}:cancel:
     post:
       tags:
@@ -2982,6 +3254,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payouts:write
   /payoutBatches/{payoutBatchId}:release:
     post:
       tags:
@@ -3026,6 +3300,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payouts:write
   /payouts:
     get:
       tags:
@@ -3069,6 +3345,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payouts:read
     post:
       tags:
       - Payouts
@@ -3119,6 +3397,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payouts:write
   /payouts/{payoutId}:
     get:
       tags:
@@ -3149,6 +3429,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payouts:read
     parameters:
     - in: path
       name: payoutId
@@ -3199,6 +3481,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payouts:write
   /payouts:describe:
     get:
       tags:
@@ -3223,6 +3507,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payouts:read
   /payouts:listFieldValues:
     get:
       tags:
@@ -3253,6 +3539,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payouts:read
   /payouts:quote:
     post:
       tags:
@@ -3304,6 +3592,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payouts:read
   /plans:
     get:
       tags:
@@ -3347,6 +3637,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - subscriptions:read
     post:
       tags:
       - Subscriptions
@@ -3397,6 +3689,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - subscriptions:write
   /plans/{planId}:
     get:
       tags:
@@ -3427,6 +3721,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - subscriptions:read
     patch:
       tags:
       - Subscriptions
@@ -3468,6 +3764,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - subscriptions:write
     parameters:
     - in: path
       name: planId
@@ -3518,6 +3816,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payments:read
   /refunds/{refundId}:
     get:
       tags:
@@ -3548,6 +3848,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - payments:read
     parameters:
     - in: path
       name: refundId
@@ -3598,6 +3900,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - routing:read
     post:
       tags:
       - Routing
@@ -3648,6 +3952,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - routing:write
   /routingConfigs/{routingConfigId}:
     get:
       tags:
@@ -3678,6 +3984,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - routing:read
     parameters:
     - in: path
       name: routingConfigId
@@ -3727,6 +4035,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - routing:read
   /routingDecisions/{routingDecisionId}:
     get:
       tags:
@@ -3757,6 +4067,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - routing:read
     parameters:
     - in: path
       name: routingDecisionId
@@ -3793,6 +4105,237 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - routing:read
+  /rules:
+    get:
+      tags:
+      - Rules
+      operationId: listRules
+      summary: List rules
+      description: A new rule starts as a draft. Moving it to shadow and then live takes a request and an approval by a second
+        person.
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/PageToken'
+      - $ref: '#/components/parameters/Filter'
+      - $ref: '#/components/parameters/OrderBy'
+      - $ref: '#/components/parameters/Fields'
+      responses:
+        '200':
+          description: Page of results
+          headers: {}
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - rules
+                - totalSize
+                properties:
+                  rules:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Rule'
+                  nextPageToken:
+                    type: string
+                  totalSize:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - rules:read
+    post:
+      tags:
+      - Rules
+      operationId: createRule
+      summary: Create a rule
+      parameters:
+      - $ref: '#/components/parameters/RequestIdRequired'
+      - $ref: '#/components/parameters/BrandId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleInput'
+      responses:
+        '201':
+          description: Created
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+        '200':
+          description: Idempotent replay of an earlier request with the same `requestId`.
+          headers:
+            ETag:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - rules:write
+  /rules/{ruleId}:
+    get:
+      tags:
+      - Rules
+      operationId: getRule
+      summary: Get a rule
+      parameters:
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/Fields'
+      responses:
+        '200':
+          description: Resource
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - rules:read
+    parameters:
+    - in: path
+      name: ruleId
+      required: true
+      schema:
+        type: string
+  /rules/{ruleId}:approvePromotion:
+    post:
+      tags:
+      - Rules
+      operationId: approvePromotionRule
+      summary: Approve a pending promotion; refused for the person who requested it
+      parameters:
+      - in: path
+        name: ruleId
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
+          headers:
+            ETag:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - rules:promote
+  /rules/{ruleId}:requestPromotion:
+    post:
+      tags:
+      - Rules
+      operationId: requestPromotionRule
+      summary: Ask for the rule to move to its next stage (draft to shadow, shadow to live)
+      parameters:
+      - in: path
+        name: ruleId
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/BrandId'
+      - $ref: '#/components/parameters/RequestIdRequired'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 'Resource after the action A replay of an earlier request with the same `requestId` returns the same
+            shape with `Idempotency-Replayed: true`.'
+          headers:
+            ETag:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - rules:write
   /subscriptions:
     get:
       tags:
@@ -3836,6 +4379,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - subscriptions:read
     post:
       tags:
       - Subscriptions
@@ -3886,6 +4431,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - subscriptions:write
   /subscriptions/{subscriptionId}:
     get:
       tags:
@@ -3916,6 +4463,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - subscriptions:read
     patch:
       tags:
       - Subscriptions
@@ -3957,6 +4506,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - subscriptions:write
     parameters:
     - in: path
       name: subscriptionId
@@ -4017,6 +4568,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - subscriptions:write
   /subscriptions/{subscriptionId}:pause:
     post:
       tags:
@@ -4061,6 +4614,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - subscriptions:write
   /subscriptions/{subscriptionId}:resume:
     post:
       tags:
@@ -4105,6 +4660,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - subscriptions:write
   /subscriptions:describe:
     get:
       tags:
@@ -4129,6 +4686,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - subscriptions:read
   /subscriptions:listFieldValues:
     get:
       tags:
@@ -4159,6 +4718,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - subscriptions:read
   /walletSessions:
     post:
       tags:
@@ -4213,6 +4774,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - wallet_sessions:write
   /walletSessions/{walletSessionId}:
     get:
       tags:
@@ -4243,6 +4806,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - wallet_sessions:write
     parameters:
     - in: path
       name: walletSessionId
@@ -4290,6 +4855,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - wallet_sessions:write
   /walletSessions/{walletSessionId}:complete:
     post:
       tags:
@@ -4345,6 +4912,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - wallet_sessions:write
   /webhookDeliveries:
     get:
       tags:
@@ -4388,6 +4957,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - webhooks:read
   /webhookDeliveries/{webhookDeliveryId}:
     get:
       tags:
@@ -4418,6 +4989,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - webhooks:read
     parameters:
     - in: path
       name: webhookDeliveryId
@@ -4465,6 +5038,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - webhooks:manage
   /webhookEndpoints:
     get:
       tags:
@@ -4508,6 +5083,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - webhooks:read
     post:
       tags:
       - Webhooks
@@ -4574,6 +5151,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - webhooks:manage
   /webhookEndpoints/{webhookEndpointId}:
     get:
       tags:
@@ -4604,6 +5183,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - webhooks:read
     patch:
       tags:
       - Webhooks
@@ -4645,6 +5226,8 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - webhooks:manage
     delete:
       tags:
       - Webhooks
@@ -4667,6 +5250,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - webhooks:manage
     parameters:
     - in: path
       name: webhookEndpointId
@@ -4724,6 +5309,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - webhooks:read
   /webhookEndpoints/{webhookEndpointId}:ping:
     post:
       tags:
@@ -4765,6 +5352,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - webhooks:manage
   /webhookEndpoints/{webhookEndpointId}:rotateSecret:
     post:
       tags:
@@ -4816,6 +5405,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         default:
           $ref: '#/components/responses/Problem'
+      x-required-permissions:
+      - webhooks:manage
 components:
   securitySchemes:
     bearerAuth:
@@ -4856,7 +5447,12 @@ components:
       - webhooks:manage
       - alert_groups:read
       - alert_groups:write
+      - rules:read
+      - rules:write
+      - rules:promote
       - events:read
+      - cases:read
+      - cases:write
   parameters:
     RequestId:
       in: query
@@ -5154,6 +5750,99 @@ components:
           format: date
         holiday:
           type: string
+    Case:
+      type: object
+      required:
+      - id
+      - kind
+      - status
+      - subjectType
+      - subjectId
+      - openedAt
+      properties:
+        id:
+          type: string
+        etag:
+          type: string
+        kind:
+          allOf:
+          - type: string
+            enum:
+            - review
+            - alert
+          description: '`review`: a payment the risk service sent to manual review. `alert`: a live rule fire from a streaming
+            detector.'
+        status:
+          type: string
+          enum:
+          - open
+          - closed
+        subjectType:
+          type: string
+          description: What the case is about, for example `payment` or `customer`.
+        subjectId:
+          type: string
+        ruleId:
+          type: string
+        reasons:
+          type: array
+          items:
+            type: string
+        risk:
+          allOf:
+          - $ref: '#/components/schemas/RiskAssessment'
+          description: The risk assessment that opened a review case.
+        decision:
+          allOf:
+          - type: string
+            enum:
+            - approve
+            - decline
+            - confirm_fraud
+            - dismiss
+          description: Set when the case closes.
+        label:
+          allOf:
+          - type: string
+            enum:
+            - good
+            - fraud
+          description: The training label the decision produced, reported to the risk service for the subject payment.
+        labelReportedAt:
+          allOf:
+          - type: string
+            format: date-time
+          description: When the risk service accepted the label; empty while it is pending.
+        note:
+          type: string
+          maxLength: 2000
+        decidedBy:
+          type: string
+        decidedAt:
+          type: string
+          format: date-time
+        openedAt:
+          type: string
+          format: date-time
+    CaseDecisionInput:
+      type: object
+      required:
+      - decision
+      properties:
+        decision:
+          allOf:
+          - type: string
+            enum:
+            - approve
+            - decline
+            - confirm_fraud
+            - dismiss
+          description: Review cases take `approve` (the payment continues to routing; label good) or `decline` (the payment
+            is declined; label fraud). Alert cases take `confirm_fraud` (label fraud) or `dismiss` (label good). A label is
+            reported only when the subject is a payment.
+        note:
+          type: string
+          maxLength: 2000
     Customer:
       allOf:
       - $ref: '#/components/schemas/CustomerInput'
@@ -5887,21 +6576,7 @@ components:
         settlement:
           $ref: '#/components/schemas/Settlement'
         risk:
-          type: object
-          properties:
-            decision:
-              type: string
-              enum:
-              - approve
-              - review
-              - step_up
-              - decline
-            score:
-              type: number
-              minimum: 0
-              maximum: 1
-            modelVersion:
-              type: string
+          $ref: '#/components/schemas/RiskAssessment'
         reference:
           type: string
         metadata:
@@ -6699,6 +7374,63 @@ components:
           type: array
           items:
             type: string
+    RiskAssessment:
+      type: object
+      description: Risk advice at authorization. Shadow rules are listed but changed nothing.
+      properties:
+        decision:
+          type: string
+          enum:
+          - approve
+          - review
+          - step_up
+          - decline
+          - unavailable
+        score:
+          type: number
+          minimum: 0
+          maximum: 1
+        modelVersion:
+          type: string
+        policy:
+          type: string
+          enum:
+          - fail_open
+          - fail_closed
+          description: Set when risk scoring was unavailable.
+        reasons:
+          type: array
+          items:
+            type: string
+          description: Reasons from live rule hits.
+        rules:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              version:
+                type: integer
+        shadowRules:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              version:
+                type: integer
+        contributions:
+          type: array
+          description: Largest per-feature contributions to the score, signed, in log-odds.
+          items:
+            type: object
+            properties:
+              feature:
+                type: string
+              weight:
+                type: number
     RoutingConfig:
       allOf:
       - $ref: '#/components/schemas/RoutingConfigInput'
@@ -6821,69 +7553,210 @@ components:
         createdAt:
           type: string
           format: date-time
+    Rule:
+      allOf:
+      - $ref: '#/components/schemas/RuleInput'
+      - type: object
+        required:
+        - id
+        - version
+        - lifecycle
+        - createdAt
+        properties:
+          id:
+            type: string
+          etag:
+            type: string
+          version:
+            type: integer
+          lifecycle:
+            type: string
+            enum:
+            - draft
+            - shadow
+            - live
+            - archived
+          promotion:
+            type: object
+            description: A request to move the rule to its next stage; a second person approves it.
+            properties:
+              to:
+                type: string
+                enum:
+                - shadow
+                - live
+              requestedBy:
+                type: string
+              requestedAt:
+                type: string
+                format: date-time
+              approvedBy:
+                type: string
+              approvedAt:
+                type: string
+                format: date-time
+          shadow:
+            type: object
+            description: What the rule would have done over the last 24 hours, from rule.fired events in shadow mode.
+            properties:
+              fired24h:
+                type: integer
+              laterDisputed:
+                type: integer
+          createdBy:
+            type: string
+          createdAt:
+            type: string
+            format: date-time
+    RuleCondition:
+      type: object
+      additionalProperties: false
+      required:
+      - field
+      - op
+      properties:
+        field:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+        op:
+          enum:
+          - equals
+          - not_equals
+          - is_any_of
+          - is_none_of
+          - starts_with
+          - is_over
+          - is_under
+          - is_at_least
+          - is_at_most
+          - between
+          - is_true
+        value: {}
+        values:
+          type: array
+      allOf:
+      - if:
+          properties:
+            op:
+              enum:
+              - is_any_of
+              - is_none_of
+              - starts_with
+        then:
+          required:
+          - values
+          properties:
+            values:
+              minItems: 1
+      - if:
+          properties:
+            op:
+              const: between
+        then:
+          required:
+          - values
+          properties:
+            values:
+              minItems: 2
+              maxItems: 2
+              items:
+                type: number
+      - if:
+          properties:
+            op:
+              enum:
+              - equals
+              - not_equals
+        then:
+          required:
+          - value
+          properties:
+            value: {}
+      - if:
+          properties:
+            op:
+              enum:
+              - is_over
+              - is_under
+              - is_at_least
+              - is_at_most
+        then:
+          required:
+          - value
+          properties:
+            value:
+              type: number
     RuleFilter:
       type: object
-      description: One-level AND/OR condition tree shared by routing configs, risk policy and alerts.
+      description: 'Condition tree shared by routing rules, risk rules and alert subscriptions: a group of conditions and
+        at most one level of nested groups. A condition on a field the context does not have is false.'
+      additionalProperties: false
       required:
       - op
       - children
       properties:
         op:
-          type: string
           enum:
           - all
           - any
         children:
           type: array
+          minItems: 1
           items:
             oneOf:
-            - type: object
-              required:
-              - field
-              - op
-              properties:
-                field:
-                  type: string
-                op:
-                  type: string
-                  enum:
-                  - equals
-                  - not_equals
-                  - is_any_of
-                  - is_none_of
-                  - is_over
-                  - is_under
-                  - between
-                value: {}
-                values:
-                  type: array
-                  items: {}
-            - type: object
-              required:
-              - op
-              - children
-              properties:
-                op:
-                  type: string
-                  enum:
-                  - all
-                  - any
-                children:
-                  type: array
-                  items:
-                    type: object
-                    required:
-                    - field
-                    - op
-                    properties:
-                      field:
-                        type: string
-                      op:
-                        type: string
-                      value: {}
-                      values:
-                        type: array
-                        items: {}
+            - $ref: '#/components/schemas/RuleCondition'
+            - $ref: '#/components/schemas/RuleGroup'
+    RuleGroup:
+      type: object
+      additionalProperties: false
+      required:
+      - op
+      - children
+      properties:
+        op:
+          enum:
+          - all
+          - any
+        children:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/RuleCondition'
+    RuleInput:
+      type: object
+      required:
+      - kind
+      - name
+      - when
+      - effect
+      properties:
+        kind:
+          type: string
+          enum:
+          - routing
+          - risk
+          - alert
+        name:
+          type: string
+        description:
+          type: string
+        when:
+          $ref: '#/components/schemas/RuleFilter'
+        effect:
+          type: string
+          description: 'What the rule does when it fires: a routing config name, a risk action (approve, review, step_up,
+            decline) or an alert group id.'
+        scope:
+          type: object
+          properties:
+            level:
+              type: string
+              enum:
+              - tenant
+              - brand
+              - merchant_account
+            id:
+              type: string
     SearchRequest:
       type: object
       properties:

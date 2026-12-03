@@ -7,7 +7,8 @@ import "payorch/common/v1/common.proto";
 
 // TokenVault is the optional in-house vault. It is the only service allowed to
 // hold a PAN, it runs in the isolated vault zone, and only the connector gateway
-// may call Detokenize or Forward over mTLS. The payments core never calls it.
+// may call Detokenize or Forward over mTLS. The payments core never calls it; it reads card
+// facts through the connector gateway's DescribePaymentMethod.
 service TokenVaultService {
   // Tokenize stores a PAN and returns a platform token plus non-sensitive card facts.
   rpc Tokenize(TokenizeRequest) returns (TokenizeResponse);
@@ -20,6 +21,9 @@ service TokenVaultService {
   rpc Delete(DeleteRequest) returns (DeleteResponse);
   // UpdateCard applies an account updater change to a stored card.
   rpc UpdateCard(UpdateCardRequest) returns (UpdateCardResponse);
+  // DescribeToken returns the non-sensitive facts of a stored card (brand, BIN, last four,
+  // issuing country, funding, expiry, fingerprint), for routing and risk. Never the PAN.
+  rpc DescribeToken(DescribeTokenRequest) returns (DescribeTokenResponse);
 }
 
 // TokenizeRequest carries the PAN. This message only ever exists inside the vault zone
@@ -137,5 +141,21 @@ message UpdateCardResponse {
   // Token, which may be unchanged or replaced.
   payorch.common.v1.PaymentMethodRef payment_method = 1;
   // True when the card was closed and the token disabled.
+  bool disabled = 2;
+}
+
+// DescribeTokenRequest names a stored card.
+message DescribeTokenRequest {
+  // Request context.
+  payorch.common.v1.RequestContext context = 1;
+  // Platform token.
+  string token = 2;
+}
+
+// DescribeTokenResponse carries the card facts.
+message DescribeTokenResponse {
+  // The token with its card facts.
+  payorch.common.v1.PaymentMethodRef payment_method = 1;
+  // True when the card was closed by the account updater.
   bool disabled = 2;
 }

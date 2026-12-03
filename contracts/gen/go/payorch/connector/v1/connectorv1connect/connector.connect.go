@@ -64,6 +64,9 @@ const (
 	// ProcessorConnectorServiceDecryptWalletTokenProcedure is the fully-qualified name of the
 	// ProcessorConnectorService's DecryptWalletToken RPC.
 	ProcessorConnectorServiceDecryptWalletTokenProcedure = "/payorch.connector.v1.ProcessorConnectorService/DecryptWalletToken"
+	// ProcessorConnectorServiceDescribePaymentMethodProcedure is the fully-qualified name of the
+	// ProcessorConnectorService's DescribePaymentMethod RPC.
+	ProcessorConnectorServiceDescribePaymentMethodProcedure = "/payorch.connector.v1.ProcessorConnectorService/DescribePaymentMethod"
 )
 
 // ProcessorConnectorServiceClient is a client for the
@@ -95,6 +98,10 @@ type ProcessorConnectorServiceClient interface {
 	// processor token. For Amazon Pay and PayPal the payload is an order or charge-permission reference
 	// and nothing is decrypted. No PAN or DPAN leaves this call.
 	DecryptWalletToken(context.Context, *v1.DecryptWalletTokenRequest) (*v1.DecryptWalletTokenResponse, error)
+	// DescribePaymentMethod returns the non-sensitive facts of a vault token (brand, BIN, last four,
+	// issuing country, funding, expiry, fingerprint), read from the vault inside the PCI zone, so
+	// the core can route and score without calling the vault. Never the card number.
+	DescribePaymentMethod(context.Context, *v1.DescribePaymentMethodRequest) (*v1.DescribePaymentMethodResponse, error)
 }
 
 // NewProcessorConnectorServiceClient constructs a client for the
@@ -169,21 +176,28 @@ func NewProcessorConnectorServiceClient(httpClient connect.HTTPClient, baseURL s
 			connect.WithSchema(processorConnectorServiceMethods.ByName("DecryptWalletToken")),
 			connect.WithClientOptions(opts...),
 		),
+		describePaymentMethod: connect.NewClient[v1.DescribePaymentMethodRequest, v1.DescribePaymentMethodResponse](
+			httpClient,
+			baseURL+ProcessorConnectorServiceDescribePaymentMethodProcedure,
+			connect.WithSchema(processorConnectorServiceMethods.ByName("DescribePaymentMethod")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // processorConnectorServiceClient implements ProcessorConnectorServiceClient.
 type processorConnectorServiceClient struct {
-	describe            *connect.Client[v1.DescribeRequest, v1.DescribeResponse]
-	authorize           *connect.Client[v1.AuthorizeRequest, v1.AuthorizeResponse]
-	capture             *connect.Client[v1.CaptureRequest, v1.CaptureResponse]
-	void                *connect.Client[v1.VoidRequest, v1.VoidResponse]
-	refund              *connect.Client[v1.RefundRequest, v1.RefundResponse]
-	getStatus           *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
-	tokenize            *connect.Client[v1.TokenizeRequest, v1.TokenizeResponse]
-	verifyWebhook       *connect.Client[v1.VerifyWebhookRequest, v1.VerifyWebhookResponse]
-	createWalletSession *connect.Client[v1.CreateWalletSessionRequest, v1.CreateWalletSessionResponse]
-	decryptWalletToken  *connect.Client[v1.DecryptWalletTokenRequest, v1.DecryptWalletTokenResponse]
+	describe              *connect.Client[v1.DescribeRequest, v1.DescribeResponse]
+	authorize             *connect.Client[v1.AuthorizeRequest, v1.AuthorizeResponse]
+	capture               *connect.Client[v1.CaptureRequest, v1.CaptureResponse]
+	void                  *connect.Client[v1.VoidRequest, v1.VoidResponse]
+	refund                *connect.Client[v1.RefundRequest, v1.RefundResponse]
+	getStatus             *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
+	tokenize              *connect.Client[v1.TokenizeRequest, v1.TokenizeResponse]
+	verifyWebhook         *connect.Client[v1.VerifyWebhookRequest, v1.VerifyWebhookResponse]
+	createWalletSession   *connect.Client[v1.CreateWalletSessionRequest, v1.CreateWalletSessionResponse]
+	decryptWalletToken    *connect.Client[v1.DecryptWalletTokenRequest, v1.DecryptWalletTokenResponse]
+	describePaymentMethod *connect.Client[v1.DescribePaymentMethodRequest, v1.DescribePaymentMethodResponse]
 }
 
 // Describe calls payorch.connector.v1.ProcessorConnectorService.Describe.
@@ -276,6 +290,15 @@ func (c *processorConnectorServiceClient) DecryptWalletToken(ctx context.Context
 	return nil, err
 }
 
+// DescribePaymentMethod calls payorch.connector.v1.ProcessorConnectorService.DescribePaymentMethod.
+func (c *processorConnectorServiceClient) DescribePaymentMethod(ctx context.Context, req *v1.DescribePaymentMethodRequest) (*v1.DescribePaymentMethodResponse, error) {
+	response, err := c.describePaymentMethod.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ProcessorConnectorServiceHandler is an implementation of the
 // payorch.connector.v1.ProcessorConnectorService service.
 type ProcessorConnectorServiceHandler interface {
@@ -305,6 +328,10 @@ type ProcessorConnectorServiceHandler interface {
 	// processor token. For Amazon Pay and PayPal the payload is an order or charge-permission reference
 	// and nothing is decrypted. No PAN or DPAN leaves this call.
 	DecryptWalletToken(context.Context, *v1.DecryptWalletTokenRequest) (*v1.DecryptWalletTokenResponse, error)
+	// DescribePaymentMethod returns the non-sensitive facts of a vault token (brand, BIN, last four,
+	// issuing country, funding, expiry, fingerprint), read from the vault inside the PCI zone, so
+	// the core can route and score without calling the vault. Never the card number.
+	DescribePaymentMethod(context.Context, *v1.DescribePaymentMethodRequest) (*v1.DescribePaymentMethodResponse, error)
 }
 
 // NewProcessorConnectorServiceHandler builds an HTTP handler from the service implementation. It
@@ -374,6 +401,12 @@ func NewProcessorConnectorServiceHandler(svc ProcessorConnectorServiceHandler, o
 		connect.WithSchema(processorConnectorServiceMethods.ByName("DecryptWalletToken")),
 		connect.WithHandlerOptions(opts...),
 	)
+	processorConnectorServiceDescribePaymentMethodHandler := connect.NewUnaryHandlerSimple(
+		ProcessorConnectorServiceDescribePaymentMethodProcedure,
+		svc.DescribePaymentMethod,
+		connect.WithSchema(processorConnectorServiceMethods.ByName("DescribePaymentMethod")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/payorch.connector.v1.ProcessorConnectorService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ProcessorConnectorServiceDescribeProcedure:
@@ -396,6 +429,8 @@ func NewProcessorConnectorServiceHandler(svc ProcessorConnectorServiceHandler, o
 			processorConnectorServiceCreateWalletSessionHandler.ServeHTTP(w, r)
 		case ProcessorConnectorServiceDecryptWalletTokenProcedure:
 			processorConnectorServiceDecryptWalletTokenHandler.ServeHTTP(w, r)
+		case ProcessorConnectorServiceDescribePaymentMethodProcedure:
+			processorConnectorServiceDescribePaymentMethodHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -443,4 +478,8 @@ func (UnimplementedProcessorConnectorServiceHandler) CreateWalletSession(context
 
 func (UnimplementedProcessorConnectorServiceHandler) DecryptWalletToken(context.Context, *v1.DecryptWalletTokenRequest) (*v1.DecryptWalletTokenResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("payorch.connector.v1.ProcessorConnectorService.DecryptWalletToken is not implemented"))
+}
+
+func (UnimplementedProcessorConnectorServiceHandler) DescribePaymentMethod(context.Context, *v1.DescribePaymentMethodRequest) (*v1.DescribePaymentMethodResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("payorch.connector.v1.ProcessorConnectorService.DescribePaymentMethod is not implemented"))
 }

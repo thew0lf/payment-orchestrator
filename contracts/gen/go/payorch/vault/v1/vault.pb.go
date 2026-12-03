@@ -737,6 +737,116 @@ func (x *UpdateCardResponse) GetDisabled() bool {
 	return false
 }
 
+// DescribeTokenRequest names a stored card.
+type DescribeTokenRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Request context.
+	Context *v1.RequestContext `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	// Platform token.
+	Token         string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DescribeTokenRequest) Reset() {
+	*x = DescribeTokenRequest{}
+	mi := &file_payorch_vault_v1_vault_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DescribeTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DescribeTokenRequest) ProtoMessage() {}
+
+func (x *DescribeTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_payorch_vault_v1_vault_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DescribeTokenRequest.ProtoReflect.Descriptor instead.
+func (*DescribeTokenRequest) Descriptor() ([]byte, []int) {
+	return file_payorch_vault_v1_vault_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *DescribeTokenRequest) GetContext() *v1.RequestContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+func (x *DescribeTokenRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+// DescribeTokenResponse carries the card facts.
+type DescribeTokenResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The token with its card facts.
+	PaymentMethod *v1.PaymentMethodRef `protobuf:"bytes,1,opt,name=payment_method,json=paymentMethod,proto3" json:"payment_method,omitempty"`
+	// True when the card was closed by the account updater.
+	Disabled      bool `protobuf:"varint,2,opt,name=disabled,proto3" json:"disabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DescribeTokenResponse) Reset() {
+	*x = DescribeTokenResponse{}
+	mi := &file_payorch_vault_v1_vault_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DescribeTokenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DescribeTokenResponse) ProtoMessage() {}
+
+func (x *DescribeTokenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_payorch_vault_v1_vault_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DescribeTokenResponse.ProtoReflect.Descriptor instead.
+func (*DescribeTokenResponse) Descriptor() ([]byte, []int) {
+	return file_payorch_vault_v1_vault_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *DescribeTokenResponse) GetPaymentMethod() *v1.PaymentMethodRef {
+	if x != nil {
+		return x.PaymentMethod
+	}
+	return nil
+}
+
+func (x *DescribeTokenResponse) GetDisabled() bool {
+	if x != nil {
+		return x.Disabled
+	}
+	return false
+}
+
 var File_payorch_vault_v1_vault_proto protoreflect.FileDescriptor
 
 const file_payorch_vault_v1_vault_proto_rawDesc = "" +
@@ -802,7 +912,13 @@ const file_payorch_vault_v1_vault_proto_rawDesc = "" +
 	"\fupdater_code\x18\x06 \x01(\tR\vupdaterCode\"|\n" +
 	"\x12UpdateCardResponse\x12J\n" +
 	"\x0epayment_method\x18\x01 \x01(\v2#.payorch.common.v1.PaymentMethodRefR\rpaymentMethod\x12\x1a\n" +
-	"\bdisabled\x18\x02 \x01(\bR\bdisabled2\xb5\x03\n" +
+	"\bdisabled\x18\x02 \x01(\bR\bdisabled\"i\n" +
+	"\x14DescribeTokenRequest\x12;\n" +
+	"\acontext\x18\x01 \x01(\v2!.payorch.common.v1.RequestContextR\acontext\x12\x14\n" +
+	"\x05token\x18\x02 \x01(\tR\x05token\"\x7f\n" +
+	"\x15DescribeTokenResponse\x12J\n" +
+	"\x0epayment_method\x18\x01 \x01(\v2#.payorch.common.v1.PaymentMethodRefR\rpaymentMethod\x12\x1a\n" +
+	"\bdisabled\x18\x02 \x01(\bR\bdisabled2\x97\x04\n" +
 	"\x11TokenVaultService\x12Q\n" +
 	"\bTokenize\x12!.payorch.vault.v1.TokenizeRequest\x1a\".payorch.vault.v1.TokenizeResponse\x12N\n" +
 	"\aForward\x12 .payorch.vault.v1.ForwardRequest\x1a!.payorch.vault.v1.ForwardResponse\x12W\n" +
@@ -810,7 +926,8 @@ const file_payorch_vault_v1_vault_proto_rawDesc = "" +
 	"Detokenize\x12#.payorch.vault.v1.DetokenizeRequest\x1a$.payorch.vault.v1.DetokenizeResponse\x12K\n" +
 	"\x06Delete\x12\x1f.payorch.vault.v1.DeleteRequest\x1a .payorch.vault.v1.DeleteResponse\x12W\n" +
 	"\n" +
-	"UpdateCard\x12#.payorch.vault.v1.UpdateCardRequest\x1a$.payorch.vault.v1.UpdateCardResponseb\x06proto3"
+	"UpdateCard\x12#.payorch.vault.v1.UpdateCardRequest\x1a$.payorch.vault.v1.UpdateCardResponse\x12`\n" +
+	"\rDescribeToken\x12&.payorch.vault.v1.DescribeTokenRequest\x1a'.payorch.vault.v1.DescribeTokenResponseb\x06proto3"
 
 var (
 	file_payorch_vault_v1_vault_proto_rawDescOnce sync.Once
@@ -824,7 +941,7 @@ func file_payorch_vault_v1_vault_proto_rawDescGZIP() []byte {
 	return file_payorch_vault_v1_vault_proto_rawDescData
 }
 
-var file_payorch_vault_v1_vault_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_payorch_vault_v1_vault_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_payorch_vault_v1_vault_proto_goTypes = []any{
 	(*TokenizeRequest)(nil),       // 0: payorch.vault.v1.TokenizeRequest
 	(*TokenizeResponse)(nil),      // 1: payorch.vault.v1.TokenizeResponse
@@ -836,39 +953,45 @@ var file_payorch_vault_v1_vault_proto_goTypes = []any{
 	(*DeleteResponse)(nil),        // 7: payorch.vault.v1.DeleteResponse
 	(*UpdateCardRequest)(nil),     // 8: payorch.vault.v1.UpdateCardRequest
 	(*UpdateCardResponse)(nil),    // 9: payorch.vault.v1.UpdateCardResponse
-	nil,                           // 10: payorch.vault.v1.ForwardRequest.HeadersEntry
-	nil,                           // 11: payorch.vault.v1.ForwardResponse.HeadersEntry
-	(*v1.RequestContext)(nil),     // 12: payorch.common.v1.RequestContext
-	(*v1.PaymentMethodRef)(nil),   // 13: payorch.common.v1.PaymentMethodRef
-	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
+	(*DescribeTokenRequest)(nil),  // 10: payorch.vault.v1.DescribeTokenRequest
+	(*DescribeTokenResponse)(nil), // 11: payorch.vault.v1.DescribeTokenResponse
+	nil,                           // 12: payorch.vault.v1.ForwardRequest.HeadersEntry
+	nil,                           // 13: payorch.vault.v1.ForwardResponse.HeadersEntry
+	(*v1.RequestContext)(nil),     // 14: payorch.common.v1.RequestContext
+	(*v1.PaymentMethodRef)(nil),   // 15: payorch.common.v1.PaymentMethodRef
+	(*timestamppb.Timestamp)(nil), // 16: google.protobuf.Timestamp
 }
 var file_payorch_vault_v1_vault_proto_depIdxs = []int32{
-	12, // 0: payorch.vault.v1.TokenizeRequest.context:type_name -> payorch.common.v1.RequestContext
-	13, // 1: payorch.vault.v1.TokenizeResponse.payment_method:type_name -> payorch.common.v1.PaymentMethodRef
-	14, // 2: payorch.vault.v1.TokenizeResponse.created_at:type_name -> google.protobuf.Timestamp
-	12, // 3: payorch.vault.v1.ForwardRequest.context:type_name -> payorch.common.v1.RequestContext
-	10, // 4: payorch.vault.v1.ForwardRequest.headers:type_name -> payorch.vault.v1.ForwardRequest.HeadersEntry
-	11, // 5: payorch.vault.v1.ForwardResponse.headers:type_name -> payorch.vault.v1.ForwardResponse.HeadersEntry
-	12, // 6: payorch.vault.v1.DetokenizeRequest.context:type_name -> payorch.common.v1.RequestContext
-	12, // 7: payorch.vault.v1.DeleteRequest.context:type_name -> payorch.common.v1.RequestContext
-	14, // 8: payorch.vault.v1.DeleteResponse.deleted_at:type_name -> google.protobuf.Timestamp
-	12, // 9: payorch.vault.v1.UpdateCardRequest.context:type_name -> payorch.common.v1.RequestContext
-	13, // 10: payorch.vault.v1.UpdateCardResponse.payment_method:type_name -> payorch.common.v1.PaymentMethodRef
-	0,  // 11: payorch.vault.v1.TokenVaultService.Tokenize:input_type -> payorch.vault.v1.TokenizeRequest
-	2,  // 12: payorch.vault.v1.TokenVaultService.Forward:input_type -> payorch.vault.v1.ForwardRequest
-	4,  // 13: payorch.vault.v1.TokenVaultService.Detokenize:input_type -> payorch.vault.v1.DetokenizeRequest
-	6,  // 14: payorch.vault.v1.TokenVaultService.Delete:input_type -> payorch.vault.v1.DeleteRequest
-	8,  // 15: payorch.vault.v1.TokenVaultService.UpdateCard:input_type -> payorch.vault.v1.UpdateCardRequest
-	1,  // 16: payorch.vault.v1.TokenVaultService.Tokenize:output_type -> payorch.vault.v1.TokenizeResponse
-	3,  // 17: payorch.vault.v1.TokenVaultService.Forward:output_type -> payorch.vault.v1.ForwardResponse
-	5,  // 18: payorch.vault.v1.TokenVaultService.Detokenize:output_type -> payorch.vault.v1.DetokenizeResponse
-	7,  // 19: payorch.vault.v1.TokenVaultService.Delete:output_type -> payorch.vault.v1.DeleteResponse
-	9,  // 20: payorch.vault.v1.TokenVaultService.UpdateCard:output_type -> payorch.vault.v1.UpdateCardResponse
-	16, // [16:21] is the sub-list for method output_type
-	11, // [11:16] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	14, // 0: payorch.vault.v1.TokenizeRequest.context:type_name -> payorch.common.v1.RequestContext
+	15, // 1: payorch.vault.v1.TokenizeResponse.payment_method:type_name -> payorch.common.v1.PaymentMethodRef
+	16, // 2: payorch.vault.v1.TokenizeResponse.created_at:type_name -> google.protobuf.Timestamp
+	14, // 3: payorch.vault.v1.ForwardRequest.context:type_name -> payorch.common.v1.RequestContext
+	12, // 4: payorch.vault.v1.ForwardRequest.headers:type_name -> payorch.vault.v1.ForwardRequest.HeadersEntry
+	13, // 5: payorch.vault.v1.ForwardResponse.headers:type_name -> payorch.vault.v1.ForwardResponse.HeadersEntry
+	14, // 6: payorch.vault.v1.DetokenizeRequest.context:type_name -> payorch.common.v1.RequestContext
+	14, // 7: payorch.vault.v1.DeleteRequest.context:type_name -> payorch.common.v1.RequestContext
+	16, // 8: payorch.vault.v1.DeleteResponse.deleted_at:type_name -> google.protobuf.Timestamp
+	14, // 9: payorch.vault.v1.UpdateCardRequest.context:type_name -> payorch.common.v1.RequestContext
+	15, // 10: payorch.vault.v1.UpdateCardResponse.payment_method:type_name -> payorch.common.v1.PaymentMethodRef
+	14, // 11: payorch.vault.v1.DescribeTokenRequest.context:type_name -> payorch.common.v1.RequestContext
+	15, // 12: payorch.vault.v1.DescribeTokenResponse.payment_method:type_name -> payorch.common.v1.PaymentMethodRef
+	0,  // 13: payorch.vault.v1.TokenVaultService.Tokenize:input_type -> payorch.vault.v1.TokenizeRequest
+	2,  // 14: payorch.vault.v1.TokenVaultService.Forward:input_type -> payorch.vault.v1.ForwardRequest
+	4,  // 15: payorch.vault.v1.TokenVaultService.Detokenize:input_type -> payorch.vault.v1.DetokenizeRequest
+	6,  // 16: payorch.vault.v1.TokenVaultService.Delete:input_type -> payorch.vault.v1.DeleteRequest
+	8,  // 17: payorch.vault.v1.TokenVaultService.UpdateCard:input_type -> payorch.vault.v1.UpdateCardRequest
+	10, // 18: payorch.vault.v1.TokenVaultService.DescribeToken:input_type -> payorch.vault.v1.DescribeTokenRequest
+	1,  // 19: payorch.vault.v1.TokenVaultService.Tokenize:output_type -> payorch.vault.v1.TokenizeResponse
+	3,  // 20: payorch.vault.v1.TokenVaultService.Forward:output_type -> payorch.vault.v1.ForwardResponse
+	5,  // 21: payorch.vault.v1.TokenVaultService.Detokenize:output_type -> payorch.vault.v1.DetokenizeResponse
+	7,  // 22: payorch.vault.v1.TokenVaultService.Delete:output_type -> payorch.vault.v1.DeleteResponse
+	9,  // 23: payorch.vault.v1.TokenVaultService.UpdateCard:output_type -> payorch.vault.v1.UpdateCardResponse
+	11, // 24: payorch.vault.v1.TokenVaultService.DescribeToken:output_type -> payorch.vault.v1.DescribeTokenResponse
+	19, // [19:25] is the sub-list for method output_type
+	13, // [13:19] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_payorch_vault_v1_vault_proto_init() }
@@ -882,7 +1005,7 @@ func file_payorch_vault_v1_vault_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_payorch_vault_v1_vault_proto_rawDesc), len(file_payorch_vault_v1_vault_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

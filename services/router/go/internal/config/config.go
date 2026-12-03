@@ -7,6 +7,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/thew0lf/payment-orchestrator/services/router/go/internal/filter"
 	"os"
 	"slices"
 	"time"
@@ -53,23 +54,12 @@ type RoutingConfig struct {
 	FailoverPool []string       `yaml:"failoverPool" json:"failoverPool,omitempty"`
 }
 
-// When is a rule condition; every set field must match.
-type When struct {
-	AttemptKinds   []string `yaml:"attemptKinds" json:"attemptKinds,omitempty"`
-	CardBrands     []string `yaml:"cardBrands" json:"cardBrands,omitempty"`
-	BinPrefixes    []string `yaml:"binPrefixes" json:"binPrefixes,omitempty"`
-	Countries      []string `yaml:"customerCountries" json:"customerCountries,omitempty"`
-	BrandIDs       []string `yaml:"brandIds" json:"brandIds,omitempty"`
-	AmountMinorGte int64    `yaml:"amountMinorGte" json:"amountMinorGte,omitempty"`
-	MinContinuity  int32    `yaml:"minContinuityLevel" json:"minContinuityLevel,omitempty"`
-}
-
 // Rule switches to a named config, or blocks the attempt.
 type Rule struct {
-	Name  string `yaml:"name" json:"name"`
-	When  When   `yaml:"when" json:"when"`
-	Use   string `yaml:"use" json:"use,omitempty"`
-	Block bool   `yaml:"block" json:"block,omitempty"`
+	Name  string      `yaml:"name" json:"name"`
+	When  filter.Node `yaml:"when" json:"when"`
+	Use   string      `yaml:"use" json:"use,omitempty"`
+	Block bool        `yaml:"block" json:"block,omitempty"`
 }
 
 // Tenant is a tenant's pool, configs and rules.
@@ -170,6 +160,9 @@ func Parse(b []byte) (*File, error) {
 			return nil, fmt.Errorf("tenant %s: default config %q does not exist", id, t.Default)
 		}
 		for _, r := range t.Rules {
+			if err := r.When.Validate(); err != nil {
+				return nil, fmt.Errorf("tenant %s: rule %s: %w", id, r.Name, err)
+			}
 			if !r.Block && !names[r.Use] {
 				return nil, fmt.Errorf("tenant %s: rule %s uses unknown config %q", id, r.Name, r.Use)
 			}

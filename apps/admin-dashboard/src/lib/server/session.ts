@@ -1,10 +1,10 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, sign as cryptoSign, timingSafeEqual } from "node:crypto";
 
 /**
  * Session handling for the BFF. The browser holds only an httpOnly, SameSite=strict cookie; the
- * access token for the core lives server side. In production the session comes from OIDC
- * (authorization code with PKCE) and carries the IdP's access token. For local demo runs a signed
- * persona cookie stands in, and the demo login page is disabled when OIDC is configured.
+ * core's bearer token is minted per call server side. With OIDC_ISSUER set, the session comes from
+ * the identity provider (authorization code with PKCE, oidc.ts) and carries no provider token. For
+ * local demo runs a signed persona cookie stands in, refused whenever OIDC is configured.
  */
 
 export type Role = "ops" | "finance" | "risk" | "viewer";
@@ -29,9 +29,9 @@ export const PERSONAS: Record<string, Omit<Session, "exp">> = {
 
 /** What each role may do. Mirrors permission codes in the API; the core enforces them again. */
 export const PERMISSIONS: Record<Role, ReadonlySet<string>> = {
-  ops: new Set(["payments:read", "payments:write", "payments:refund", "merchant_accounts:read", "routing:read", "payouts:read", "webhooks:read", "webhooks:manage", "events:read"]),
-  finance: new Set(["payments:read", "payouts:read", "payouts:write", "merchant_accounts:read", "events:read"]),
-  risk: new Set(["payments:read", "routing:read", "merchant_accounts:read", "events:read"]),
+  ops: new Set(["payments:read", "payments:write", "payments:refund", "merchant_accounts:read", "merchant_accounts:write", "routing:read", "payouts:read", "webhooks:read", "webhooks:manage", "rules:read", "alert_groups:read", "events:read", "cases:read"]),
+  finance: new Set(["payments:read", "payees:read", "payees:write", "payouts:read", "payouts:write", "merchant_accounts:read", "events:read"]),
+  risk: new Set(["payments:read", "routing:read", "merchant_accounts:read", "rules:read", "rules:write", "rules:promote", "alert_groups:read", "events:read", "cases:read", "cases:write"]),
   viewer: new Set(["payments:read", "merchant_accounts:read"]),
 };
 
@@ -44,7 +44,7 @@ function secret(): Buffer {
   return Buffer.from(s);
 }
 
-function sign(payload: string): string {
+export function sign(payload: string): string {
   return createHmac("sha256", secret()).update(payload).digest("base64url");
 }
 
@@ -62,6 +62,7 @@ export function decode(cookie: string | undefined, now = Date.now()): Session | 
   if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
   try {
     const s = JSON.parse(Buffer.from(body, "base64url").toString()) as Session;
+    if (typeof s.sub !== "string" || typeof s.tenantId !== "string" || !Object.hasOwn(PERMISSIONS, s.role)) return null;
     return s.exp * 1000 > now ? s : null;
   } catch {
     return null;
@@ -76,15 +77,30 @@ export function can(session: Session | null, permission: string): boolean {
 export const demoAllowed = () => process.env.NODE_ENV !== "production" || process.env.DEMO === "true";
 /** The built-in demo backend serves the API when no core is configured and demos are allowed. */
 export const demoMode = () => !process.env.CORE_BASE_URL && demoAllowed();
-/** Reserved for single sign-on (backlog F4). When set, persona sign-in is refused. */
+/** Single sign-on (oidc.ts). When an issuer is set, persona sign-in is refused. */
 export const oidcConfigured = () => !!process.env.OIDC_ISSUER;
 export const personaLoginAllowed = () => demoAllowed() && !oidcConfigured();
 
 /**
- * The core's bearer token for a session. Tokens never go into the cookie (ADR 4): with single
- * sign-on (backlog F4) they live server side, keyed by the session subject. Until then there is
- * no token to send, so a configured core sees an unauthenticated call and refuses it.
+ * The core's bearer token for a session: a two-minute ES256 JWT signed by this BFF, naming the
+ * operator, tenant and role. The core verifies it against the BFF's public key and decides the
+ * permissions from its own role table. Minted per call and never stored in the cookie (ADR 4).
  */
-export function bearerFor(_session: Session): string | undefined {
-  return undefined;
+export function bearerFor(session: Session, now = Date.now()): string | undefined {
+  const key = process.env.CONSOLE_TOKEN_KEY;
+  if (!key) return undefined;
+  const iat = Math.floor(now / 1000);
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const input = `${b64({ alg: "ES256", typ: "JWT" })}.${b64({
+    iss: process.env.CONSOLE_TOKEN_ISSUER ?? "payorch-console",
+    aud: "payorch-core",
+    sub: session.sub,
+    tenant_id: session.tenantId,
+    role: session.role,
+    iat,
+    exp: iat + 120,
+    jti: randomUUID(),
+  })}`;
+  const sig = cryptoSign("sha256", Buffer.from(input), { key: Buffer.from(key, "base64").toString(), dsaEncoding: "ieee-p1363" });
+  return `${input}.${sig.toString("base64url")}`;
 }

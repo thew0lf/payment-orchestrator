@@ -1,0 +1,58 @@
+# Admission: pods in the payorch namespace, and ephemeral containers added to them, run only images
+# signed by this repository's deploy workflow on main (keyless, Sigstore), with a signed SPDX SBOM
+# attached, and referenced by digest.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: payorch-verify-images
+  annotations:
+    policies.kyverno.io/title: Signed images only
+    policies.kyverno.io/description: Refuses pods whose images are not signed by the payment-orchestrator deploy workflow.
+spec:
+  validationFailureAction: Enforce
+  background: false
+  webhookTimeoutSeconds: 15
+  rules:
+    - name: signed-by-the-deploy-workflow
+      match:
+        any:
+          - resources:
+              kinds: [Pod, Pod/ephemeralcontainers]
+              namespaces: [payorch]
+      verifyImages:
+        - imageReferences: ["ghcr.io/thew0lf/payorch-*"]
+          mutateDigest: false
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keyless:
+                    issuer: https://token.actions.githubusercontent.com
+                    subject: https://github.com/thew0lf/payment-orchestrator/.github/workflows/deploy.yml@refs/heads/main
+                    rekor:
+                      url: https://rekor.sigstore.dev
+          attestations:
+            - type: https://spdx.dev/Document
+              attestors:
+                - entries:
+                    - keyless:
+                        issuer: https://token.actions.githubusercontent.com
+                        subject: https://github.com/thew0lf/payment-orchestrator/.github/workflows/deploy.yml@refs/heads/main
+                        rekor:
+                          url: https://rekor.sigstore.dev
+    - name: only-our-registry
+      match:
+        any:
+          - resources:
+              kinds: [Pod, Pod/ephemeralcontainers]
+              namespaces: [payorch]
+      validate:
+        message: Images in payorch come from ghcr.io/thew0lf/payorch-* by digest.
+        pattern:
+          spec:
+            =(initContainers):
+              - image: "ghcr.io/thew0lf/payorch-*@sha256:*"
+            =(ephemeralContainers):
+              - image: "ghcr.io/thew0lf/payorch-*@sha256:*"
+            containers:
+              - image: "ghcr.io/thew0lf/payorch-*@sha256:*"

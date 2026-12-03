@@ -1,13 +1,15 @@
 name: connector-gateway
 zone: cde
-controls: [network_segmentation, configuration_monitoring, audit_logging, availability_redundancy, egress_control]
+controls: [network_segmentation, configuration_monitoring, audit_logging, availability_redundancy, egress_control, encryption_in_transit]
 ports:
   - { name: grpc, port: 50063, appProtocol: grpc }
 probe: { kind: grpc, port: 50063 }
+metrics: { port: 50063, path: /metrics }
 env:
   PORT: "50063"
   SIM_LATENCY_SCALE: "1"
-secretEnvFrom: [connector-gateway-keys]
+  VAULT_URL: http://token-vault:50061
+secretFiles: [connector-gateway-keys]
 networkPolicy:
   ingressFrom: [{ app: payments-core }, { app: webhook-ingester }]
   egressTo: [{ app: token-vault, port: 50061 }]

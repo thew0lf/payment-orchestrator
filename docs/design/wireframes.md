@@ -1,7 +1,10 @@
 # Operator console: wireframes and screen inventory
 
-Status: the screens marked **built** run in `apps/admin-dashboard` against the demo backend and the
-core's API profile. The rest are designed here and scheduled in the backlog.
+Status: the screens marked **built** run in `apps/admin-dashboard`, live against the core with signed
+operator tokens or on the demo backend. Rules, Alerts and credential rotation on Integrations use
+resources the Kotlin core does not serve (`rules`, `alertGroups`, `events`,
+`merchantAccounts/{id}:rotateCredential`), so they run on the demo backend. Screens marked
+**designed** are specified here.
 
 The console is for operations, finance and risk staff at a tenant, and for platform support. It
 shows what the platform did and why, and it lets a permitted user act on one payment at a time.
@@ -20,9 +23,9 @@ Every action carries a `requestId` and `If-Match`, so a retried click never acts
 |  Routing history   |  +----------+ +-----------+ +-------------+ +-------------+   |
 |  Payouts           |                                                               |
 |  Webhooks          |  Declines by normalized code   | Next cutoffs (calendar)      |
-|  (Rules)           |  issuer unavailable      6     | ACH same day  submit 19:45   |
-|  (Integrations)    |  insufficient funds      4     | ACH standard  submit 22:15   |
-|  (Alerts)          |                                |                              |
+|  Rules             |  issuer unavailable      6     | ACH same day  submit 19:45   |
+|  Integrations      |  insufficient funds      4     | ACH standard  submit 22:15   |
+|  Alerts            |                                |                              |
 | [demo data]        |  Needs attention: UNKNOWN payments, owned by the reconciler  |
 | Dana Ortiz, ops    |                                                               |
 +--------------------+---------------------------------------------------------------+
@@ -35,17 +38,17 @@ finance user sees payouts; risk sees routing history. The core enforces the same
 
 | Screen | Status | Shows | Actions (permission) |
 |---|---|---|---|
-| Sign in | built | Demo personas (development, or `DEMO=true`); single sign-on is designed, backlog F4 | |
-| Overview | built | Approval rate, captured volume, reconciler queue, declines by normalized code, next cutoffs | |
+| Sign in | built | Demo personas (development, or `DEMO=true`); single sign-on through `OIDC_ISSUER` | |
+| Overview | built | Approval rate, captured volume, reconciler queue, declines by normalized code, next cutoffs, operations assistant panel | |
 | Payments | built | Filterable, paged list; SCIM filter box with server-side validation | |
-| Payment detail | built | Summary, risk, settlement, every cascade hop with the config that chose it, routing reasons, refunds | Capture, void (`payments:write`); refund (`payments:refund`) |
+| Payment detail | built | Summary, risk with score drivers and shadow rules, settlement, every cascade hop with the config that chose it, routing reasons, refunds, fraud-case assistant panel | Capture, void (`payments:write`); refund (`payments:refund`) |
 | Merchant accounts | built | Circuit, approval rate, cap meters, brands | |
 | Routing history | built | Decisions with config version, rule, cascade | |
 | Payouts | built | Rails, speeds, settlement status, remittance, banking calendar cutoffs | |
 | Webhooks | built | Endpoints with health and secret rotation window, deliveries with attempts | |
-| Rules | designed | Builder with filter tree, preview sentence, shadow results, simulator | Create, promote (`rules:promote`, two people) |
-| Integrations | designed | Processor and provider cards from `Describe` plus router health, credential references, impact panel | Rotate credential (`integrations:manage`) |
-| Alerts | designed | Alert groups, channels, delivery history from `rule.fired` events | Edit groups (`alerts:manage`) |
+| Rules | built | Routing, risk and alert rules with lifecycle and shadow results; builder with the condition tree, preview sentence and a simulator over pasted facts | Create a draft, request promotion (`rules:write`); approve promotion (`rules:promote`, refused for the person who requested it) |
+| Integrations | built | One card per processor: its merchant accounts with circuit, approval rate and credential rotation dates | Rotate credential to a new secrets reference (`merchant_accounts:write`) |
+| Alerts | built | Alert groups with channels and severities, and recent `rule.fired` events with mode and effects | |
 | Disputes | designed | Evidence package, deadlines, outcome | Submit evidence (`disputes:manage`) |
 
 ## Payment detail
@@ -57,7 +60,7 @@ pay_0003yj
 | Customer cus_00009i   Method card   Reference ord-20131 | [Capture] [Void]    |
 | Merchant ma_00002x    Processor proc_cobalt             | [402.04  ] [Refund] |
 | Decline issuer unavailable (soft, cascade)              | requestId + If-Match|
-| Risk approve 0.10 risk-2026.11.1                        +---------------------+
+| Risk approve 0.10 risk-2026.12.1                        +---------------------+
 +---------------------------------------------------------+
 +-- Attempts: every hop of the cascade ---------------------------------------+
 | #  Hop  Merchant account  Outcome   Decline                 Config     Lat.  |

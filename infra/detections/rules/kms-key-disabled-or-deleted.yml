@@ -1,0 +1,14 @@
+title: KMS key disabled or scheduled for deletion
+id: 1fba4e75-7162-49aa-ba9f-53caf078fa65
+status: stable
+description: Disabling or deleting a customer managed key makes the data it protects unreadable, including the vault, the ledger and the logs.
+references: [PCI DSS 3.6.1, SOC 2 CC6.1, ISO 27001 A.8.24]
+logsource: { product: aws, service: cloudtrail, definition: OCSF API Activity (6003) from Security Lake }
+detection:
+  selection:
+    class_uid: 6003
+    api.service.name: kms.amazonaws.com
+    api.operation: [ScheduleKeyDeletion, DisableKey, PutKeyPolicy, DisableKeyRotation]
+  condition: selection
+level: high
+tags: [attack.impact, attack.t1485]

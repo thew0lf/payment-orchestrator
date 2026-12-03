@@ -69,15 +69,18 @@ async fn start(
         http,
         fingerprint_key: Zeroizing::new(b"fingerprint-test-key".to_vec()),
         policy: AccessPolicy {
+            callers: Default::default(),
             tokenize: set(&["hosted-fields"]),
             forward: set(&["connector-gateway"]),
             detokenize: set(&["break-glass"]),
             manage: set(&["connector-gateway"]),
+            describe: set(&["connector-gateway"]),
             forward_hosts: HashMap::from([(
                 "proc_sim".into(),
                 vec!["api.processor.example".into()],
             )]),
         },
+        bins: token_vault::bins::BinTable::parse("411111,GB,debit\n5,US,credit\n").unwrap(),
     };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -105,8 +108,12 @@ fn ctx(tenant: &str) -> Option<RequestContext> {
 
 fn as_caller<T>(msg: T, caller: &str) -> tonic::Request<T> {
     let mut r = tonic::Request::new(msg);
+    // What the mesh sidecar sets from the verified client certificate.
+    let xfcc = format!(
+        "By=spiffe://cluster.local/ns/payorch/sa/token-vault;Hash=00;URI=spiffe://cluster.local/ns/payorch/sa/{caller}"
+    );
     r.metadata_mut()
-        .insert("x-caller-id", caller.parse().unwrap());
+        .insert("x-forwarded-client-cert", xfcc.parse().unwrap());
     r
 }
 
@@ -178,7 +185,7 @@ async fn tokenize_rejects_bad_cards_and_unknown_callers() {
                 exp_year: 2030,
                 ..Default::default()
             },
-            "payments-core",
+            "connector-gateway",
         ))
         .await;
     assert_eq!(
@@ -428,4 +435,52 @@ async fn delete_erases() {
         ))
         .await;
     assert_eq!(gone.unwrap_err().code(), Code::NotFound);
+}
+
+#[tokio::test]
+async fn describe_token_returns_card_facts_to_allowed_callers_only() {
+    let mut c = start(Arc::default(), kek()).await;
+    let t = tokenize(&mut c, "ten_1", "cus_1", "4111111111111111").await;
+    let token = t.payment_method.unwrap().token;
+    let facts = c
+        .describe_token(as_caller(
+            DescribeTokenRequest {
+                context: ctx("ten_1"),
+                token: token.clone(),
+            },
+            "connector-gateway",
+        ))
+        .await
+        .unwrap()
+        .into_inner();
+    let card = facts.payment_method.unwrap().card.unwrap();
+    assert_eq!((card.bin.as_str(), card.last4.as_str()), ("411111", "1111"));
+    assert_eq!(
+        (card.issuer_country.as_str(), card.funding.as_str()),
+        ("GB", "debit")
+    );
+    assert!(!card.fingerprint.is_empty());
+    assert!(!format!("{card:?}").contains("4111111111111111"));
+    let refused = c
+        .describe_token(as_caller(
+            DescribeTokenRequest {
+                context: ctx("ten_1"),
+                token: token.clone(),
+            },
+            "hosted-fields",
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), tonic::Code::PermissionDenied);
+    let other_tenant = c
+        .describe_token(as_caller(
+            DescribeTokenRequest {
+                context: ctx("ten_2"),
+                token,
+            },
+            "connector-gateway",
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(other_tenant.code(), tonic::Code::NotFound);
 }

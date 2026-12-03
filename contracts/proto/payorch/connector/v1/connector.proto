@@ -41,6 +41,10 @@ service ProcessorConnectorService {
   // processor token. For Amazon Pay and PayPal the payload is an order or charge-permission reference
   // and nothing is decrypted. No PAN or DPAN leaves this call.
   rpc DecryptWalletToken(DecryptWalletTokenRequest) returns (DecryptWalletTokenResponse);
+  // DescribePaymentMethod returns the non-sensitive facts of a vault token (brand, BIN, last four,
+  // issuing country, funding, expiry, fingerprint), read from the vault inside the PCI zone, so
+  // the core can route and score without calling the vault. Never the card number.
+  rpc DescribePaymentMethod(DescribePaymentMethodRequest) returns (DescribePaymentMethodResponse);
 }
 
 // Outcome is the normalized result of a processor call.
@@ -197,8 +201,9 @@ message AuthorizeRequest {
   bool capture_now = 5;
   // Platform payment id, sent to the processor as the merchant reference.
   string payment_id = 6;
-  // Soft descriptor shown on the statement.
-  string descriptor = 7;
+  // Soft descriptor shown on the statement. (Not "descriptor": that collides with protobuf's
+  // generated getDescriptor() in Java and Kotlin.)
+  string statement_descriptor = 7;
   // Stored credential flags for recurring and MIT.
   CredentialOnFile credential_on_file = 8;
   // Enhanced data.
@@ -225,7 +230,7 @@ message AuthorizeResponse {
   string auth_code = 3;
   // Decline details when declined.
   payorch.common.v1.Decline decline = 4;
-  // AVS result code, normalized to the ISO 8583 style letters.
+  // AVS result, normalized to the card network AVS letters.
   string avs_result = 5;
   // CVV result code.
   string cvv_result = 6;
@@ -495,4 +500,20 @@ message DecryptWalletTokenResponse {
   string cryptogram_ref = 3;
   // Decline details when refused.
   payorch.common.v1.Decline decline = 4;
+}
+
+// DescribePaymentMethodRequest names a vault token.
+message DescribePaymentMethodRequest {
+  // Request context; the tenant owns the token.
+  payorch.common.v1.RequestContext context = 1;
+  // Platform vault token.
+  string token = 2;
+}
+
+// DescribePaymentMethodResponse carries the token's card facts.
+message DescribePaymentMethodResponse {
+  // The token with its card facts.
+  payorch.common.v1.PaymentMethodRef payment_method = 1;
+  // True when the card was closed by the account updater.
+  bool disabled = 2;
 }

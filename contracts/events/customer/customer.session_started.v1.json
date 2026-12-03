@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://payment-orchestrator.example/events/customer/customer.session_started.v1.json",
+  "title": "customer.session_started",
+  "description": "A customer signed in or a checkout session started, with the device and network it came from. Hashes only, never raw values.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "customer_id",
+    "session_id",
+    "device"
+  ],
+  "properties": {
+    "customer_id": {
+      "type": "string"
+    },
+    "session_id": {
+      "type": "string"
+    },
+    "device": {
+      "type": "string",
+      "description": "Device fingerprint from the SDK."
+    },
+    "ip_hash": {
+      "type": "string"
+    },
+    "channel": {
+      "enum": [
+        "sign_in",
+        "checkout",
+        "password_reset"
+      ]
+    }
+  }
+}

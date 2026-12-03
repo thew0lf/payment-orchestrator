@@ -1,0 +1,14 @@
+title: Card data detokenized by the vault
+id: a45ebfa7-1e55-45a5-858d-fea5a0bd0340
+status: stable
+description: Detokenize returns card data and is off for every caller by default; any allowed call is reviewed.
+references: [PCI DSS 10.2.1.1, PCI DSS 3.3.1]
+logsource: { product: payorch, service: token-vault, definition: vault.audit records from the audit log group }
+detection:
+  selection:
+    event: vault.audit
+    action: detokenize
+    outcome: allowed
+  condition: selection
+level: high
+tags: [attack.collection]

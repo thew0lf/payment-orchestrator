@@ -24,11 +24,15 @@ class Model:
             raise ValueError(f"model {meta['version']} was trained on a different feature layout")
         self.version: str = meta["version"]
         self.metrics: dict = meta.get("metrics", {})
+        # Training score distribution, for drift checks.
+        self.reference: dict | None = meta.get("reference")
         self._booster = lgb.Booster(model_file=str(path))
 
     def predict(self, x: list[float], top: int = 5) -> Prediction:
         arr = np.asarray([x], dtype=np.float64)
         score = float(self._booster.predict(arr)[0])
+        if top == 0:
+            return Prediction(score=score, contributions=[])
         # SHAP-style contributions in log-odds space; the last column is the bias term.
         contrib = self._booster.predict(arr, pred_contrib=True)[0][:-1]
         ranked = sorted(zip(FEATURES, (float(c) for c in contrib)), key=lambda kv: abs(kv[1]), reverse=True)

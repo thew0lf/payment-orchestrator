@@ -468,13 +468,19 @@ resource "aws_cloudwatch_event_target" "control_failure" {
   arn  = aws_sns_topic.security.arn
 }
 
+# EventBridge rules and CloudWatch alarms in this account publish here.
 data "aws_iam_policy_document" "security_topic" {
   statement {
     actions   = ["sns:Publish"]
     resources = [aws_sns_topic.security.arn]
     principals {
       type        = "Service"
-      identifiers = ["events.amazonaws.com"]
+      identifiers = ["events.amazonaws.com", "cloudwatch.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account]
     }
   }
 }

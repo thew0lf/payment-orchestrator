@@ -1,4 +1,6 @@
 {{- if not (has .Values.zone (list "cde" "connected" "out")) }}{{ fail "zone must be cde, connected or out" }}{{ end }}
+{{- if and (eq .Values.zone "cde") (not .Values.mesh.enabled) }}{{ fail "a cde workload runs in the mesh" }}{{ end }}
+{{- if and (eq .Values.zone "cde") (not .Values.securityGroupIds) }}{{ fail "a cde workload needs securityGroupIds (aws-pci-zone outputs)" }}{{ end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -17,9 +19,21 @@ spec:
     matchLabels: {{- include "svc.selector" . | nindent 6 }}
   template:
     metadata:
-      labels: {{- include "svc.labels" . | nindent 8 }}
+      labels:
+        {{- include "svc.labels" . | nindent 8 }}
+        sidecar.istio.io/inject: {{ .Values.mesh.enabled | quote }}
       annotations:
         checksum/config: {{ toJson .Values.configFiles | sha256sum }}
+        {{- if .Values.mesh.enabled }}
+        # The app starts only after the sidecar holds its certificate, so calls to mesh peers always use mTLS.
+        proxy.istio.io/config: '{"holdApplicationUntilProxyStarts": true}'
+        {{- end }}
+        {{- with .Values.metrics }}
+        # The sidecar scrapes these and serves them merged on port 15020.
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .port | quote }}
+        prometheus.io/path: {{ .path | quote }}
+        {{- end }}
     spec:
       serviceAccountName: {{ include "svc.name" . }}
       automountServiceAccountToken: false
@@ -61,12 +75,6 @@ spec:
             {{- range $k, $v := .Values.env }}
             - { name: {{ $k }}, value: {{ $v | quote }} }
             {{- end }}
-          {{- with .Values.secretEnvFrom }}
-          envFrom:
-            {{- range . }}
-            - secretRef: { name: {{ . }} }
-            {{- end }}
-          {{- end }}
           {{- $probe := .Values.probe }}
           {{- /* Liveness proves the process answers; readiness also checks what the service cannot work without. */}}
           {{- $check := ternary (dict "grpc" (dict "port" $probe.port)) (dict "httpGet" (dict "path" $probe.path "port" $probe.port)) (eq $probe.kind "grpc") }}
@@ -91,10 +99,18 @@ spec:
             {{- if .Values.configFiles }}
             - { name: config, mountPath: /etc/payorch, readOnly: true }
             {{- end }}
+            {{- /* Secrets are files, never environment: each key of each Secret is /run/secrets/<secret>/<KEY>. */}}
+            {{- range .Values.secretFiles }}
+            - { name: secret-{{ . }}, mountPath: /run/secrets/{{ . }}, readOnly: true }
+            {{- end }}
       volumes:
         - name: tmp
           emptyDir: { sizeLimit: 64Mi }
         {{- if .Values.configFiles }}
         - name: config
           configMap: { name: {{ include "svc.name" . }} }
+        {{- end }}
+        {{- range .Values.secretFiles }}
+        - name: secret-{{ . }}
+          secret: { secretName: {{ . }}, defaultMode: 0440 }
         {{- end }}

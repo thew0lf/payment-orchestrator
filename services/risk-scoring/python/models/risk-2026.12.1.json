@@ -1,0 +1,60 @@
+{
+  "version": "risk-2026.12.1",
+  "features": [
+    "log_amount_usd",
+    "is_initial",
+    "is_trial",
+    "is_rebill",
+    "country_mismatch",
+    "prepaid",
+    "velocity_card_1h",
+    "velocity_email_24h",
+    "distinct_cards_email_24h",
+    "hour_of_day",
+    "avs_match",
+    "avs_no_match",
+    "avs_partial",
+    "cvv_no_match",
+    "three_ds_authenticated",
+    "three_ds_failed",
+    "network_token",
+    "wallet"
+  ],
+  "seed": 20261202,
+  "metrics": {
+    "auc": 0.834,
+    "positive_rate": 0.0226,
+    "rows": 60000
+  },
+  "trained_on": "synthetic",
+  "reference": {
+    "score_edges": [
+      0.00324,
+      0.004516,
+      0.006075,
+      0.00773,
+      0.010521,
+      0.012578,
+      0.016804,
+      0.025491,
+      0.049662
+    ],
+    "score_shares": [
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.098583,
+      0.10125,
+      0.100167,
+      0.1
+    ]
+  },
+  "inputs_without_source": [
+    "three_ds_authenticated",
+    "three_ds_failed",
+    "wallet"
+  ]
+}

@@ -52,7 +52,7 @@
     <ul>
       <li><b>Contracts are the constant.</b> OpenAPI, Protobuf and JSON Schema define every boundary. Code is generated from them, never the other way round.</li>
       <li><b>Correct by construction.</b> Idempotency end to end, an explicit payment state machine with an UNKNOWN state, processor calls outside database transactions, a double-entry ledger with a transactional outbox, verified webhooks, an automated reconciler.</li>
-      <li><b>Polyglot by design.</b> Each service in the language that fits its problem; the payments core itself implemented three times against one contract so the architecture, not the language, is what is being judged.</li>
+      <li><b>Polyglot by design.</b> Each service in the language that fits its problem; the payments core is defined by one contract and one end-to-end smoke run that any implementation must pass, so the architecture, not the language, is what is being judged.</li>
       <li><b>AI assists, people and policy decide.</b> Models score, rank and draft. They never move money, they are versioned, and every one has a kill switch.</li>
     </ul>
   </div>
@@ -70,7 +70,7 @@
     <thead><tr><th style="width:22%">Level</th><th>Meaning</th><th style="width:34%">Evidence in the repository</th></tr></thead>
     <tbody>
       <tr><td class="lab">Across the system</td><td>Each service in the language that fits the problem.</td><td>Service map in Section 03</td></tr>
-      <tr><td class="lab">Within the core</td><td>The payments core implemented three times against one contract: Kotlin (primary), Go and TypeScript. All three pass the same contract tests and the same simulator runs.</td><td><span class="mono">services/payments-core/{kotlin,go,typescript}</span></td></tr>
+      <tr><td class="lab">Within the core</td><td>The payments core behind one contract, in Kotlin. Another implementation replaces it by serving the same OpenAPI and protobuf contracts and passing <span class="mono">deploy/local/smoke.sh</span>.</td><td><span class="mono">services/payments-core/kotlin</span></td></tr>
       <tr><td class="lab">Data</td><td>Each data shape in the store that fits it: PostgreSQL ledger, Redis hot state, Kafka events, a columnar store for analytics.</td><td>Section 11</td></tr>
       <tr><td class="lab">Delivery</td><td>One AI-assisted workflow and one set of golden paths in every language; one CI matrix.</td><td><span class="mono">.github/workflows</span>, PP-04</td></tr>
     </tbody>
@@ -154,7 +154,7 @@
   <table>
     <thead><tr><th style="width:18%">Family</th><th style="width:22%">Format</th><th>Governs</th><th style="width:26%">Verified by</th></tr></thead>
     <tbody>
-      <tr><td class="lab">Public API</td><td>OpenAPI 3.1 on an AIP profile</td><td>Payments, customers, payment methods and wallet sessions, plans and subscriptions, invoices, disputes, payees and payouts with batches, banking calendar, merchant accounts, routing, webhooks, alert groups, event feed. 111 operations generated from one resource model.</td><td>Schemathesis against all three cores; Redocly lint; breaking-change diff in CI</td></tr>
+      <tr><td class="lab">Public API</td><td>OpenAPI 3.1 on an AIP profile</td><td>Payments, customers, payment methods and wallet sessions, plans and subscriptions, invoices, disputes, payees and payouts with batches, banking calendar, merchant accounts, routing, webhooks, alert groups, event feed. 111 operations generated from one resource model.</td><td>Redocly lint; the generated document checked for drift in CI; the core's permission guard reads <span class="mono">x-required-permissions</span> from it</td></tr>
       <tr><td class="lab">Internal services</td><td>Protobuf 3 · Buf</td><td>ProcessorConnector (with wallet sessions), Router, RiskScoring, TokenVault, PayoutConnector (with remittance and batches), BankingCalendar, Notification, and the event envelope.</td><td><span class="mono">buf lint</span>, <span class="mono">buf breaking</span>, gRPC conformance suite</td></tr>
       <tr><td class="lab">Events</td><td>JSON Schema 2020-12</td><td>65 event bodies across payment, refund, dispute, ACH, settlement, subscription, invoice, payee, payout, wallet, webhook, notification, rule, ledger, routing, tenant and merchant account aggregates.</td><td>Producers validate before the outbox write; consumers validate on read; catalog consistency check</td></tr>
     </tbody>
@@ -210,7 +210,7 @@
 <section>
   <div class="eyebrow">SECTION 05</div>
   <h2>The payments core</h2>
-  <p>The core owns the public API, the payment orchestrator, the state machine, the ledger, subscriptions and invoicing. It is the one service built three times. Each implementation is a thin shell around the same design: the contract defines the surface, Temporal owns the long-running flows, PostgreSQL owns the truth.</p>
+  <p>The core owns the public API, the payment orchestrator, the state machine, the ledger, subscriptions and invoicing. It is the one service designed to be replaced by an implementation in another language. Any implementation is a thin shell around the same design: the contract defines the surface, Temporal owns the long-running flows, PostgreSQL owns the truth.</p>
 
   <h3>Payment state machine</h3>
   <figure class="keep">
@@ -474,22 +474,21 @@
   <ul>
     <li><b>Regions.</b> us-east and us-west active-passive on AWS from the Growth tier; an EU region for tenants with residency requirements at Enterprise.</li>
     <li><b>Observability in every language.</b> OpenTelemetry traces, metrics and logs with the same attribute conventions; one trace crosses Kotlin, Go, Python, Rust and TypeScript, and both clouds.</li>
-    <li><b>Testing.</b> Unit tests per service; Testcontainers for PostgreSQL, MongoDB, Redis and Kafka; Schemathesis against the public API; gRPC conformance against every adapter; simulator-driven end-to-end runs with scripted failures.</li>
-    <li><b>Local development without Docker Desktop.</b> Native runtimes pinned in <span class="mono">.mise.toml</span>, or a cloud development environment. Testcontainers runs against any container runtime.</li>
+    <li><b>Testing.</b> Unit and integration tests per service, the core against an embedded PostgreSQL; property tests for the state machine; a test that every public route is a documented operation and that the guard enforces the documented permission; simulator-driven end-to-end runs with scripted failures.</li>
+    <li><b>Local development without Docker Desktop.</b> Native runtimes pinned in <span class="mono">.mise.toml</span>, or a cloud development environment.</li>
     <li><b>Later experiment.</b> GraalVM polyglot: the JVM core calling Python risk rules in process, measured against the gRPC path.</li>
   </ul>
-  <h3>The CI matrix</h3>
+  <h3>The core test suites</h3>
   <table>
-    <thead><tr><th>Suite</th><th class="c">Kotlin core</th><th class="c">Go core</th><th class="c">TypeScript core</th></tr></thead>
+    <thead><tr><th>Suite</th><th>What it checks</th><th>Where it runs</th></tr></thead>
     <tbody>
-      <tr><td class="lab">OpenAPI contract (Schemathesis)</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
-      <tr><td class="lab">State machine property tests</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
-      <tr><td class="lab">Ledger balance invariants</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
-      <tr><td class="lab">Simulator end-to-end (charge, cascade, UNKNOWN, ACH return, payout)</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
-      <tr><td class="lab">Dashboard e2e (Playwright) against this core</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
-    </tbody>
+      <tr><td class="lab">State machine property tests</td><td>Random sequences of capture, void, refund and request replays against a model of the state machine</td><td>CI, on pull requests and pushes to main that change the service</td></tr>
+      <tr><td class="lab">Ledger balance invariants</td><td>Every journal nets to zero after every step; the database refuses an unbalanced entry</td><td>CI, on pull requests and pushes to main that change the service</td></tr>
+      <tr><td class="lab">Payment workflow</td><td>Authorize, cascade, capture and authorization expiry on Temporal's test server; a worker killed mid-hop never authorizes twice</td><td>CI, on pull requests and pushes to main that change the service</td></tr>
+      <tr><td class="lab">Simulator end-to-end</td><td>Charge, cascade, a lost answer (UNKNOWN) resolved by GetStatus, signed webhooks, capture and refund through the public API, a standard ACH payout with CCD+ replayed and canceled</td><td><span class="mono">deploy/local/smoke.sh</span> against the local stack</td></tr>
+          </tbody>
   </table>
-  <p>One deploy setting selects the core. The dashboard, SDK, router, connectors and every other service are unchanged whichever core is running. The README shows the matrix on every commit; a core that falls behind the contract fails the build, which is the point.</p>
+  <p>The dashboard, SDK, router, connectors and every other service reach the core only through its public API and the shared contracts, so a core in another language replaces it without a change anywhere else. A Kotlin core that breaks the state machine, the ledger or the workflow fails these suites; any core that breaks the public API fails the smoke run.</p>
 
   <h3>Compliance footprint: one control set, four frameworks</h3>
   <p>The platform is a payments service provider and is designed to be assessed as one. The same controls, with evidence produced by the repository itself, satisfy four frameworks; there is one control matrix, not four programs. PP-06 holds the matrix.</p>
@@ -531,7 +530,7 @@
     <thead><tr><th style="width:16%">Weeks</th><th>Outcome</th></tr></thead>
     <tbody>
       <tr><td class="lab">1 to 2</td><td>Contracts published and linted; simulators; CI matrix skeleton; golden path per language.</td></tr>
-      <tr><td class="lab">3 to 6</td><td>Kotlin core: state machine, idempotency, ledger, outbox, Temporal payment workflow, two connectors, router with caps and failover, dashboard against it. Schemathesis green. AWS foundation in Terraform.</td></tr>
+      <tr><td class="lab">3 to 6</td><td>Kotlin core: state machine, idempotency, ledger, outbox, Temporal payment workflow, two connectors, router with caps and failover, dashboard against it. AWS foundation in Terraform.</td></tr>
       <tr><td class="lab">7 to 9</td><td>Go core passing the same suite; billing, dunning and reconciliation workflows; ACH lifecycle; risk service with rules and a first model; GCP edge deployment from the same modules.</td></tr>
       <tr><td class="lab">10 to 12</td><td>TypeScript core passing the same suite; payouts; vault; reconciliation against settlement files; controls matrix with evidence links; PP-02 to PP-06 complete.</td></tr>
       <tr><td class="lab">Parallel</td><td>Processor sandbox approvals, ODFI onboarding for ACH, ASV scans and the assessment plan for the chosen PCI option, SOC 2 readiness and auditor selection.</td></tr>

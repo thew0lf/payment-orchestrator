@@ -30,6 +30,11 @@ func env(k, d string) string {
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	// Secrets are mounted as files (/run/secrets/<secret>/<KEY>); they fill the environment first.
+	if _, err := obs.LoadSecretFiles(env("SECRETS_DIR", "/run/secrets")); err != nil {
+		log.Error("reading secret files", "err", err)
+		os.Exit(2)
+	}
 	creds, err := ingest.ParseCredentials(env("WEBHOOK_CREDENTIALS", ""))
 	if err != nil {
 		log.Error("bad WEBHOOK_CREDENTIALS", "err", err)

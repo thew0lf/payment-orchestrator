@@ -2,10 +2,10 @@ name: dashboard
 
 on:
   pull_request:
-    paths: ["apps/admin-dashboard/**", "contracts/openapi/**", ".github/workflows/dashboard.yml"]
+    paths: ["apps/admin-dashboard/**", "contracts/openapi/**", "contracts/rules/**", ".github/workflows/dashboard.yml"]
   push:
     branches: [main]
-    paths: ["apps/admin-dashboard/**", "contracts/openapi/**", ".github/workflows/dashboard.yml"]
+    paths: ["apps/admin-dashboard/**", "contracts/openapi/**", "contracts/rules/**", ".github/workflows/dashboard.yml"]
 
 permissions:
   contents: read

@@ -8,6 +8,7 @@ this file and run it. Run: python3 contracts/openapi/build.py
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 
@@ -32,7 +33,7 @@ def arr(item):
 
 # ------------------------------------------------------------------ conventions
 
-INFO_DESCRIPTION = """Tenant-facing API of the payments core, implemented identically by the Kotlin, Go and TypeScript cores and verified by one Schemathesis suite.
+INFO_DESCRIPTION = """Tenant-facing API of the payments core. Every operation names the permission it requires in `x-required-permissions`; the core enforces the same field.
 
 ## Profile
 
@@ -175,7 +176,7 @@ schemas["Payment"] = {"type": "object", "required": ["id", "state", "amount", "c
     "merchantAccountId": {"type": "string", "description": "Account that approved the payment; refunds and voids always go here."},
     "processorId": ID, "processorTransactionId": ID, "decline": ref("Decline"), "nextAction": ref("NextAction"),
     "settlement": ref("Settlement"),
-    "risk": {"type": "object", "properties": {"decision": ENUM("approve", "review", "step_up", "decline"), "score": {"type": "number", "minimum": 0, "maximum": 1}, "modelVersion": ID}},
+    "risk": ref("RiskAssessment"),
     "reference": ID, "metadata": {"type": "object", "additionalProperties": ID}, "createdAt": TS, "updatedAt": TS}}
 
 schemas["PaymentAttempt"] = {"type": "object", "required": ["attemptNumber", "merchantAccountId", "outcome", "createdAt"], "properties": {
@@ -327,11 +328,14 @@ schemas["MerchantAccount"] = {"type": "object", "description": "The secrets refe
         "utilization": arr({"type": "object", "required": ["cap", "limit", "used"], "properties": {"cap": ID, "limit": {"type": "integer"}, "used": {"type": "integer"}}})}},
     "createdAt": TS}}
 
-schemas["RuleFilter"] = {"type": "object", "description": "One-level AND/OR condition tree shared by routing configs, risk policy and alerts.", "required": ["op", "children"], "properties": {
-    "op": ENUM("all", "any"),
-    "children": arr({"oneOf": [
-        {"type": "object", "required": ["field", "op"], "properties": {"field": ID, "op": ENUM("equals", "not_equals", "is_any_of", "is_none_of", "is_over", "is_under", "between"), "value": {}, "values": arr({})}},
-        {"type": "object", "required": ["op", "children"], "properties": {"op": ENUM("all", "any"), "children": arr({"type": "object", "required": ["field", "op"], "properties": {"field": ID, "op": ID, "value": {}, "values": arr({})}})}}]})}}
+# The condition tree shared by routing rules, risk rules and alert subscriptions, from contracts/rules,
+# where its fixtures live. The schema's $defs move to components so the document stays self-contained.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rules", "filter.schema.json")) as _fh:
+    _filter = json.load(_fh)
+schemas["RuleCondition"] = _filter["$defs"]["condition"]
+schemas["RuleGroup"] = json.loads(json.dumps(_filter["$defs"]["inner"]).replace("#/$defs/condition", "#/components/schemas/RuleCondition"))
+schemas["RuleFilter"] = {"type": "object", "description": _filter["description"], "additionalProperties": False, "required": ["op", "children"], "properties": {
+    "op": _filter["properties"]["op"], "children": {"type": "array", "minItems": 1, "items": {"oneOf": [ref("RuleCondition"), ref("RuleGroup")]}}}}
 
 schemas["RoutingConfigInput"] = {"type": "object", "required": ["name", "members"], "properties": {
     "name": ID, "description": ID,
@@ -359,6 +363,19 @@ schemas["WebhookDelivery"] = {"type": "object", "required": ["id", "endpointId",
     "attempts": arr({"type": "object", "required": ["attemptedAt"], "properties": {"attemptedAt": TS, "statusCode": {"type": "integer"}, "durationMs": {"type": "integer"}, "error": ID}}),
     "nextAttemptAt": TS, "createdAt": TS}}
 
+schemas["RuleInput"] = {"type": "object", "required": ["kind", "name", "when", "effect"], "properties": {
+    "kind": ENUM("routing", "risk", "alert"), "name": ID, "description": ID,
+    "when": ref("RuleFilter"),
+    "effect": {"type": "string", "description": "What the rule does when it fires: a routing config name, a risk action (approve, review, step_up, decline) or an alert group id."},
+    "scope": {"type": "object", "properties": {"level": ENUM("tenant", "brand", "merchant_account"), "id": ID}}}}
+schemas["Rule"] = {"allOf": [ref("RuleInput"), {"type": "object", "required": ["id", "version", "lifecycle", "createdAt"], "properties": {
+    "id": ID, "etag": ID, "version": {"type": "integer"}, "lifecycle": ENUM("draft", "shadow", "live", "archived"),
+    "promotion": {"type": "object", "description": "A request to move the rule to its next stage; a second person approves it.", "properties": {
+        "to": ENUM("shadow", "live"), "requestedBy": ID, "requestedAt": TS, "approvedBy": ID, "approvedAt": TS}},
+    "shadow": {"type": "object", "description": "What the rule would have done over the last 24 hours, from rule.fired events in shadow mode.", "properties": {
+        "fired24h": {"type": "integer"}, "laterDisputed": {"type": "integer"}}},
+    "createdBy": ID, "createdAt": TS}}]}
+
 schemas["AlertGroupInput"] = {"type": "object", "required": ["name", "channels"], "properties": {
     "name": ID, "description": ID,
     "channels": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["kind", "target"], "properties": {
@@ -371,6 +388,28 @@ schemas["Event"] = {"type": "object", "required": ["id", "type", "schemaVersion"
     "id": ID, "type": {"type": "string", "description": "Event type, for example `payment.captured`. Schemas live in contracts/events."},
     "schemaVersion": {"type": "integer"}, "aggregateType": ID, "aggregateId": ID, "aggregateSequence": {"type": "integer"}, "occurredAt": TS,
     "data": {"type": "object", "description": "Body validated against contracts/events/<aggregate>/<type>.v<schemaVersion>.json"}}}
+
+schemas["RiskAssessment"] = {"type": "object", "description": "Risk advice at authorization. Shadow rules are listed but changed nothing.", "properties": {
+        "decision": ENUM("approve", "review", "step_up", "decline", "unavailable"), "score": {"type": "number", "minimum": 0, "maximum": 1}, "modelVersion": ID,
+        "policy": {**ENUM("fail_open", "fail_closed"), "description": "Set when risk scoring was unavailable."},
+        "reasons": {"type": "array", "items": {"type": "string"}, "description": "Reasons from live rule hits."},
+        "rules": {"type": "array", "items": {"type": "object", "properties": {"id": ID, "version": {"type": "integer"}}}},
+        "shadowRules": {"type": "array", "items": {"type": "object", "properties": {"id": ID, "version": {"type": "integer"}}}},
+        "contributions": {"type": "array", "description": "Largest per-feature contributions to the score, signed, in log-odds.", "items": {"type": "object", "properties": {"feature": ID, "weight": {"type": "number"}}}}}}
+schemas["Case"] = {"type": "object", "required": ["id", "kind", "status", "subjectType", "subjectId", "openedAt"], "properties": {
+    "id": ID, "etag": ID,
+    "kind": {"allOf": [ENUM("review", "alert")], "description": "`review`: a payment the risk service sent to manual review. `alert`: a live rule fire from a streaming detector."},
+    "status": ENUM("open", "closed"),
+    "subjectType": {"type": "string", "description": "What the case is about, for example `payment` or `customer`."}, "subjectId": ID,
+    "ruleId": ID, "reasons": arr({"type": "string"}),
+    "risk": {"allOf": [ref("RiskAssessment")], "description": "The risk assessment that opened a review case."},
+    "decision": {"allOf": [ENUM("approve", "decline", "confirm_fraud", "dismiss")], "description": "Set when the case closes."},
+    "label": {"allOf": [ENUM("good", "fraud")], "description": "The training label the decision produced, reported to the risk service for the subject payment."},
+    "labelReportedAt": {"allOf": [TS], "description": "When the risk service accepted the label; empty while it is pending."},
+    "note": {"type": "string", "maxLength": 2000}, "decidedBy": ID, "decidedAt": TS, "openedAt": TS}}
+schemas["CaseDecisionInput"] = {"type": "object", "required": ["decision"], "properties": {
+    "decision": {"allOf": [ENUM("approve", "decline", "confirm_fraud", "dismiss")], "description": "Review cases take `approve` (the payment continues to routing; label good) or `decline` (the payment is declined; label fraud). Alert cases take `confirm_fraud` (label fraud) or `dismiss` (label good). A label is reported only when the subject is a payment."},
+    "note": {"type": "string", "maxLength": 2000}}}
 
 # ------------------------------------------------------------------ resources
 
@@ -429,7 +468,12 @@ RESOURCES = [
      "custom": [("redeliver", "POST", "Re-send a failed or exhausted delivery", None, "WebhookDelivery", True, False)]},
     {"collection": "alertGroups", "tag": "Notifications", "schema": "AlertGroup", "input": "AlertGroupInput", "methods": ["list", "get", "create", "update", "delete"], "note": "Delete is refused with 409 while rules depend on the group.",
      "custom": [("test", "POST", "Send a test notification to every channel", None, "AlertGroup", True, False)]},
+    {"collection": "rules", "tag": "Rules", "schema": "Rule", "input": "RuleInput", "methods": ["list", "get", "create"], "note": "A new rule starts as a draft. Moving it to shadow and then live takes a request and an approval by a second person.",
+     "custom": [("requestPromotion", "POST", "Ask for the rule to move to its next stage (draft to shadow, shadow to live)", None, "Rule", True, True),
+                ("approvePromotion", "POST", "Approve a pending promotion; refused for the person who requested it", None, "Rule", True, True)]},
     {"collection": "events", "tag": "Events", "schema": "Event", "methods": ["list", "get"], "note": "The same events delivered to webhook endpoints, kept 90 days."},
+    {"collection": "cases", "tag": "Cases", "schema": "Case", "methods": ["list", "get"], "note": "A case opens when risk sends a payment to review and when a detector fires live.",
+     "custom": [("decide", "POST", "Close the case with an analyst decision. The decision becomes a training label for the subject payment.", ref("CaseDecisionInput"), "Case", True, True)]},
 ]
 
 WEBHOOK_DOC = """## Webhooks
@@ -595,6 +639,37 @@ paths["/bankingCalendar:holidays"] = {"get": op("bankingCalendarHolidays", "Sett
      {"in": "query", "name": "country", "schema": {"type": "string", "pattern": "^[A-Z]{2}$", "default": "US"}}],
     None, responses(200, {"type": "object", "required": ["holidays"], "properties": {"holidays": arr({"type": "object", "required": ["date", "name"], "properties": {"date": {"type": "string", "format": "date"}, "name": ID}})}}, etag=False))}
 
+# ------------------------------------------------------------------ permissions
+
+# The permission each operation requires, as x-required-permissions. The core's guard reads this
+# field from this document, so the docs and the enforcement cannot disagree.
+SCOPES = ["payments:read", "payments:write", "payments:refund", "customers:read", "customers:write", "payment_methods:read", "payment_methods:write", "wallet_sessions:write", "subscriptions:read", "subscriptions:write", "invoices:read", "invoices:write", "disputes:read", "disputes:write", "payees:read", "payees:write", "payouts:read", "payouts:write", "settlement:read", "merchant_accounts:read", "merchant_accounts:write", "routing:read", "routing:write", "webhooks:read", "webhooks:manage", "alert_groups:read", "alert_groups:write", "rules:read", "rules:write", "rules:promote", "events:read", "cases:read", "cases:write"]
+SCOPE_OF = {"refunds": "payments", "paymentMethods": "payment_methods", "walletSessions": "wallet_sessions", "plans": "subscriptions",
+            "payoutBatches": "payouts", "merchantAccounts": "merchant_accounts", "routingConfigs": "routing", "routingDecisions": "routing",
+            "webhookEndpoints": "webhooks", "webhookDeliveries": "webhooks", "alertGroups": "alert_groups", "bankingCalendar": "settlement"}
+READ_POSTS = (":search", ":quote")  # POST for the body, but they read
+
+
+def required(path: str, method: str) -> list[str]:
+    head = path.split("/")[1].split(":")[0]
+    scope = SCOPE_OF.get(head, head)
+    if path.endswith(":refund"):
+        return ["payments:refund"]
+    if path.endswith(":approvePromotion"):
+        return ["rules:promote"]
+    reads = method == "get" or path.endswith(READ_POSTS)
+    code = f"{scope}:{'read' if reads else ('manage' if scope == 'webhooks' else 'write')}"
+    if code not in SCOPES:  # wallet sessions have one scope for opening and reading
+        code = f"{scope}:write"
+    assert code in SCOPES, (path, method, code)
+    return [code]
+
+
+for _path, _item in paths.items():
+    for _method, _op in _item.items():
+        if _method != "parameters":
+            _op["x-required-permissions"] = required(_path, _method)
+
 # ------------------------------------------------------------------ document
 
 def problem_response(desc):
@@ -605,7 +680,7 @@ doc = {
     "openapi": "3.1.0",
     "info": {
         "title": "Payment Orchestrator API", "version": "0.2.0",
-        "summary": "Public API of the payments core, on an AIP profile. Implemented identically by the Kotlin, Go and TypeScript cores.",
+        "summary": "Public API of the payments core, on an AIP profile.",
         "description": INFO_DESCRIPTION + "\n" + WEBHOOK_DOC,
         "license": {"name": "Apache-2.0", "identifier": "Apache-2.0"},
         "x-aip-deviations": DEVIATIONS,
@@ -625,15 +700,17 @@ doc = {
         {"name": "Merchant Accounts", "description": "The tenant's own processor accounts, caps and live health."},
         {"name": "Routing", "description": "Load balancer configs, rules and decision history."},
         {"name": "Webhooks", "description": "Endpoints, signing, delivery log and redelivery."},
+        {"name": "Rules", "description": "Routing, risk and alert rules on the shared condition tree, with shadow results and two-person promotion."},
         {"name": "Notifications", "description": "Alert groups: channels and event subscriptions for tenant operators."},
         {"name": "Events", "description": "Tenant event feed, the same events delivered to webhooks."},
+        {"name": "Cases", "description": "Manual reviews and detector alerts as cases; an analyst's decision becomes a training label."},
     ],
     "paths": dict(sorted(paths.items())),
     "components": {
         "securitySchemes": {
             "bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT", "description": "Tenant-scoped OAuth 2.0 access token."},
             "apiKey": {"type": "apiKey", "in": "header", "name": "X-API-Key", "description": "Scoped server key bound to one tenant and optionally one brand. Scopes map onto permission codes; no wildcard.",
-                        "x-scopes": ["payments:read", "payments:write", "payments:refund", "customers:read", "customers:write", "payment_methods:read", "payment_methods:write", "wallet_sessions:write", "subscriptions:read", "subscriptions:write", "invoices:read", "invoices:write", "disputes:read", "disputes:write", "payees:read", "payees:write", "payouts:read", "payouts:write", "settlement:read", "merchant_accounts:read", "merchant_accounts:write", "routing:read", "routing:write", "webhooks:read", "webhooks:manage", "alert_groups:read", "alert_groups:write", "events:read"]},
+                        "x-scopes": SCOPES},
         },
         "parameters": COMMON_PARAMS,
         "responses": {

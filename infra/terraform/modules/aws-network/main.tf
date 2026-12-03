@@ -400,7 +400,7 @@ resource "aws_vpc_endpoint" "s3" {
 }
 
 resource "aws_vpc_endpoint" "interface" {
-  for_each            = toset(["kms", "secretsmanager", "ecr.api", "ecr.dkr", "sts", "logs"])
+  for_each            = toset(["kms", "secretsmanager", "ecr.api", "ecr.dkr", "sts", "logs", "bedrock-runtime"])
   vpc_id              = aws_vpc.this.id
   service_name        = "com.amazonaws.${local.region}.${each.value}"
   vpc_endpoint_type   = "Interface"
@@ -428,4 +428,8 @@ output "app_cidrs" {
 
 output "pci_cidrs" {
   value = local.pci_cidrs
+}
+
+output "s3_prefix_list_id" {
+  value = aws_vpc_endpoint.s3.prefix_list_id
 }

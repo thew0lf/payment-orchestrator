@@ -1,0 +1,45 @@
+name: kotlin
+
+on:
+  pull_request:
+    paths: ["services/*/kotlin/**", "contracts/proto/**", ".github/workflows/kotlin.yml"]
+  push:
+    branches: [main]
+    paths: ["services/*/kotlin/**", "contracts/proto/**", ".github/workflows/kotlin.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  payments-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: services/payments-core/kotlin
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "25" }
+      - uses: gradle/actions/setup-gradle@v5
+      # Integration tests run against an embedded PostgreSQL started by the tests: no containers.
+      - run: ./gradlew --no-daemon build
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with: { name: payments-core-test-report, path: services/payments-core/kotlin/build/reports/tests }
+
+  payout-gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: services/payout-gateway/kotlin
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "25" }
+      - uses: gradle/actions/setup-gradle@v5
+      - run: ./gradlew --no-daemon build
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with: { name: payout-gateway-test-report, path: services/payout-gateway/kotlin/build/reports/tests }

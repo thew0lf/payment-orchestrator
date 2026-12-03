@@ -2,10 +2,10 @@ name: go
 
 on:
   pull_request:
-    paths: ["services/*/go/**", "contracts/gen/go/**", "contracts/proto/**", "contracts/scripts/gen-go.sh", ".github/workflows/go.yml"]
+    paths: ["services/*/go/**", "contracts/gen/go/**", "contracts/proto/**", "contracts/rules/**", "contracts/scripts/gen-go.sh", ".github/workflows/go.yml"]
   push:
     branches: [main]
-    paths: ["services/*/go/**", "contracts/gen/go/**", "contracts/proto/**", "contracts/scripts/gen-go.sh", ".github/workflows/go.yml"]
+    paths: ["services/*/go/**", "contracts/gen/go/**", "contracts/proto/**", "contracts/rules/**", "contracts/scripts/gen-go.sh", ".github/workflows/go.yml"]
 
 permissions:
   contents: read

@@ -1,0 +1,13 @@
+# Submission cutoffs per rail, in the rail's time zone. A provider entry is used when the provider's
+# own cutoff is earlier than the platform default. Values are this platform's operating windows,
+# set with each provider; immediate rails settle on submission, every day of the year.
+rails:
+  ACH_STANDARD: { cutoff: "16:00", zone: America/New_York, settlement_days: 1, arrival: "09:00", country: US }
+  ACH_SAME_DAY: { cutoff: "14:15", zone: America/New_York, settlement_days: 0, arrival: "17:00", country: US }
+  WIRE: { cutoff: "17:00", zone: America/New_York, settlement_days: 0, arrival: "17:30", country: US }
+  RTP: { immediate: true, zone: America/New_York, country: US }
+  FEDNOW: { immediate: true, zone: America/New_York, country: US }
+  PUSH_TO_CARD: { immediate: true, zone: America/New_York, country: US }
+providers:
+  prov_bank_a:
+    ACH_STANDARD: { cutoff: "15:00", zone: America/New_York, settlement_days: 1, arrival: "09:00", country: US }

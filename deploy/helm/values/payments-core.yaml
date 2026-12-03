@@ -1,25 +1,26 @@
 name: payments-core
 zone: connected
-controls: [authentication, change_management, encryption_at_rest, configuration_monitoring, audit_logging, availability_redundancy]
+controls: [authentication, change_management, encryption_at_rest, configuration_monitoring, audit_logging, availability_redundancy, encryption_in_transit]
 ports:
   - { name: http, port: 8080 }
-  - { name: grpc, port: 9090, appProtocol: grpc }
-probe: { kind: http, port: 8080, path: /actuator/health/liveness }
+probe: { kind: http, port: 8080, path: /actuator/health/liveness, readyPath: /actuator/health/readiness }
+metrics: { port: 8080, path: /actuator/prometheus }
 env:
   SERVER_PORT: "8080"
-  ROUTER_URL: http://router:50062
-  CONNECTOR_URL: http://connector-gateway:50063
-  RISK_URL: http://risk-scoring:50071
-  PAYOUT_URL: http://payout-gateway:50064
-# Database, Redis, Kafka and Temporal credentials.
-secretEnvFrom: [payments-core-config]
+  ROUTER_TARGET: router:50062
+  CONNECTOR_TARGET: connector-gateway:50063
+  RISK_TARGET: risk-scoring:50071
+  PAYOUT_TARGET: payout-gateway:50064
+# DATABASE_URL, DATABASE_USER, DATABASE_PASSWORD, API_KEYS (sha256:tenant:scopes entries) and
+# OPERATOR_TOKEN_PUBLIC_KEY (the console signing key's public half).
+secretFiles: [payments-core-config]
 resources:
   requests: { cpu: "1", memory: 1Gi }
   limits: { cpu: "2", memory: 2Gi }
 autoscaling: { enabled: true, min: 3, max: 24, cpuPercent: 60 }
 terminationGracePeriodSeconds: 45
 networkPolicy:
-  ingressFrom: [{ app: ingress-nginx, namespace: ingress-nginx, labels: { app.kubernetes.io/name: ingress-nginx } }, { app: admin-dashboard }]
+  ingressFrom: [{ app: ingress-nginx, namespace: ingress-nginx, labels: { app.kubernetes.io/name: ingress-nginx }, serviceAccount: ingress-nginx }, { app: admin-dashboard }, { app: assistant }]
   egressTo:
     - { app: router, port: 50062 }
     - { app: connector-gateway, port: 50063 }

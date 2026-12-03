@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: payout-gateway
+  # Secrets are mounted as files, /run/secrets/<secret>/<KEY>; each file is a property named KEY.
+  # The environment still wins, so local runs keep using variables.
+  config:
+    import: "optional:configtree:${SECRETS_DIR:/run/secrets}/*/"
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/payouts}
+    username: ${DATABASE_USER:payouts}
+    password: ${DATABASE_PASSWORD:}
+  main:
+    web-application-type: none
+payorch:
+  grpc-port: ${PORT:50064}
+  cutoffs: ${CUTOFFS:classpath:cutoffs.yaml}
+  # Batches are released this long before their cutoff, checked every release-every.
+  release-lead: ${RELEASE_LEAD:10m}
+  payout-provider-target: ${PAYOUT_PROVIDER_TARGET:}
+  release-every: ${RELEASE_EVERY:60s}
+logging:
+  structured:
+    format:
+      console: logstash

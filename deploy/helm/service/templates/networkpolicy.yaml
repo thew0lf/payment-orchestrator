@@ -23,12 +23,17 @@ spec:
         - { port: {{ .port }}, protocol: {{ .protocol | default "TCP" }} }
         {{- end }}
     {{- end }}
-    # Metrics scraping from the monitoring namespace.
+    # Metrics scraping from the monitoring namespace: with the mesh, the sidecar's merged metrics
+    # port, so the scraper never reaches the service's own ports.
     - from:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
       ports:
+        {{- if .Values.mesh.enabled }}
+        - { port: 15020, protocol: TCP }
+        {{- else }}
         {{- range .Values.ports }}
         - { port: {{ .port }}, protocol: {{ .protocol | default "TCP" }} }
+        {{- end }}
         {{- end }}
   egress:
     - to:
@@ -37,6 +42,21 @@ spec:
       ports:
         - { port: 53, protocol: UDP }
         - { port: 53, protocol: TCP }
+    {{- if .Values.mesh.enabled }}
+    # The sidecar fetches its certificate and configuration from istiod.
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: istio-system } }
+          podSelector: { matchLabels: { app: istiod } }
+      ports:
+        - { port: 15012, protocol: TCP }
+    {{- end }}
+    {{- if .Values.networkPolicy.podIdentity }}
+    # AWS credentials from the EKS Pod Identity agent on the node.
+    - to:
+        - ipBlock: { cidr: 169.254.170.23/32 }
+      ports:
+        - { port: 80, protocol: TCP }
+    {{- end }}
     {{- range .Values.networkPolicy.egressTo }}
     - to:
         - podSelector: { matchLabels: {{ toJson (.labels | default (dict "app" .app)) }} }

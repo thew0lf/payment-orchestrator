@@ -1,6 +1,6 @@
 name: token-vault
 zone: cde
-controls: [encryption_at_rest, key_management, access_control, network_segmentation, configuration_monitoring, audit_logging, availability_redundancy]
+controls: [encryption_at_rest, key_management, access_control, network_segmentation, configuration_monitoring, audit_logging, availability_redundancy, encryption_in_transit]
 ports:
   - { name: grpc, port: 50061, appProtocol: grpc }
 probe: { kind: grpc, port: 50061 }
@@ -10,18 +10,28 @@ env:
   VAULT_TOKENIZE_CALLERS: connector-gateway
   VAULT_DETOKENIZE_CALLERS: ""
   VAULT_MANAGE_CALLERS: vault-admin
-# VAULT_KEK and VAULT_FINGERPRINT_KEY, synced from Secrets Manager under a KMS key only the
-# vault's role can decrypt (aws-pci-zone). The vault process never sees the KMS key itself.
-secretEnvFrom: [token-vault-keys]
+  VAULT_DESCRIBE_CALLERS: connector-gateway
+  # The vault's own mesh identity and its callers', matching mesh.trustDomain, the namespace and the service account.
+  VAULT_TRUST_DOMAIN: cluster.local
+  VAULT_CALLER_NAMESPACE: payorch
+  VAULT_SERVICE_ACCOUNT: token-vault
+  # The RDS CA bundle in the image; the vault Aurora requires TLS.
+  VAULT_DATABASE_CA: /etc/vault/rds-ca.pem
+  # The KEK in KMS (aws-pci-zone output vault_kek_alias); its key policy allows Encrypt and Decrypt to the vault's role only.
+  VAULT_KMS_KEY_ID: alias/payorch-prod-vault-kek
+# VAULT_FINGERPRINT_KEY and VAULT_DATABASE_URL (the vault Aurora in the PCI subnets, aws-pci-zone),
+# synced from Secrets Manager under the PCI key.
+secretFiles: [token-vault-keys]
 resources:
   requests: { cpu: 500m, memory: 256Mi }
   limits: { cpu: "1", memory: 512Mi }
-# One replica until the vault's store is shared (PostgreSQL, backlog D5): the in-memory store is
-# per process, so a second replica would not know the first one's tokens.
-replicas: 1
+# Records are in PostgreSQL, so every replica sees every token.
+replicas: 2
 autoscaling: { enabled: false }
 networkPolicy:
   ingressFrom: [{ app: connector-gateway }]
   egressTo: []
   # Forward reaches processors only through the egress firewall's domain allow list.
   egressInternet: true
+  # The vault's Aurora in the PCI subnets, and the KMS and STS VPC endpoints in the app subnets.
+  egressCidrs: [{ cidr: 10.40.144.0/20, ports: [5432] }, { cidr: 10.40.160.0/20, ports: [5432] }, { cidr: 10.40.176.0/20, ports: [5432] }, { cidr: 10.40.48.0/20, ports: [443] }, { cidr: 10.40.64.0/20, ports: [443] }, { cidr: 10.40.80.0/20, ports: [443] }]

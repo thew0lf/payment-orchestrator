@@ -14,6 +14,10 @@ const ITEMS = [
   { href: "/routing", label: "Routing history", perm: "routing:read" },
   { href: "/payouts", label: "Payouts", perm: "payouts:read" },
   { href: "/webhooks", label: "Webhooks", perm: "webhooks:read" },
+  { href: "/rules", label: "Rules", perm: "rules:read" },
+  { href: "/integrations", label: "Integrations", perm: "merchant_accounts:read" },
+  { href: "/alerts", label: "Alerts", perm: "alert_groups:read" },
+  { href: "/cases", label: "Cases", perm: "cases:read" },
 ];
 
 export function Nav({ name, role, permissions, demo }: { name: string; role: string; permissions: string[]; demo: boolean }) {

@@ -1,0 +1,61 @@
+spring:
+  application:
+    name: payments-core
+  # Secrets are mounted as files, /run/secrets/<secret>/<KEY>; each file is a property named KEY.
+  # The environment still wins, so local runs keep using variables.
+  config:
+    import: "optional:configtree:${SECRETS_DIR:/run/secrets}/*/"
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/payorch}
+    username: ${DATABASE_USER:payorch}
+    password: ${DATABASE_PASSWORD:payorch}
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints.web.exposure.include: health,prometheus
+  endpoint.health.probes.enabled: true
+
+payorch:
+  router-target: ${ROUTER_TARGET:localhost:50062}
+  connector-target: ${CONNECTOR_TARGET:localhost:50063}
+  risk-target: ${RISK_TARGET:localhost:50071}
+  payout-target: ${PAYOUT_TARGET:localhost:50064}
+  # Below this amount a risk outage lets the payment continue; at or above it, the payment fails
+  # closed. The choice is recorded on the payment.
+  risk-fail-open-below-minor: ${RISK_FAIL_OPEN_BELOW_MINOR:5000}
+  # AVS and CVV results of a payment method's last authorization go to risk while younger than this.
+  network-checks-max-age: ${NETWORK_CHECKS_MAX_AGE:30d}
+  reconcile-every: ${RECONCILE_EVERY:30s}
+  unknown-give-up-after: ${UNKNOWN_GIVE_UP_AFTER:30m}
+  # API keys as "sha256hex:tenant:scope scope ...", comma separated. Keys never appear in config.
+  api-keys: ${API_KEYS:}
+  # Operator tokens: ES256 JWTs from the console BFF, and later an identity provider via jwks-uri.
+  operator-issuers:
+    - issuer: ${OPERATOR_TOKEN_ISSUER:payorch-console}
+      audience: payorch-core
+      public-key: ${OPERATOR_TOKEN_PUBLIC_KEY:}
+  # With a Temporal address, each charge runs as a workflow on the payments-core task queue;
+  # without one, it runs in the request.
+  temporal:
+    target: ${TEMPORAL_TARGET:}
+    namespace: ${TEMPORAL_NAMESPACE:default}
+    task-queue: ${TEMPORAL_TASK_QUEUE:payments-core}
+    authorization-expiry: ${AUTHORIZATION_EXPIRY:7d}
+    charge-timeout: ${CHARGE_TIMEOUT:60s}
+  # Permissions per operator role. Tokens name a role; the core decides what it may do.
+  operator-roles:
+    ops: payments:read payments:write payments:refund merchant_accounts:read merchant_accounts:write routing:read payouts:read webhooks:read webhooks:manage rules:read alert_groups:read events:read cases:read
+    finance: payments:read payees:read payees:write payouts:read payouts:write merchant_accounts:read events:read
+    risk: payments:read routing:read merchant_accounts:read rules:read rules:write rules:promote alert_groups:read events:read cases:read cases:write
+    viewer: payments:read merchant_accounts:read
+    security: security:review events:read
+logging:
+  structured:
+    format:
+      console: logstash   # one JSON object per line (PP-04)
