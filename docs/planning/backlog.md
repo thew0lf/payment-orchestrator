@@ -103,7 +103,7 @@ Status legend: `DONE` in this repository, `IN PROGRESS`, `TODO`.
 | ID | Ticket | Status | Acceptance criteria |
 |---|---|---|---|
 | H1 | PP-01 Technical Architecture | DONE | Reviewed independently |
-| H2 | ADRs | DONE | Fourteen decisions with context and consequences |
+| H2 | ADRs | DONE | Fifteen decisions with context and consequences |
 | H3 | PP-02 to PP-06 and the portfolio PDF | IN PROGRESS | Rendered from the house style; PP-06 generated from the matrix |
 | H4 | README, getting started, configuration | IN PROGRESS | A new engineer runs the stack from the README alone |
 

@@ -38,7 +38,7 @@ python3 scripts/validate-events.py        # schema check, every $ref resolved, m
 
 ## Code generation
 
-`contracts/proto/buf.gen.yaml` generates Go (connect-go), Java and Kotlin (grpc-java), Python, TypeScript (protobuf-es) and Rust (prost and tonic). Each service runs `buf generate` in its own build; generated code is not committed.
+`contracts/proto/buf.gen.yaml` generates Go (connect-go), Java and Kotlin (grpc-java), Python, TypeScript (protobuf-es) and Rust (prost and tonic). Each service runs `buf generate` in its own build; Go bindings are committed under `contracts/gen/go`, and CI fails if regeneration produces a diff.
 
 The TypeScript SDK and the dashboard client are generated from the OpenAPI document with `openapi-typescript`. Other language SDKs use `openapi-generator` from the same file.
 

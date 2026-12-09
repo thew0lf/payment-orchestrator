@@ -168,7 +168,7 @@ The [backlog](docs/planning/backlog.md) has every ticket with its acceptance cri
 |---|---|
 | [PP-01 Technical Architecture](docs/pdf/PP-01-Technical-Architecture.pdf) | The whole design, section by section |
 | [PP-02 Reference Architecture and Diagrams](docs/pdf/PP-02-Reference-Architecture.pdf) | Context, sequences, deployment across two clouds, authorization scope |
-| [PP-03 Architecture Decision Records](docs/pdf/PP-03-Architecture-Decision-Records.pdf) | The fourteen ADRs in [`docs/adr`](docs/adr) |
+| [PP-03 Architecture Decision Records](docs/pdf/PP-03-Architecture-Decision-Records.pdf) | The fifteen ADRs in [`docs/adr`](docs/adr) |
 | [PP-04 Enterprise Standard](docs/pdf/PP-04-Enterprise-Standard.pdf) | Conventions every language follows |
 | [PP-05 PCI and Vault Research](docs/pdf/PP-05-PCI-and-Vault-Research.pdf) | Scope, the vault, tenant scope options |
 | [PP-06 Compliance Controls Matrix](docs/pdf/PP-06-Compliance-Controls-Matrix.pdf) | Generated from `infra/terraform/controls/matrix.yaml` |
